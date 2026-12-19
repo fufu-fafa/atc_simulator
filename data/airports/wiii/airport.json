@@ -1,0 +1,136 @@
+{
+  "icao": "WIII",
+  "iata": "CGK",
+  "name": "Soekarno-Hatta",
+  "reference": [
+    -6.123667,
+    106.661167
+  ],
+  "variationDeg": 1,
+  "transitionAltitudeFt": 11000,
+  "transitionLevel": 130,
+  "thresholdCrossingFt": 50,
+  "glidePathDeg": 3,
+  "runways": [
+    {
+      "lengthM": 3660,
+      "widthM": 60,
+      "role": "Landing and take-off",
+      "ends": [
+        {
+          "id": "07R",
+          "lat": -6.1425,
+          "lon": 106.643667,
+          "elevationFt": 34
+        },
+        {
+          "id": "25L",
+          "lat": -6.130333,
+          "lon": 106.674333,
+          "elevationFt": 27
+        }
+      ]
+    },
+    {
+      "lengthM": 3600,
+      "widthM": 60,
+      "role": "Take-off",
+      "ends": [
+        {
+          "id": "07L",
+          "lat": -6.121,
+          "lon": 106.638833,
+          "elevationFt": 29
+        },
+        {
+          "id": "25R",
+          "lat": -6.109,
+          "lon": 106.669,
+          "elevationFt": 21
+        }
+      ]
+    },
+    {
+      "lengthM": 3000,
+      "widthM": 60,
+      "role": "Landing",
+      "ends": [
+        {
+          "id": "06",
+          "lat": -6.113833,
+          "lon": 106.644667,
+          "elevationFt": 29
+        },
+        {
+          "id": "24",
+          "lat": -6.103833,
+          "lon": 106.669833,
+          "elevationFt": 19
+        }
+      ]
+    }
+  ],
+  "neighbours": [
+    {
+      "icao": "WIHH",
+      "name": "Halim",
+      "widthM": 45,
+      "ends": [
+        {
+          "id": "06",
+          "lat": -6.27223,
+          "lon": 106.878998
+        },
+        {
+          "id": "24",
+          "lat": -6.26098,
+          "lon": 106.903
+        }
+      ]
+    }
+  ],
+  "beacons": [
+    {
+      "id": "IMU",
+      "name": "Indramayu",
+      "lat": -6.3042,
+      "lon": 108.339
+    },
+    {
+      "id": "BND",
+      "name": "Bandung",
+      "lat": -6.88208,
+      "lon": 107.512
+    },
+    {
+      "id": "TKG",
+      "name": "Lampung",
+      "lat": -5.26017,
+      "lon": 105.194
+    },
+    {
+      "id": "DKI",
+      "name": "Jakarta",
+      "lat": -5.96119,
+      "lon": 107.036
+    },
+    {
+      "id": "CKG",
+      "name": "Cengkareng",
+      "lat": -6.18789,
+      "lon": 106.53
+    },
+    {
+      "id": "HLM",
+      "name": "Halim",
+      "lat": -6.27194,
+      "lon": 106.887
+    },
+    {
+      "id": "BTO",
+      "name": "Budiarto",
+      "lat": -6.29248,
+      "lon": 106.583
+    }
+  ]
+}

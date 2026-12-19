@@ -1,0 +1,23 @@
+{
+  "name": "cgk-atc",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite packages/app",
+    "test": "vitest run",
+    "check": "tsc -p .",
+    "build": "node tools/build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "topojson-client": "^3.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "world-atlas": "^2.0.2"
+  },
+  "private": true,
+  "type": "module"
+}

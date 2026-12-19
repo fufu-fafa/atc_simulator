@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output (npm run build)
+dist/
+
+# Vite and test caches
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Logs
+*.log
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Personal Claude Code settings (launch.json is shared)
+.claude/settings.local.json
+
+# Editor and system files
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,7 @@
+{
+  "type": "A320", "wake": "M", "lengthM": 37.6, "spanM": 35.8,
+  "source": "OpenAP kinematic (WRAP) set for the A320, rounded: final approach 72 m/s, touchdown 69.4 m/s, descent 10.0 m/s at constant speed and 6.1 m/s after, initial climb 12.6 m/s, braking 1.22 m/s2",
+  "approachKt": 140, "touchdownKt": 135, "maxBelow10000Kt": 250, "maxKt": 320, "minKt": 140,
+  "descentFastFpm": 1970, "descentSlowFpm": 1200, "climbFpm": 2480,
+  "bankDeg": 25, "brakingMps2": 1.22
+}

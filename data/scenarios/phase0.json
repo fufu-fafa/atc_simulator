@@ -1,0 +1,27 @@
+{
+  "callsign": "GIA412", "spoken": "Indonesia 412", "aircraft": "A320", "runway": "25L",
+  "wind": { "surface": [250, 8], "at10000": [270, 20] },
+  "note": "Entry beacons are real. The turning points are invented for the game: [NM out along final, NM to the side, + is north].",
+  "entries": [
+    { "id": "east", "beacon": "IMU", "rangeNm": 45, "altitudeFt": 11000, "ias": 280,
+      "steps": [
+        { "do": [{ "vectorTo": [21, -4.5] }, { "altitude": 6000 }, { "speed": 250 }] },
+        { "when": { "near": [21, -4.5], "within": 11 }, "do": [{ "altitude": 3000 }, { "speed": 210 }] },
+        { "when": { "near": [21, -4.5], "within": 1.5 }, "do": [{ "intercept": 30 }] }
+      ] },
+    { "id": "south", "beacon": "BND", "rangeNm": 45, "altitudeFt": 15000, "ias": 280,
+      "steps": [
+        { "do": [{ "vectorTo": [21, -4.5] }, { "altitude": 13000 }] },
+        { "when": { "lateralAbove": -34 }, "do": [{ "altitude": 7000 }, { "speed": 250 }] },
+        { "when": { "lateralAbove": -17 }, "do": [{ "altitude": 3000 }, { "speed": 210 }] },
+        { "when": { "near": [21, -4.5], "within": 1.6 }, "do": [{ "intercept": 30 }] }
+      ] },
+    { "id": "north", "beacon": "TKG", "rangeNm": 45, "altitudeFt": 14000, "ias": 280,
+      "steps": [
+        { "do": [{ "vectorTo": [-3, 9] }, { "altitude": 8000 }] },
+        { "when": { "near": [-3, 9], "within": 2.5 }, "do": [{ "vectorTo": [19, 9] }, { "altitude": 5000 }, { "speed": 220 }] },
+        { "when": { "alongAbove": 17 }, "do": [{ "base": true }, { "altitude": 3000 }, { "speed": 210 }] },
+        { "when": { "lateralBelow": 5 }, "do": [{ "intercept": 30 }] }
+      ] }
+  ]
+}
