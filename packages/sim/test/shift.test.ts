@@ -41,6 +41,13 @@ describe('pilots', () => {
   it('fly to a fix and carry on past it', () => { const s = start(); s.command('GIA412', [{ direct: 'DKI' }]); let near = 99; for (let i = 0; i < 4 * 600; i++) { s.step(); near = Math.min(near, distance(s.flights[0].a.pos, airport.beacons.DKI)); } expect(near).toBeLessThan(0.4); expect(s.flights[0].a.cleared.direct).toBeNull(); expect(heard(s)).toContain('Over the fix'); });
   it('hold over a fix until told otherwise', () => { const s = start([one({ ias: 220 })]); s.command('GIA412', [{ hold: 'DKI' }, { speed: 210 }]); run(s, 560); let far = 0, passes = 0, was = false; for (let i = 0; i < 4 * 900; i++) { s.step(); const d = distance(s.flights[0].a.pos, airport.beacons.DKI); far = Math.max(far, d); const near = d < 0.4; if (near && !was) passes++; was = near; } expect(far).toBeLessThan(9); expect(passes).toBeGreaterThanOrEqual(2); expect(passes).toBeLessThanOrEqual(5); });
 });
+describe('landing deadline', () => {
+  for (const [after, points] of [[-30, 0], [9, 0], [10.5, 1], [65, 6]] as const) it(`costs ${points} when landing ${after} s after it`, () => {
+    const s = start(), f = s.flights[0], due = s.due(f); s.ticks = Math.round((due + after) / TICK) - 1; f.tower = true;
+    Object.assign(f.a, at('GIA412', 'A320', '25L', 0.02, 0, { phase: 'flare', altitude: 35, ias: 135, groundSpeed: 137, vs: -200 }));
+    for (let i = 0; i < 200 && f.touchdown === null; i++) { s.ticks = Math.round((due + after) / TICK) - 1; s.step(); }
+    expect(f.touchdown).not.toBeNull(); expect(s.latePoints(f)).toBe(points); expect(-s.score.delay.points).toBeCloseTo(points); run(s, 30); expect(s.latePoints(f)).toBe(points); });
+});
 describe('separation', () => {
   it('uses the wake table, or 3 NM', () => { expect(['JH', 'JM', 'HH', 'HM', 'MM', 'MH', 'ML'].map(p => wakeGap(p[0], p[1]))).toEqual([5, 7, 4, 5, 3, 3, 5]); });
   it('needs 3 NM or 1,000 ft', () => { const a = at('A', 'A320', '25L', 20, -8, { phase: 'vectors' }), b = (over: Partial<Aircraft>) => at('B', 'A320', '25L', 20, -5.5, { phase: 'vectors', ...over }); expect(check(a, b({}), airport)!.broken).toBe(true); expect(check(a, b({ altitude: 4000 }), airport)!.broken).toBe(false); expect(check(a, at('B', 'A320', '25L', 20, -4.9, { phase: 'vectors' }), airport)!.broken).toBe(false); });

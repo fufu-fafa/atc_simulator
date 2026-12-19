@@ -23,7 +23,7 @@ interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: nu
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3] as unknown as ShiftData[];
-const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8], fixes = airportData.beacons.map(b => b.id);
+const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16], fixes = airportData.beacons.map(b => b.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`cgk-${k}`, v); } catch { /* private window: nothing is kept */ } } };
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });
 
@@ -127,11 +127,11 @@ function strips() {
   const box = $('strips'), have = new Map([...box.children].map(e => [(e as HTMLElement).dataset.id!, e as HTMLButtonElement]));
   for (const f of shift.flights) {
     const id = f.a.callsign; let b = have.get(id); have.delete(id);
-    if (!b) { b = document.createElement('button'); b.dataset.id = id; b.append(...['b', 'span', 'span', 'span'].map(t => document.createElement(t))); b.addEventListener('click', () => select(id)); box.append(b); }
-    const mine = shift.alerts.filter(a => a.a === id || a.b === id), level = mine.some(a => a.level === 'red') ? 'red' : mine.length ? 'amber' : '', cells = [`${level === 'red' ? '■ ' : level ? '! ' : ''}${id}`, f.a.perf.type + (f.a.perf.wake === 'M' ? '' : ` ${f.a.perf.wake}`), f.a.cleared.approach ?? `${f.runway}?`, state(f)];
-    cells.forEach((t, i) => { if (b.children[i].textContent !== t) b.children[i].textContent = t; }); b.setAttribute('aria-pressed', String(id === selected)); b.className = level || (['Ready for Tower', 'Runway in sight'].includes(cells[3]) ? 'due' : '');
+    if (!b) { b = document.createElement('button'); b.dataset.id = id; b.append(...['b', 'span', 'span', 'span', 'span'].map(t => document.createElement(t))); b.addEventListener('click', () => select(id)); box.append(b); }
+    const mine = shift.alerts.filter(a => a.a === id || a.b === id), late = shift.latePoints(f), level = mine.some(a => a.level === 'red') ? 'red' : mine.length ? 'amber' : '', cells = [`${level === 'red' ? '■ ' : level ? '! ' : ''}${id}`, f.a.perf.type + (f.a.perf.wake === 'M' ? '' : ` ${f.a.perf.wake}`), f.a.cleared.approach ?? `${f.runway}?`, late ? `−${late} pts` : clock(shift.due(f)), state(f)];
+    cells.forEach((t, i) => { if (b.children[i].textContent !== t) b.children[i].textContent = t; }); b.children[3].className = late ? 'late' : ''; b.setAttribute('aria-label', `${cells[0]}, ${cells[1]}, runway ${cells[2]}, ${late ? `late, ${late} points lost` : `land by ${cells[3]}`}, ${cells[4]}`); b.setAttribute('aria-pressed', String(id === selected)); b.className = level || (['Ready for Tower', 'Runway in sight'].includes(cells[4]) ? 'due' : '');
   }
-  for (const b of have.values()) b.remove(); $('none').hidden = shift.flights.length > 0;
+  for (const b of have.values()) b.remove(); $('none').hidden = shift.flights.length > 0; $('columns').hidden = !shift.flights.length;
 }
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function writeLog() {

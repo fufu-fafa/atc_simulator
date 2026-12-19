@@ -35,7 +35,7 @@ The callsign can be left out for the selected aircraft, or shortened to its numb
 - **Realistic mode:** aircraft pick up final only within 25 NM and the glide path within 10 NM, join at 30° or less, and need 2 NM level first. Relaxed mode has no range limit and allows 45°.
 - **Runway 24 is visual:** it has no ILS, in either mode. The crew must be within 10 NM and see the runway before you clear it; they report it in sight. They then choose their own turn onto final, speed and descent. They refuse if they are too high, and a new heading or altitude cancels the approach. On their own side of 24 they keep clear of 25L traffic by eye.
 - **Go-arounds:** too high at 4 NM, unstable, runway occupied at 1 NM, no Tower clearance by 1.5 NM, or on your instruction.
-- **Score:** landing +100, a gap within 0.5 NM of the minimum up to +50, every 10 seconds late −1, each message beyond six per flight −5, go-around −150, flight leaving the airspace −150, separation lost −500.
+- **Score:** landing +100, a gap within 0.5 NM of the minimum up to +50, every 10 seconds after the flight's "Land by" time −1, each message beyond six per flight −5, go-around −150, flight leaving the airspace −150, separation lost −500.
 
 ## Folders
 

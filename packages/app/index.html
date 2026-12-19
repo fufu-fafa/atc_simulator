@@ -11,7 +11,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--sea);color:var(--ink);font:15px/1.45 B612,Verdana,sans-serif;display:grid;grid-template:auto minmax(0,1fr) var(--finals,48px) 92px/minmax(0,1fr) 364px;grid-template-areas:"top side" "map side" "finals side" "profile side"}
+body{margin:0;background:var(--sea);color:var(--ink);font:15px/1.45 B612,Verdana,sans-serif;display:grid;grid-template:auto minmax(0,1fr) var(--finals,48px) 92px/minmax(0,1fr) 400px;grid-template-areas:"top side" "map side" "finals side" "profile side"}
 button{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:0 12px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,canvas:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
 button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
@@ -65,8 +65,8 @@ aside{grid-area:side;background:var(--paper);border-left:1px solid var(--line);d
 .bug{fill:#0d1214;stroke:var(--bug);stroke-width:2;stroke-linejoin:round}.bug.new{fill:var(--bug)}
 .acts{display:grid;gap:6px;padding:2px 16px 8px;border-bottom:1px solid var(--line)}.acts>div{display:flex;gap:6px}.acts button{flex:1;padding:0 6px;min-height:40px;font-size:14px}#approaches{display:flex;flex:2;gap:6px}
 #send:not(:disabled){background:var(--mag);border-color:var(--mag);color:var(--onmag);font-weight:700}#around:not(:disabled){border-color:var(--red);color:var(--red)}.due:not(:disabled){border-color:var(--amber)!important;box-shadow:inset 0 0 0 1px var(--amber)}
-#strips{overflow-y:auto;flex:0 1 auto;max-height:34%;min-height:68px;padding:4px 8px}#strips button{display:grid;grid-template-columns:92px 60px 42px minmax(0,1fr);gap:6px;align-items:center;width:100%;min-height:30px;border:1px solid transparent;border-radius:4px;background:none;padding:0 8px;text-align:left;font-size:13px}
-#strips button[aria-pressed=true]{background:var(--ink);color:var(--paper)}#strips span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#strips .amber{border-color:var(--amber);border-style:dashed}#strips .red{border-color:var(--red);border-width:2px}#none{padding:8px 16px;font-size:13px;color:var(--soft)}
+#strips{overflow-y:auto;flex:0 1 auto;max-height:34%;min-height:68px;padding:4px 8px}#strips button,#columns{display:grid;grid-template-columns:84px 54px 36px 54px minmax(0,1fr);gap:6px}#columns{padding:6px 17px 0;font-size:12px;color:var(--soft)}#strips button{font-variant-numeric:tabular-nums;align-items:center;width:100%;min-height:30px;border:1px solid transparent;border-radius:4px;background:none;padding:0 8px;text-align:left;font-size:13px}
+#strips button[aria-pressed=true]{background:var(--ink);color:var(--paper)}#strips span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#columns[hidden]{display:none}#strips .late{font-weight:700}#strips .amber{border-color:var(--amber);border-style:dashed}#strips .red{border-color:var(--red);border-width:2px}#none{padding:8px 16px;font-size:13px;color:var(--soft)}
 #log{list-style:none;overflow-y:auto;flex:1 1 0;padding:6px 16px;font-size:13px;min-height:60px;border-top:1px solid var(--line)}
 #log li{padding:3px 0;display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px}#log time{color:var(--soft);font-variant-numeric:tabular-nums}#log .pilot{color:var(--mag)}#log .alert{color:var(--red);font-weight:700}
 #log:focus-visible{outline:3px solid var(--mag);outline-offset:-3px}
@@ -94,6 +94,7 @@ header{padding:6px 12px;gap:6px 10px}h1{font-size:16px}#shift-name{display:none}
     <div><button id="tower">To Tower</button><button id="around">Go around</button><button id="send" disabled>Send</button></div>
   </div>
   <p id="none" hidden>No aircraft on the radar. The next one will check in soon.</p>
+  <div id="columns" aria-hidden="true"><span>Flight</span><span>Type</span><span>Rwy</span><span>Land by</span><span>Status</span></div>
   <div id="strips" role="group" aria-label="Flights"></div>
   <ol id="log" tabindex="0" aria-label="Radio"></ol>
   <form id="command"><input id="line" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" aria-label="Type a command" aria-describedby="say" placeholder="Type a command: H230 A30 S180"><p id="say" role="status"></p></form>
@@ -103,7 +104,7 @@ header{padding:6px 12px;gap:6px 10px}h1{font-size:16px}#shift-name{display:none}
   <p>Guide every arrival onto the runway, at least 3 NM or 1,000 ft from the others. For entertainment only, not for navigation.</p>
   <div class="mode"><div class="group" role="group" aria-label="Rules"><button id="relaxed">Relaxed</button><button id="realistic">Realistic</button></div><p id="mode-text"></p></div>
   <ol id="shifts"></ol>
-  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the flight list.</dd><dt>Steer</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Type</dt><dd>GIA412 H230 A30 S180 means heading 230, 3,000 ft, 180 kt. Also D DKI, HOLD, APP 25L, TWR and GA.</dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent.</dd></dl>
+  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the flight list.</dd><dt>Steer</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Type</dt><dd>GIA412 H230 A30 S180 means heading 230, 3,000 ft, 180 kt. Also D DKI, HOLD, APP 25L, TWR and GA.</dd><dt>On time</dt><dd>Land each flight by the time in the flight list. After that it costs 1 point for every 10 seconds.</dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent.</dd></dl>
   <button id="back">Back to the shift</button>
 </dialog>
 <dialog id="end" aria-labelledby="end-title">

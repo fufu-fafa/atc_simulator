@@ -43,6 +43,10 @@ export class Shift {
   find(callsign: string | null) { return this.flights.find(f => f.a.callsign === callsign); }
   frame(f: Flight) { return approachFrame(this.airport.ends[f.a.cleared.approach ?? f.runway], f.a.pos); }
   magnetic(t: number) { return Math.round(norm360(t - this.airport.data.variationDeg)) || 360; }
+  /** Shift time by which a flight should land. It costs a point for every full 10 seconds after this. */
+  due(f: Flight) { return f.spawned + this.airport.arrivals!.entries.find(e => e.id === f.plan.entry)!.minutes * 60 * (280 / f.plan.ias); }
+  /** Points lost so far for being late, or that landing now would lose. */
+  latePoints(f: Flight) { return Math.max(0, Math.floor(((f.touchdown ?? this.time) - this.due(f)) / 10)) * -POINTS.delayPer10s; }
   /** Aircraft in line for one runway, nearest first. */
   line(runway: string) { return this.flights.filter(f => established(f.a) && f.a.cleared.approach === runway).sort((p, q) => this.frame(p).along - this.frame(q).along); }
 
@@ -130,8 +134,7 @@ export class Shift {
     if (e === 'go-around') this.wentAround(f);
     if (e === 'touchdown') {
       f.touchdown = this.time; this.add('landed', POINTS.landed);
-      const expected = this.airport.arrivals!.entries.find(v => v.id === f.plan.entry)!.minutes * 60 * (280 / f.plan.ias), late = Math.floor((this.time - f.spawned - expected) / 10);
-      if (late > 0) this.add('delay', late * POINTS.delayPer10s);
+      const late = this.latePoints(f); if (late) this.add('delay', -late);
       const spare = f.spacing && f.spacing.gap - f.spacing.need; if (spare !== undefined && spare >= -0.05 && spare <= 0.5) this.add('tight', Math.round(POINTS.tight * (1 - Math.max(0, spare) / 0.5 / 2)));
       const next = this.line(a.cleared.approach!).find(v => v !== f); if (next) next.spacing = { gap: distance(a.pos, next.a.pos), need: wakeGap(a.perf.wake, next.a.perf.wake) };
     }
