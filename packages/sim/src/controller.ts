@@ -4,7 +4,7 @@ import { trueAirspeed, windAt, type Aircraft, type Wind } from './aircraft';
 import type { Command } from './sim';
 
 type Frame = [number, number];
-export type Action = { vectorTo: Frame } | { altitude: number } | { speed: number } | { base: true } | { intercept: number };
+export type Action = { vectorTo: Frame } | { altitude: number } | { speed: number } | { base: true } | { intercept: number } | { visual: true };
 export interface Step { when?: { near?: number[]; within?: number; lateralAbove?: number; lateralBelow?: number; alongAbove?: number }; do: Action[] }
 
 /** Plays the controller: issues the same commands a player would, from the scenario's step list. */
@@ -21,7 +21,8 @@ export class ScriptedController {
         if ('vectorTo' in d) { this.target = d.vectorTo; out.push({ heading: this.headingTo(a, d.vectorTo) }); this.lastVector = time; }
         else if ('altitude' in d || 'speed' in d) out.push(d);
         else { this.target = null;
-          if ('base' in d) out.push({ heading: this.round(end.course - Math.sign(f.lateral) * 90) });
+          if ('visual' in d) out.push({ approach: this.runway });
+          else if ('base' in d) out.push({ heading: this.round(end.course - Math.sign(f.lateral) * 90) });
           else out.push({ heading: this.round(end.course - Math.sign(f.lateral) * d.intercept) }, { approach: this.runway }); }
       }
     } else if (this.target && time - this.lastVector > 60) {

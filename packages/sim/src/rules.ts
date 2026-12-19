@@ -1,0 +1,58 @@
+// Separation: how far apart two aircraft must be, and whether they are or soon will be too close.
+import { approachFrame, type Airport } from './airport';
+import { copyAircraft, stepAircraft, type Aircraft, type Wind } from './aircraft';
+import { bearing, distance, turn } from './geo';
+
+export const RADAR_NM = 3, VERTICAL_FT = 1000;
+/** ICAO wake distances in NM, [ahead][behind]. Anything not listed uses the radar minimum. */
+const WAKE: Record<string, Record<string, number>> = { J: { H: 5, M: 7, L: 8 }, H: { H: 4, M: 5, L: 6 }, M: { L: 5 } };
+export const wakeGap = (ahead: string, behind: string) => Math.max(RADAR_NM, WAKE[ahead]?.[behind] ?? 0);
+
+export const onGround = (a: Aircraft) => a.phase === 'rollout' || a.phase === 'stopped';
+/** The final it is established on, or has just gone around from. */
+const finalOf = (a: Aircraft) => ['localizer', 'glide', 'flare'].includes(a.phase) ? a.cleared.approach : a.missed?.runway ?? null;
+export const established = (a: Aircraft) => ['localizer', 'glide', 'flare'].includes(a.phase);
+
+/** A crew on a visual approach keeps clear of the other final by eye, as long as it stays on its own side. */
+const visualOn = (a: Aircraft, other: string | null, airport: Airport) => {
+  const id = a.cleared.approach; if (!a.cleared.visual || a.phase !== 'vectors' || !id || !other || id === other) return null;
+  const end = airport.ends[id]; return approachFrame(end, a.pos).lateral * approachFrame(end, airport.ends[other].threshold).lateral < 0 ? id : null;
+};
+
+export interface Check { gap: number; need: number; vertical: number; broken: boolean }
+/** Null when the pair needs no separation: one is on the ground, or they are on independent finals. */
+export function check(a: Aircraft, b: Aircraft, airport: Airport): Check | null {
+  if (onGround(a) || onGround(b)) return null;
+  const onA = finalOf(a), onB = finalOf(b), fa = onA ?? visualOn(a, onB, airport), fb = onB ?? visualOn(b, onA, airport);
+  if (fa && fb && fa !== fb && airport.arrivals?.independent.some(p => p.includes(fa) && p.includes(fb))) return null;
+  const gap = distance(a.pos, b.pos), vertical = Math.abs(a.altitude - b.altitude);
+  if (fa && fa === fb && established(a) && established(b)) {
+    // In line on one final: distance is what counts, since the glide path itself puts them at different heights.
+    const end = airport.ends[fa], [ahead, behind] = approachFrame(end, a.pos).along < approachFrame(end, b.pos).along ? [a, b] : [b, a];
+    const need = wakeGap(ahead.perf.wake, behind.perf.wake); return { gap, need, vertical, broken: gap < need - 0.05 };
+  }
+  const trails = (ahead: Aircraft, behind: Aircraft) => Math.abs(turn(ahead.track, behind.track)) < 45 && Math.abs(turn(behind.track, bearing(behind.pos, ahead.pos))) < 30;
+  const need = trails(a, b) ? wakeGap(a.perf.wake, b.perf.wake) : trails(b, a) ? wakeGap(b.perf.wake, a.perf.wake) : RADAR_NM;
+  return { gap, need, vertical, broken: gap < need - 0.05 && vertical < VERTICAL_FT - 50 }; // crews level off within 50 ft
+}
+
+export interface Alert { a: string; b: string; level: 'amber' | 'red'; gap: number; need: number; vertical: number; seconds: number }
+/** Every pair that is too close now (red) or will be within 60 seconds (amber), found by flying copies ahead. */
+export function findAlerts(all: Aircraft[], airport: Airport, wind: Wind, realistic: boolean): Alert[] {
+  const list = all.filter(a => !onGround(a)), out: Alert[] = [], waiting: [number, number][] = [];
+  list.forEach((a, i) => { for (let j = i + 1; j < list.length; j++) {
+    const b = list[j], now = check(a, b, airport);
+    if (now?.broken) out.push({ a: a.callsign, b: b.callsign, level: 'red', gap: now.gap, need: now.need, vertical: now.vertical, seconds: 0 });
+    else if (distance(a.pos, b.pos) < 22) waiting.push([i, j]); // further apart than two jets can close in a minute, plus the largest gap
+  } });
+  if (!waiting.length) return out;
+  const ahead = list.map(copyAircraft);
+  for (let t = 1; t <= 60 && waiting.length; t++) {
+    for (const a of ahead) stepAircraft(a, airport, wind, 1, realistic);
+    if (t % 3 === 0) for (let k = waiting.length - 1; k >= 0; k--) {
+      const [i, j] = waiting[k], c = check(ahead[i], ahead[j], airport);
+      if (c?.broken) { out.push({ a: list[i].callsign, b: list[j].callsign, level: 'amber', gap: c.gap, need: c.need, vertical: c.vertical, seconds: t }); waiting.splice(k, 1); }
+    }
+  }
+  return out;
+}

@@ -1,0 +1,75 @@
+{
+  "id": "3",
+  "name": "Heavy evening",
+  "teaches": "Wake gaps behind heavy aircraft",
+  "brief": [
+    "Land sixteen aircraft on 24 and 25L, many of them heavy.",
+    "Leave 4 to 8 NM behind heavies. The strip under the map shows each gap and the gap needed.",
+    "The A380 can only use 25L."
+  ],
+  "runways": [
+    "24",
+    "25L"
+  ],
+  "wind": {
+    "surface": [
+      250,
+      10
+    ],
+    "at10000": [
+      270,
+      25
+    ]
+  },
+  "perHour": 26,
+  "flights": 16,
+  "seed": 3,
+  "entries": {
+    "east": 3,
+    "south": 2,
+    "north": 4
+  },
+  "include": [
+    "A388"
+  ],
+  "mix": [
+    {
+      "type": "A320",
+      "weight": 3,
+      "airlines": [
+        "GIA",
+        "CTV",
+        "BTK",
+        "AWQ"
+      ]
+    },
+    {
+      "type": "B738",
+      "weight": 3,
+      "airlines": [
+        "GIA",
+        "LNI",
+        "BTK"
+      ]
+    },
+    {
+      "type": "A333",
+      "weight": 3,
+      "airlines": [
+        "GIA",
+        "CPA",
+        "SVA"
+      ]
+    },
+    {
+      "type": "B77W",
+      "weight": 2,
+      "airlines": [
+        "GIA",
+        "SIA",
+        "QTR",
+        "KLM"
+      ]
+    }
+  ]
+}

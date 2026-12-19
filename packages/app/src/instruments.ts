@@ -7,19 +7,19 @@ const bug = (svg: SVGSVGElement, set: number | null, fresh: boolean, place: (v: 
   const b = q(svg, 'bug'); b.style.display = set === null ? 'none' : ''; b.classList.toggle('new', fresh); if (set !== null) b.setAttribute('transform', place(set));
 };
 
-/** The card turns under a fixed aircraft, so the heading being flown is always at the top. */
+/** North stays at the top, like the map, and the aircraft turns to point at the heading being flown. */
 export function headingDial(): Gauge {
-  let card = '', shown = 0;
+  let card = '';
   for (let d = 0; d < 360; d += 5) card += `<path class="tick" d="M0-79V${d % 10 ? -74 : -69}" transform="rotate(${d})"/>`;
   for (let d = 0; d < 360; d += 30) card += `<text y="-54" transform="rotate(${d})">${d / 10}</text>`;
   return {
-    svg: `<svg viewBox="-90 -90 180 180"><circle class="rim" r="88"/><circle class="face" r="82"/><g class="card">${card}<path class="bug" d="M-8-87H8V-80L0-70L-8-80Z"/></g>
-      <path class="plane" d="M0-46C4-42 5-34 5-24V-12L44 12V19L5 8L3 31L14 40V45L0 41L-14 45V40L-3 31L-5 8L-44 19V12L-5-12V-24C-5-34-4-42 0-46Z"/><path class="index" d="M0-88V-66"/></svg>`,
+    svg: `<svg viewBox="-90 -90 180 180"><circle class="rim" r="88"/><circle class="face" r="82"/>${card}<path class="bug" d="M-8-87H8V-80L0-70L-8-80Z"/>
+      <g class="craft"><path class="plane" transform="scale(.84)" d="M0-46C4-42 5-34 5-24V-12L44 12V19L5 8L3 31L14 40V45L0 41L-14 45V40L-3 31L-5 8L-44 19V12L-5-12V-24C-5-34-4-42 0-46Z"/><path class="index" d="M0-88V-66"/></g></svg>`,
     at(svg, e) {
       const r = svg.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      return Math.hypot(x, y) < r.width * 0.1 ? null : norm360(shown + Math.atan2(x, -y) / RAD); // too close to the middle to mean a direction
+      return Math.hypot(x, y) < r.width * 0.1 ? null : norm360(Math.atan2(x, -y) / RAD); // too close to the middle to mean a direction
     },
-    draw(svg, now, set, fresh) { shown = now; q(svg, 'card').setAttribute('transform', `rotate(${-now})`); bug(svg, set, fresh, v => `rotate(${v})`); },
+    draw(svg, now, set, fresh) { q(svg, 'craft').setAttribute('transform', `rotate(${now})`); bug(svg, set, fresh, v => `rotate(${v})`); },
   };
 }
 

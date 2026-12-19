@@ -1,0 +1,17 @@
+{
+  "type": "AT76",
+  "wake": "M",
+  "lengthM": 27.2,
+  "spanM": 27.1,
+  "source": "Approximate values from the game plan (general knowledge); not yet checked against a published set",
+  "approachKt": 115,
+  "touchdownKt": 110,
+  "maxBelow10000Kt": 240,
+  "maxKt": 240,
+  "minKt": 115,
+  "descentFastFpm": 1500,
+  "descentSlowFpm": 1100,
+  "climbFpm": 1200,
+  "bankDeg": 25,
+  "brakingMps2": 1.0
+}

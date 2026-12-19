@@ -1,0 +1,60 @@
+{
+  "id": "2",
+  "name": "Two finals",
+  "teaches": "Splitting traffic between runways",
+  "brief": [
+    "Land twelve aircraft on 24 and 25L.",
+    "Send traffic from the north to 24 and the rest to 25L.",
+    "24 has no ILS. Bring traffic inside 10 NM at about 4,000 ft and wait for “runway in sight”. Once cleared, the crew turns onto final by itself."
+  ],
+  "runways": [
+    "24",
+    "25L"
+  ],
+  "wind": {
+    "surface": [
+      240,
+      6
+    ],
+    "at10000": [
+      260,
+      18
+    ]
+  },
+  "perHour": 20,
+  "flights": 12,
+  "seed": 2,
+  "entries": {
+    "east": 3,
+    "south": 2,
+    "north": 4
+  },
+  "mix": [
+    {
+      "type": "A320",
+      "weight": 4,
+      "airlines": [
+        "GIA",
+        "CTV",
+        "BTK",
+        "AWQ"
+      ]
+    },
+    {
+      "type": "B738",
+      "weight": 4,
+      "airlines": [
+        "GIA",
+        "LNI",
+        "BTK"
+      ]
+    },
+    {
+      "type": "AT76",
+      "weight": 1,
+      "airlines": [
+        "WON"
+      ]
+    }
+  ]
+}

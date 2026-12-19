@@ -1,0 +1,17 @@
+{
+  "type": "A388",
+  "wake": "J",
+  "lengthM": 72.7,
+  "spanM": 79.8,
+  "source": "Approximate values from the game plan (general knowledge); not yet checked against a published set",
+  "approachKt": 138,
+  "touchdownKt": 133,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 138,
+  "descentFastFpm": 1500,
+  "descentSlowFpm": 1100,
+  "climbFpm": 1500,
+  "bankDeg": 25,
+  "brakingMps2": 1.2
+}

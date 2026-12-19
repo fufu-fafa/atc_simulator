@@ -1,0 +1,33 @@
+import type { Airport } from './airport';
+import type { Performance, Wind } from './aircraft';
+
+export interface ShiftData {
+  id: string; name: string; teaches: string; brief: string[]; runways: string[]; wind: Wind; /** How far crews can see, when the weather is poor. */ visibilityNm?: number; perHour: number; flights: number; seed: number;
+  entries: Record<string, number>; mix: { type: string; weight: number; airlines: string[] }[]; include?: string[];
+}
+export interface Arrival { at: number; callsign: string; spoken: string; type: string; entry: string; altitudeFt: number; ias: number; runway: string }
+export type Fleet = Record<string, Performance>;
+
+export const random = (a: number) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+/** Seconds between two aircraft at one entry: 8 NM or more, with room for a slower one ahead. */
+const SAME_ENTRY_S = 150;
+const WAKES = 'LMHJ';
+export const tooBigFor = (airport: Airport, runway: string, wake: string) => WAKES.indexOf(wake) > WAKES.indexOf(airport.arrivals?.approaches[runway]?.maxWake ?? 'J');
+
+/** The arrivals of one shift. The same shift and seed always give the same list. */
+export function makeTraffic(shift: ShiftData, airport: Airport, fleet: Fleet, airlines: Record<string, string>, seed: number): Arrival[] {
+  const rnd = random(seed * 7919 + 13), pick = <T>(list: T[], weight: (v: T) => number) => { let r = rnd() * list.reduce((s, v) => s + weight(v), 0); return list.find(v => (r -= weight(v)) < 0) ?? list[list.length - 1]; };
+  const out: Arrival[] = [], last: Record<string, number> = {}, numbers = new Set<number>(), must = new Map<number, string>();
+  for (const t of shift.include ?? []) { let i; do i = 2 + Math.floor(rnd() * (shift.flights - 4)); while (must.has(i)); must.set(i, t); }
+  let at = 0;
+  for (let i = 0; i < shift.flights; i++) {
+    const free = airport.arrivals!.entries.filter(e => shift.entries[e.id] && at - (last[e.id] ?? -Infinity) >= SAME_ENTRY_S);
+    if (!free.length) { at += 10; i--; continue; }
+    const entry = pick(free, e => shift.entries[e.id]), forced = must.get(i), kind = forced ? { type: forced, airlines: ['UAE'] } : pick(shift.mix, m => m.weight), perf = fleet[kind.type];
+    const airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
+    const wanted = entry.id === 'north' ? '24' : '25L', fits = shift.runways.filter(r => !tooBigFor(airport, r, perf.wake));
+    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, entry: entry.id, altitudeFt: entry.altitudeFt, ias: Math.min(entry.ias, perf.maxKt), runway: fits.includes(wanted) ? wanted : fits[0] });
+    last[entry.id] = at; at += 3600 / shift.perHour * (0.65 + 0.7 * rnd());
+  }
+  return out;
+}

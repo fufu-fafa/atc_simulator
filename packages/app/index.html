@@ -3,32 +3,34 @@
 <head>
 <meta charset="utf-8">
 <title>CGK approach radar</title>
-<meta name="claude:search" content="A browser air traffic control game at Jakarta Soekarno-Hatta airport, phase 0. One A320 flies in on a radar map drawn like an aeronautical chart and lands itself on runway 25L. The player can watch, change time speed, zoom, or take over with heading, altitude and speed instructions. Also known as an ATC simulator or radar approach game.">
+<meta name="claude:search" content="A browser air traffic control game at Jakarta Soekarno-Hatta airport, phase 1. Work as Jakarta Arrival across three shifts: guide airliners onto runways 24 and 25L by dial, map or typed commands, keep 3 NM, 1,000 ft and wake gaps, and finish with a score. Also known as an ATC simulator or radar approach game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
 <style>
-:root{color-scheme:light dark;--sea:light-dark(#a9d4e4,#0f2d3a);--land:light-dark(#f5edd3,#2b3a37);--coast:light-dark(#4d87a0,#5f8f9a);--ink:light-dark(#10253a,#eaf2ee);--soft:light-dark(#4a5f70,#a9bdbf);--mag:light-dark(#ad0049,#ff7fae);--paper:light-dark(#fffdf6,#14242b);--line:light-dark(#d8d0b8,#33484d);--runway:light-dark(#2a2f37,#e3e9e9);--mark:light-dark(#ffffff,#1c2a30);--onmag:light-dark(#ffffff,#2a0614)}
+:root{color-scheme:light dark;--sea:light-dark(#a9d4e4,#0f2d3a);--land:light-dark(#f5edd3,#2b3a37);--coast:light-dark(#4d87a0,#5f8f9a);--ink:light-dark(#10253a,#eaf2ee);--soft:light-dark(#4a5f70,#a9bdbf);--mag:light-dark(#ad0049,#ff7fae);--paper:light-dark(#fffdf6,#14242b);--line:light-dark(#d8d0b8,#33484d);--runway:light-dark(#2a2f37,#e3e9e9);--mark:light-dark(#ffffff,#1c2a30);--onmag:light-dark(#ffffff,#2a0614);--amber:light-dark(#8a5200,#ffc247);--red:light-dark(#c4001d,#ff6f61)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--sea);color:var(--ink);font:15px/1.45 B612,Verdana,sans-serif;display:grid;grid-template:auto minmax(0,1fr) 112px/minmax(0,1fr) 364px;grid-template-areas:"top side" "map side" "profile side"}
+body{margin:0;background:var(--sea);color:var(--ink);font:15px/1.45 B612,Verdana,sans-serif;display:grid;grid-template:auto minmax(0,1fr) var(--finals,48px) 92px/minmax(0,1fr) 364px;grid-template-areas:"top side" "map side" "finals side" "profile side"}
 button{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:0 12px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,canvas:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
 button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 button:disabled{opacity:.45;cursor:default}
-h1,h2,p,dl,dd,ol{margin:0;padding:0}
+h1,h2,h3,p,dl,dd,ol,ul{margin:0;padding:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-header{grid-area:top;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
-h1{font-size:19px;line-height:1.2;margin-right:auto}
-.from{display:flex;align-items:center;gap:8px}.from span{font-size:14px;color:var(--soft)}.group{display:flex}.group button{border-radius:0;margin-left:-1px;padding:0 13px}.group button:first-child{border-radius:6px 0 0 6px;margin:0}.group button:last-child{border-radius:0 6px 6px 0}
+header{grid-area:top;background:var(--paper);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+h1{font-size:18px;line-height:1.2}#shift-name{font-size:14px;color:var(--soft);margin-right:auto}
+.tally{display:flex;gap:14px;align-items:baseline;font-variant-numeric:tabular-nums;margin-right:auto}.tally b{font-size:17px}.tally span{font-size:14px;color:var(--soft)}
+.group{display:flex}.group button{border-radius:0;margin-left:-1px;padding:0 12px}.group button:first-child{border-radius:6px 0 0 6px;margin:0}.group button:last-child{border-radius:0 6px 6px 0}
 </style>
 <header>
-  <h1>CGK approach radar</h1>
-  <div class="from"><span>From</span><div class="group" id="entries" role="group" aria-label="Arriving from"></div></div>
+  <h1>CGK approach radar</h1><span id="shift-name"></span>
+  <button id="open-menu">Shifts</button><button id="sound"></button>
+  <div class="tally"><b id="score"></b><span id="progress"></span></div>
   <div class="group" id="speeds" role="group" aria-label="Time speed"></div>
 </header>
 <style>
@@ -36,23 +38,21 @@ main{grid-area:map;position:relative;overflow:hidden}
 #scope{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}.zoom button{min-width:44px}
 .info{position:absolute;left:14px;top:8px;font-size:14px;pointer-events:none}.info p+p{font-size:13px;color:var(--soft)}#clock{font-variant-numeric:tabular-nums}
-#result{position:absolute;left:14px;top:58px;width:min(330px,calc(100% - 28px));background:var(--paper);border-radius:8px;padding:16px;border:1px solid var(--line)}
-#result h2{font-size:20px;line-height:1.2;margin-bottom:8px}#result button{margin-top:12px;background:var(--mag);border-color:var(--mag);color:var(--onmag)}
-#profile{grid-area:profile;width:100%;height:112px;display:block;background:var(--paper);border-top:1px solid var(--line)}
+#finals{grid-area:finals;width:100%;height:var(--finals,48px);display:block;background:var(--paper);border-top:1px solid var(--line)}
+#profile{grid-area:profile;width:100%;height:92px;display:block;background:var(--paper);border-top:1px solid var(--line)}
 </style>
 <main>
-  <canvas id="scope" role="img" aria-label="Radar map of Jakarta with one aircraft approaching runway 25L"></canvas>
+  <canvas id="scope" role="img" aria-label="Radar map of Jakarta. The flight list and command line give the same information and controls as text."></canvas>
   <div class="info"><p id="clock"></p><p>For entertainment only, not for navigation</p></div>
-  <section id="result" hidden aria-live="polite"><h2 id="result-title"></h2><p id="result-text"></p><button id="again">Fly the next one</button></section>
-  <div class="zoom"><button id="final">Jump to final</button><button id="follow" aria-pressed="true">Follow</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
+  <div class="zoom"><button id="whole">Whole area</button><button id="follow" aria-pressed="false">Follow</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
 </main>
-<canvas id="profile" role="img" aria-label="Side view of the final approach with the 3 degree glide path"></canvas>
+<canvas id="finals" role="img" aria-label="Final approach strip: the distance between landing aircraft and the distance needed"></canvas>
+<canvas id="profile" role="img" aria-label="Side view of the selected aircraft with the 3 degree glide path"></canvas>
 <style>
 aside{grid-area:side;background:var(--paper);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
-.flight{padding:14px 16px 4px}.flight h2{font-size:22px;line-height:1.2}.flight p{color:var(--soft);font-size:14px}
+.flight{padding:10px 16px 0;display:flex;align-items:baseline;gap:10px}.flight h2{font-size:19px;line-height:1.2}.flight p{color:var(--soft);font-size:14px}
 /* Instruments stay dark in both themes, like the real ones. */
-#rows{display:grid;grid-template-columns:70px minmax(0,1fr) 70px;gap:8px;padding:8px 16px;--white:#f2f5f3;--bug:#ff7fae}
-.key{display:flex;justify-content:center;gap:16px;font-size:13px;color:var(--soft);padding-top:6px}.key span+span{color:var(--mag)}
+#rows{display:grid;grid-template-columns:70px minmax(0,1fr) 70px;gap:8px;padding:6px 16px;--white:#f2f5f3;--bug:#ff7fae}
 .inst{display:flex;flex-direction:column;gap:4px;align-items:center}.inst button{width:100%;padding:0;font-size:19px}
 .read{display:flex;flex-direction:column;align-items:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 .read span{font-size:13px;color:var(--soft)}.read b{font-size:19px;line-height:1.25}.read output{font-size:13px;color:var(--soft)}.read output.new{color:var(--mag);font-weight:700}
@@ -63,27 +63,54 @@ aside{grid-area:side;background:var(--paper);border-left:1px solid var(--line);d
 .inst text{fill:var(--white);font:700 11px B612,Verdana,sans-serif;text-anchor:middle;dominant-baseline:central}.heading text{font-size:14px}.inst .unit{font-size:9px;font-weight:400}
 .now{fill:var(--white)}.plane{fill:none;stroke:var(--white);stroke-width:2;stroke-linejoin:round}.index{stroke:var(--white);stroke-width:3}
 .bug{fill:#0d1214;stroke:var(--bug);stroke-width:2;stroke-linejoin:round}.bug.new{fill:var(--bug)}
-.send{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 16px 14px;border-bottom:1px solid var(--line)}
-#send:not(:disabled){background:var(--mag);border-color:var(--mag);color:var(--onmag);font-weight:700}
-#log{list-style:none;overflow-y:auto;flex:1;padding:10px 16px 16px;font-size:14px;min-height:0}
-#log li{padding:5px 0;display:grid;grid-template-columns:46px minmax(0,1fr);gap:6px}#log time{color:var(--soft);font-variant-numeric:tabular-nums}#log .pilot{color:var(--mag)}#log .note{color:var(--soft)}#log .notice{display:none}
+.acts{display:grid;gap:6px;padding:2px 16px 8px;border-bottom:1px solid var(--line)}.acts>div{display:flex;gap:6px}.acts button{flex:1;padding:0 6px;min-height:40px;font-size:14px}#approaches{display:flex;flex:2;gap:6px}
+#send:not(:disabled){background:var(--mag);border-color:var(--mag);color:var(--onmag);font-weight:700}#around:not(:disabled){border-color:var(--red);color:var(--red)}.due:not(:disabled){border-color:var(--amber)!important;box-shadow:inset 0 0 0 1px var(--amber)}
+#strips{overflow-y:auto;flex:0 1 auto;max-height:34%;min-height:68px;padding:4px 8px}#strips button{display:grid;grid-template-columns:92px 60px 42px minmax(0,1fr);gap:6px;align-items:center;width:100%;min-height:30px;border:1px solid transparent;border-radius:4px;background:none;padding:0 8px;text-align:left;font-size:13px}
+#strips button[aria-pressed=true]{background:var(--ink);color:var(--paper)}#strips span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#strips .amber{border-color:var(--amber);border-style:dashed}#strips .red{border-color:var(--red);border-width:2px}#none{padding:8px 16px;font-size:13px;color:var(--soft)}
+#log{list-style:none;overflow-y:auto;flex:1 1 0;padding:6px 16px;font-size:13px;min-height:60px;border-top:1px solid var(--line)}
+#log li{padding:3px 0;display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px}#log time{color:var(--soft);font-variant-numeric:tabular-nums}#log .pilot{color:var(--mag)}#log .alert{color:var(--red);font-weight:700}
 #log:focus-visible{outline:3px solid var(--mag);outline-offset:-3px}
-@media(max-width:860px){body{grid-template:auto minmax(200px,1fr) 78px minmax(0,auto)/minmax(0,1fr);grid-template-areas:"top" "map" "profile" "side"}#profile{height:78px}
-aside{border-left:0;border-top:1px solid var(--line)}.flight{padding:8px 12px 0;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}.flight h2{font-size:17px}.flight p{font-size:13px}.key{display:none}#rows{grid-template-columns:104px minmax(0,172px) 104px;justify-content:center;gap:6px;padding:4px 12px}
+#command{border-top:1px solid var(--line);padding:8px 16px 10px}#line{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--mark);border:1px solid var(--soft);border-radius:6px;min-height:42px;padding:0 12px;text-transform:uppercase}#line::placeholder{text-transform:none;color:var(--soft);opacity:1}#line:focus{outline:2px solid var(--mag)}#say{font-size:13px;color:var(--red)}#say:not(:empty){padding-top:6px}
+dialog{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:22px 24px;width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto}dialog::backdrop{background:rgb(0 0 0/.55)}dialog h2{font-size:24px;line-height:1.2}dialog>p{margin-top:6px;color:var(--soft);font-size:14px;max-width:70ch}
+.mode{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px}.mode p{flex:1 1 300px;font-size:14px;color:var(--soft)}
+#shifts{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px;margin:18px 0}#shifts>li{display:flex;flex-direction:column;gap:6px;border-top:2px solid var(--ink);padding-top:10px}#shifts h3{font-size:17px;line-height:1.25}.teach{font-size:14px;color:var(--soft)}#shifts ul{padding-left:18px;font-size:14px;flex:1}#shifts ul li{margin-top:4px}#shifts div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:6px}#shifts button,#same{background:var(--mag);border-color:var(--mag);color:var(--onmag)}
+.how{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;font-size:14px;border-top:1px solid var(--line);padding-top:14px}.how dt{font-weight:700;white-space:nowrap}#back{margin-top:16px}
+#end{width:min(560px,calc(100vw - 24px))}#end-score{font-size:20px;color:var(--ink);font-weight:700}#end table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px;font-variant-numeric:tabular-nums}#end th{text-align:left;font-weight:400}#end td{text-align:right;width:76px}#end tr>*{padding:6px 0;border-bottom:1px solid var(--line)}#end h3{font-size:16px;margin-top:16px}#end-losses{padding-left:18px;font-size:14px}#end-losses li{margin-top:6px}.next{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+@media(max-height:820px) and (min-width:861px){.inst svg{height:148px}.inst:not(.heading) svg{width:60px}.heading svg{width:148px}.inst button{min-height:38px}}
+@media(max-width:860px){body{height:auto;min-height:100%;grid-template:auto 46dvh var(--finals,48px) auto/minmax(0,1fr);grid-template-areas:"top" "map" "finals" "side"}#profile{display:none}
+aside{border-left:0;border-top:1px solid var(--line)}.flight{padding:8px 12px 0}
+#rows{grid-template-columns:104px minmax(0,172px) 104px;justify-content:center;gap:6px;padding:4px 12px}
 .inst:not(.heading){display:grid;grid-template:auto 1fr 1fr/56px 44px;gap:4px}.inst:not(.heading) .read{grid-column:1/3;flex-flow:row wrap;justify-content:center;gap:0 6px}.inst:not(.heading) .read>*{width:100%;text-align:center}.read b{font-size:14px}.read output{font-size:12px}.inst:not(.heading) svg{grid-area:2/1/4/2;width:56px;height:138px}.inst:not(.heading) button{height:100%}
 .heading{grid-template:auto 1fr/44px 1fr 44px;gap:4px}.heading .read{grid-area:1/2}.heading #less-heading{grid-area:1/1}.heading #more-heading{grid-area:1/3}.heading svg{grid-area:2/1/3/4;width:100%;max-width:140px;height:auto;aspect-ratio:1}.heading .read span{display:none}.heading .read b{font-size:19px}.heading .read output{font-size:13px}
-.send{padding:6px 12px 8px}#log{flex:none;height:92px;padding:4px 12px 8px;font-size:13px}#log li{padding:2px 0}
-header{padding:6px 12px;gap:6px}h1{font-size:16px}.from{order:3;width:100%}#entries{flex:1}#entries button{flex:1}.group button{padding:0 9px;font-size:14px}.zoom{right:8px;bottom:8px}.zoom button{padding:0 10px;font-size:14px}
-#result{position:fixed;z-index:2;inset:auto 12px 12px;width:auto}#who{width:100%}.info p+p{display:none}#log .notice{display:grid}}
+.acts{padding:4px 12px 8px}.acts button{min-height:44px}#strips{max-height:170px}#strips button{min-height:44px}#log{flex:none;height:130px;padding:4px 12px}#command{padding:8px 12px 12px}
+header{padding:6px 12px;gap:6px 10px}h1{font-size:16px}#shift-name{display:none}h1{margin-right:auto}.group button{padding:0 9px;font-size:14px}.zoom{right:8px;bottom:8px}.zoom button{padding:0 10px;font-size:14px}.info p+p{display:none}dialog{padding:16px}.how{grid-template-columns:minmax(0,1fr)}.how dd{margin-bottom:6px}}
 @media(max-width:480px){#in,#out{display:none}}
 </style>
 <aside>
-  <div class="flight"><h2 id="callsign"></h2><p id="status"></p><p id="who"></p></div>
-  <p class="key"><span>White: now</span><span>Pink: your instruction</span></p>
+  <div class="flight"><h2 id="callsign"></h2><p id="status"></p></div>
   <div id="rows"></div>
-  <div class="send"><button id="ils" aria-pressed="false">Clear ILS 25L</button><button id="send" disabled>Send</button></div>
+  <div class="acts">
+    <div><span id="approaches"></span><button id="hold" aria-pressed="false">Hold here</button></div>
+    <div><button id="tower">To Tower</button><button id="around">Go around</button><button id="send" disabled>Send</button></div>
+  </div>
+  <p id="none" hidden>No aircraft on the radar. The next one will check in soon.</p>
+  <div id="strips" role="group" aria-label="Flights"></div>
   <ol id="log" tabindex="0" aria-label="Radio"></ol>
+  <form id="command"><input id="line" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" aria-label="Type a command" aria-describedby="say" placeholder="Type a command: H230 A30 S180"><p id="say" role="status"></p></form>
 </aside>
+<dialog id="menu" aria-labelledby="menu-title">
+  <h2 id="menu-title">Jakarta Arrival</h2>
+  <p>Guide every arrival onto the runway, at least 3 NM or 1,000 ft from the others. For entertainment only, not for navigation.</p>
+  <div class="mode"><div class="group" role="group" aria-label="Rules"><button id="relaxed">Relaxed</button><button id="realistic">Realistic</button></div><p id="mode-text"></p></div>
+  <ol id="shifts"></ol>
+  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the flight list.</dd><dt>Steer</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Type</dt><dd>GIA412 H230 A30 S180 means heading 230, 3,000 ft, 180 kt. Also D DKI, HOLD, APP 25L, TWR and GA.</dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent.</dd></dl>
+  <button id="back">Back to the shift</button>
+</dialog>
+<dialog id="end" aria-labelledby="end-title">
+  <h2 id="end-title"></h2><p id="end-score"></p><table><tbody id="end-lines"></tbody></table>
+  <div id="end-why"><h3>Where separation was lost</h3><ul id="end-losses"></ul></div>
+  <div class="next"><button id="same">Same traffic again</button><button id="fresh">New traffic</button><button id="other">Choose a shift</button></div>
+</dialog>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

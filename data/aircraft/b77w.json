@@ -1,0 +1,17 @@
+{
+  "type": "B77W",
+  "wake": "H",
+  "lengthM": 73.9,
+  "spanM": 64.8,
+  "source": "Approximate values from the game plan (general knowledge); not yet checked against a published set",
+  "approachKt": 149,
+  "touchdownKt": 143,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 149,
+  "descentFastFpm": 1800,
+  "descentSlowFpm": 1150,
+  "climbFpm": 2000,
+  "bankDeg": 25,
+  "brakingMps2": 1.3
+}

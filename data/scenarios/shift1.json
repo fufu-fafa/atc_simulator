@@ -1,0 +1,52 @@
+{
+  "id": "1",
+  "name": "First shift",
+  "teaches": "Heading, altitude, speed and approach clearance",
+  "brief": [
+    "Land six aircraft on 25L.",
+    "Bring each one to about 3,000 ft, then meet the final line at 30\u00b0 or less.",
+    "Clear the approach, then hand it to Tower at about 8 NM."
+  ],
+  "runways": [
+    "25L"
+  ],
+  "wind": {
+    "surface": [
+      250,
+      8
+    ],
+    "at10000": [
+      270,
+      20
+    ]
+  },
+  "perHour": 10,
+  "flights": 6,
+  "seed": 1,
+  "entries": {
+    "east": 1,
+    "south": 1,
+    "north": 1
+  },
+  "mix": [
+    {
+      "type": "A320",
+      "weight": 4,
+      "airlines": [
+        "GIA",
+        "CTV",
+        "BTK",
+        "AWQ"
+      ]
+    },
+    {
+      "type": "B738",
+      "weight": 4,
+      "airlines": [
+        "GIA",
+        "LNI",
+        "BTK"
+      ]
+    }
+  ]
+}

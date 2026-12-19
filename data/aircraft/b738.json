@@ -1,0 +1,17 @@
+{
+  "type": "B738",
+  "wake": "M",
+  "lengthM": 39.5,
+  "spanM": 35.8,
+  "source": "Approximate values from the game plan (general knowledge); not yet checked against a published set",
+  "approachKt": 140,
+  "touchdownKt": 135,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 140,
+  "descentFastFpm": 2000,
+  "descentSlowFpm": 1200,
+  "climbFpm": 2500,
+  "bankDeg": 25,
+  "brakingMps2": 1.22
+}

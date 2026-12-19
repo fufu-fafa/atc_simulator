@@ -8,17 +8,24 @@ export interface AirportData {
   neighbours: { icao: string; name: string; widthM: number; ends: RunwayEndData[] }[];
   beacons: { id: string; name: string; lat: number; lon: number }[];
 }
+/** How arrivals work at this airport: entry points, approaches, terrain. Kept apart from the surveyed geometry. */
+export interface ArrivalData {
+  entries: { id: string; beacon: string; rangeNm: number; altitudeFt: number; ias: number; minutes: number }[];
+  approaches: Record<string, { kind: string; maxWake: string; missedTurnDeg: number; sightNm?: number }>;
+  independent: string[][]; ilsRange: { localizerNm: number; glideNm: number };
+  terrain: { name: string; lat: number; lon: number; radiusNm: number; minimumFt: number }[];
+}
 /** One landing direction: threshold, far end and the approach course. */
 export interface RunwayEnd { id: string; threshold: Point; far: Point; course: number; lengthNm: number; elevationFt: number }
 
-export function loadAirport(data: AirportData) {
+export function loadAirport(data: AirportData, arrivals?: ArrivalData) {
   const proj = projection(data.reference[0], data.reference[1]);
   const ends: Record<string, RunwayEnd> = {};
   for (const r of data.runways) for (const [i, j] of [[0, 1], [1, 0]]) {
     const threshold = proj.toXY(r.ends[i].lat, r.ends[i].lon), far = proj.toXY(r.ends[j].lat, r.ends[j].lon);
     ends[r.ends[i].id] = { id: r.ends[i].id, threshold, far, course: bearing(threshold, far), lengthNm: distance(threshold, far), elevationFt: r.ends[i].elevationFt ?? 0 };
   }
-  return { data, proj, ends, beacons: Object.fromEntries(data.beacons.map(b => [b.id, { ...b, ...proj.toXY(b.lat, b.lon) }])) };
+  return { data, proj, ends, arrivals, terrain: (arrivals?.terrain ?? []).map(t => ({ ...t, ...proj.toXY(t.lat, t.lon) })), beacons: Object.fromEntries(data.beacons.map(b => [b.id, { ...b, ...proj.toXY(b.lat, b.lon) }])) };
 }
 export type Airport = ReturnType<typeof loadAirport>;
 

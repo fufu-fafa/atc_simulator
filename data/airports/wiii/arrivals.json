@@ -1,0 +1,68 @@
+{
+  "note": "Entry beacons are real, the 45 NM entry points are invented. Terrain circles and their minimum altitudes are simplified for the game. Missed approach turns are invented. minutes: normal time from check-in to landing, measured by flying the shifts with the test bot.",
+  "entries": [
+    {
+      "id": "east",
+      "beacon": "IMU",
+      "rangeNm": 45,
+      "altitudeFt": 11000,
+      "ias": 280,
+      "minutes": 15
+    },
+    {
+      "id": "south",
+      "beacon": "BND",
+      "rangeNm": 45,
+      "altitudeFt": 15000,
+      "ias": 280,
+      "minutes": 16
+    },
+    {
+      "id": "north",
+      "beacon": "TKG",
+      "rangeNm": 45,
+      "altitudeFt": 14000,
+      "ias": 280,
+      "minutes": 21
+    }
+  ],
+  "approaches": {
+    "25L": {
+      "kind": "ILS",
+      "maxWake": "J",
+      "missedTurnDeg": -30
+    },
+    "24": {
+      "kind": "visual",
+      "sightNm": 10,
+      "maxWake": "H",
+      "missedTurnDeg": 30
+    }
+  },
+  "independent": [
+    [
+      "24",
+      "25L"
+    ]
+  ],
+  "ilsRange": {
+    "localizerNm": 25,
+    "glideNm": 10
+  },
+  "terrain": [
+    {
+      "name": "Mt Pangrango",
+      "lat": -6.77,
+      "lon": 106.963,
+      "radiusNm": 10,
+      "minimumFt": 12000
+    },
+    {
+      "name": "Mt Salak",
+      "lat": -6.716,
+      "lon": 106.733,
+      "radiusNm": 7,
+      "minimumFt": 9000
+    }
+  ]
+}
