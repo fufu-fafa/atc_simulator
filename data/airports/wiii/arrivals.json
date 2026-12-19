@@ -1,5 +1,5 @@
 {
-  "note": "Entry beacons are real, the 45 NM entry points are invented. Terrain circles and their minimum altitudes are simplified for the game. Missed approach turns are invented. minutes: normal time from check-in to landing, measured by flying the shifts with the test bot.",
+  "note": "Entry beacons are real, the 45 NM entry points are invented. Terrain circles and their minimum altitudes are simplified for the game. Missed approach turns are invented. minutes: normal time from check-in to landing, measured by flying the shifts with the test bot. Departures: exits use the arrival beacons and minutes run from being ready at the runway, also measured with the bot; climb, handoff and the 4 NM link between 25R and 24 are game values.",
   "entries": [
     {
       "id": "east",
@@ -37,6 +37,36 @@
       "sightNm": 10,
       "maxWake": "H",
       "missedTurnDeg": 30
+    }
+  },
+  "departures": {
+    "exits": [
+      {
+        "id": "west",
+        "beacon": "TKG",
+        "minutes": 10
+      },
+      {
+        "id": "east",
+        "beacon": "IMU",
+        "minutes": 11
+      },
+      {
+        "id": "south",
+        "beacon": "BND",
+        "minutes": 11
+      }
+    ],
+    "climbFt": 5000,
+    "handoff": {
+      "nm": 25,
+      "altitudeFt": 10000
+    },
+    "linked": {
+      "25R": {
+        "runway": "24",
+        "nm": 4
+      }
     }
   },
   "independent": [

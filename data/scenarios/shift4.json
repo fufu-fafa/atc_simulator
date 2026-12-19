@@ -1,0 +1,71 @@
+{
+  "id": "4",
+  "name": "Make the gap",
+  "teaches": "Spacing arrivals so departures can go",
+  "brief": [
+    "Land ten aircraft on 24 while ten leave from 25R.",
+    "Tower lets a departure go when the next landing is at least 4 NM out, so leave 5 NM or more between landings.",
+    "Climb each departure clear of the arrivals and turn it towards its exit. Hand it to Control beyond 25 NM and above 10,000 ft."
+  ],
+  "runways": [
+    "24"
+  ],
+  "wind": {
+    "surface": [
+      245,
+      8
+    ],
+    "at10000": [
+      265,
+      20
+    ]
+  },
+  "perHour": 20,
+  "flights": 10,
+  "seed": 5,
+  "entries": {
+    "east": 3,
+    "south": 2,
+    "north": 4
+  },
+  "mix": [
+    {
+      "type": "A320",
+      "weight": 3,
+      "airlines": [
+        "GIA",
+        "CTV",
+        "BTK",
+        "AWQ"
+      ]
+    },
+    {
+      "type": "B738",
+      "weight": 3,
+      "airlines": [
+        "GIA",
+        "LNI",
+        "BTK"
+      ]
+    },
+    {
+      "type": "A333",
+      "weight": 1,
+      "airlines": [
+        "GIA",
+        "CPA",
+        "SVA"
+      ]
+    }
+  ],
+  "departures": {
+    "runway": "25R",
+    "perHour": 20,
+    "flights": 10,
+    "exits": {
+      "west": 4,
+      "east": 3,
+      "south": 2
+    }
+  }
+}

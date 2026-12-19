@@ -2,7 +2,7 @@
 import type { Command } from './sim';
 import { norm360 } from './geo';
 
-export type Instruction = Command | { direct: string } | { hold: string | null } | { tower: true } | { goAround: true };
+export type Instruction = Command | { direct: string } | { hold: string | null } | { tower: true } | { control: true } | { goAround: true };
 export type Parsed = { callsign: string; instructions: Instruction[] } | { error: string };
 export interface ParseContext { callsigns: string[]; selected: string | null; fixes: string[]; runways: string[]; variationDeg: number }
 
@@ -34,9 +34,10 @@ export function parseCommand(line: string, c: ParseContext): Parsed {
     else if (w === 'HOLD') { const f = fix(words[0]); if (f) words.shift(); out.push({ hold: f }); }
     else if (/^APP/.test(w)) { const r = w.slice(3) || words.shift(); if (!r || !c.runways.includes(r)) return { error: `APP needs a runway in use: ${c.runways.join(' or ')}.` }; out.push({ approach: r }); }
     else if (w === 'TWR') out.push({ tower: true });
+    else if (w === 'CTL') out.push({ control: true });
     else if (w === 'GA') out.push({ goAround: true });
-    else if (LATER.includes(w)) return { error: `${w} is for departures and ground, which come in a later phase.` };
-    else return { error: `“${w}” is not a command. Use H, A, S, D, APP, HOLD, TWR or GA.` };
+    else if (LATER.includes(w)) return { error: `${w} is for Tower and ground, which come in a later phase.` };
+    else return { error: `“${w}” is not a command. Use H, A, S, D, APP, HOLD, TWR, CTL or GA.` };
   }
   return { callsign, instructions: out };
 }

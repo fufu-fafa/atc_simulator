@@ -1,6 +1,6 @@
 // Plays a whole shift the way a careful controller would, to show that each shift can be finished without a conflict.
 // For every arrival it flies a few possible routes ahead and takes the first landing that stays clear of everyone already planned.
-import { check, clearVisual, copyAircraft, established, onGround, ScriptedController, Shift, stepAircraft, TICK, type Aircraft, type Airport, type Arrival, type Fleet, type Instruction, type ShiftData, type Step } from '../src';
+import { bearing, check, clearVisual, copyAircraft, distance, established, norm360, onGround, ScriptedController, Shift, stepAircraft, TICK, turn, type Aircraft, type Airport, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData, type Step } from '../src';
 
 interface Route { runway: string; steps: Step[]; slow: boolean }
 const MARGIN = 0.7, LOOK = 8;
@@ -9,6 +9,12 @@ function routes(p: Arrival, realistic: boolean): Route[] {
   const out: Route[] = [], far = realistic ? 23 : 34;
   for (const slow of [false, true]) {
     const fast = slow ? 210 : 250;
+    if (p.runway === '24' && p.entry !== 'north') {
+      for (const side of [4, 8, 12]) for (let d = 10; d <= 34; d += 1.5) { const fix: [number, number] = [d, -side];
+        out.push({ runway: '24', slow, steps: [{ do: [{ vectorTo: fix }, { altitude: p.entry === 'south' ? 13000 : 6000 }, { speed: fast }] }, ...(p.entry === 'south' ? [{ when: { lateralAbove: -34 }, do: [{ altitude: 7000 }] }] : []),
+          { when: { near: fix, within: 9 }, do: [{ altitude: 3000 }, { speed: 210 }] }, { when: { near: fix, within: 1.5 }, do: [{ vectorTo: [8, -0.5] }] }, { when: { near: [0, 0], within: 9.3 }, do: [{ visual: true }] }] }); }
+      continue;
+    }
     if (p.runway === '24') {
       // Beside the runway, clear it as soon as or a little after it is in sight; or go further out and come back in.
       for (const side of [6, 7.5]) for (let x = -2; x <= 6; x++) out.push({ runway: '24', slow, steps: [{ do: [{ vectorTo: [-6, side] }, { altitude: 6000 }, { speed: fast }] }, { when: { near: [-6, side], within: 2.5 }, do: [{ vectorTo: [24, side] }, { altitude: 3000 }, { speed: 210 }] }, { when: { alongAbove: x }, do: [{ visual: true }] }] });
@@ -42,21 +48,58 @@ function tryRoute(start: Aircraft, at: number, r: Route, airport: Airport, shift
   }
   return null;
 }
-const clear = (p: Map<number, Aircraft>, q: Map<number, Aircraft>, airport: Airport) => { for (const [t, a] of p) { const b = q.get(t); if (!b) continue; const c = check(a, b, airport); if (c && c.gap < c.need + MARGIN && (c.broken || c.vertical < 950 || established(a) && established(b))) return false; } return true; };
+/** Departures: straight ahead, then towards the exit or to one side of it first, level under the arrivals for as long as needed. */
+interface Out { turnNm: number; off: number; levels: [number, number][] }
+interface Told { heading: string; level: number }
+type Exit = Airport['beacons'][string];
+const outs: Out[] = [];
+for (const levels of [[[0, 13000]], [[0, 10000]], [[0, 5000], [12, 13000]], [[0, 5000], [18, 13000]], [[0, 4000], [12, 10000]], [[0, 7000], [18, 13000]], [[0, 4000], [22, 13000]], [[0, 5000], [28, 13000]], [[0, 3000], [15, 13000]], [[0, 8000], [30, 14000]]] as [number, number][][])
+  for (const turnNm of [3, 6, 10]) for (const off of [0, -25, 25, -50, 50]) outs.push({ turnNm, off, levels });
+/** What the departure should be told now. */
+function outStep(a: Aircraft, r: Out, exit: Exit, told: Told): Instruction[] {
+  const nm = Math.hypot(a.pos.x, a.pos.y), out: Instruction[] = [], want = nm < r.turnNm ? '' : r.off && nm < 22 ? 'beside' : 'exit';
+  if (want && want !== told.heading) { told.heading = want; out.push(want === 'exit' ? { direct: exit.id } : { heading: norm360(bearing(a.pos, exit) + r.off) }); }
+  const level = r.levels.filter(l => nm >= l[0]).at(-1)![1]; if (level > told.level || !told.heading && level !== told.level) { told.level = level; out.push({ altitude: level }); }
+  return out;
+}
+function tryOut(start: Aircraft, at: number, r: Out, exit: Exit, airport: Airport, shift: ShiftData, realistic: boolean) {
+  const a = copyAircraft(start), path = new Map<number, Aircraft>(), told: Told = { heading: '', level: 5000 }, due: { t: number; list: Instruction[] }[] = [], h = airport.arrivals!.departures.handoff;
+  for (let k = 0; k < 4 * 1500; k++) {
+    const t = at + k * TICK; if (k % 4 === 0 && !due.length) { const list = outStep(a, r, exit, told); if (list.length) due.push({ t: t + 4, list }); }
+    while (due[0]?.t <= t) for (const i of due.shift()!.list) { if ('heading' in i) a.cleared.heading = i.heading; if ('altitude' in i) a.cleared.altitude = i.altitude; if ('direct' in i) a.cleared.direct = { name: exit.name, x: exit.x, y: exit.y }; }
+    stepAircraft(a, airport, shift.wind, TICK, realistic); if (t % 2 === 0) path.set(t, copyAircraft(a));
+    if (airport.terrain.some(v => distance(a.pos, v) < v.radiusNm + 1 && a.altitude < v.minimumFt)) return null;
+    if (Math.hypot(a.pos.x, a.pos.y) > h.nm + 1.5 && a.altitude >= h.altitudeFt + 100 && told.heading === 'exit' && Math.abs(turn(a.track, bearing(a.pos, exit))) < 25) return path;
+  }
+  return null;
+}
+const clear = (p: Map<number, Aircraft>, q: Map<number, Aircraft>, airport: Airport, finalNm = 0) => { for (const [t, a] of p) { const b = q.get(t); if (!b) continue; const c = check(a, b, airport); if (c && established(a) && established(b) && c.gap < finalNm) return false; if (c && c.gap < c.need + MARGIN && (c.broken || c.vertical < 950 || established(a) && established(b))) return false; } return true; };
 
-export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traffic: Arrival[], seed: number, realistic: boolean) {
-  const s = new Shift(airport, data, fleet, traffic, seed, realistic), bots = new Map<string, ScriptedController>(), paths: Map<number, Aircraft>[] = [], stuck: string[] = [];
+export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traffic: Arrival[], seed: number, realistic: boolean, departures: Departure[] = [], finalNm = data.departures ? 5.5 : 0) {
+  const s = new Shift(airport, data, fleet, traffic, seed, realistic, departures), asked = new Map<string, number>(), leaving = new Map<string, { r: Out; told: Told }>(), bots = new Map<string, ScriptedController>(), paths: Map<number, Aircraft>[] = [], stuck: string[] = [];
   while (!s.over && s.time < 3 * 3600) {
     for (const f of s.flights) {
       const a = f.a, id = a.callsign;
+      if (f.exit) {
+        if (onGround(a)) continue; const exit = airport.beacons[f.exit];
+        if (!leaving.has(id)) {
+          let best: { r: Out; path: Map<number, Aircraft> } | null = null;
+          for (const r of outs) { const path = tryOut(a, s.time, r, exit, airport, data, realistic); if (path && (!best || path.size < best.path.size) && paths.every(q => clear(path, q, airport))) best = { r, path }; }
+          if (!best) stuck.push(id); else paths.push(best.path); leaving.set(id, { r: best?.r ?? outs[0], told: { heading: '', level: 5000 } });
+        }
+        if (s.ticks % 4 || f.queue.length) continue; const b = leaving.get(id)!, list = outStep(a, b.r, exit, b.told);
+        if (list.length) s.command(id, list); else if (f.asked && !s.notReady(f)) s.command(id, [{ control: true }]);
+        continue;
+      }
       if (!bots.has(id)) {
         let best: { r: Route; path: Map<number, Aircraft> } | null = null;
-        for (const r of routes(f.plan, realistic)) { const path = tryRoute(a, s.time, r, airport, data, realistic); if (path && paths.every(q => clear(path, q, airport)) && (!best || path.size < best.path.size)) { best = { r, path }; } }
+        for (const r of routes(f.plan as Arrival, realistic)) { const path = tryRoute(a, s.time, r, airport, data, realistic); if (path && (!best || path.size < best.path.size) && paths.every(q => clear(path, q, airport, finalNm))) { best = { r, path }; } }
         if (!best) stuck.push(id); else paths.push(best.path);
-        bots.set(id, new ScriptedController((best?.r ?? routes(f.plan, realistic)[0]).steps, airport, f.plan.runway, data.wind));
+        bots.set(id, new ScriptedController((best?.r ?? routes(f.plan as Arrival, realistic)[0]).steps, airport, f.plan.runway, data.wind));
       }
       if (s.ticks % 4 || f.queue.length || f.tower || f.a.phase === 'flare' || onGround(a)) continue;
-      const c = bots.get(id)!.tick(a, s.time); if (c.length) s.command(id, c.map(i => fits(i, a)));
+      const c = bots.get(id)!.tick(a, s.time); if (c.length) { s.command(id, c.map(i => fits(i, a))); if (c.some(i => 'approach' in i)) asked.set(id, s.time); }
+      else if (asked.has(id) && a.phase === 'vectors' && !a.cleared.approach && s.time - asked.get(id)! > 15) { asked.set(id, s.time); s.command(id, [{ approach: f.runway }]); } // the crew refused: ask again a little later
       else if (established(a) && s.frame(f).along < LOOK) s.command(id, [{ tower: true }]);
     }
     s.step();

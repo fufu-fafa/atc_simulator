@@ -9,6 +9,7 @@ export class Profile {
   draw(shift: Shift, flight: Flight | undefined, trail: Trail[], dt: number) {
     const { g, w, h } = fit(this.canvas), c = this.colors.now; if (!w || !h) return;
     if (!flight) { g.clearRect(0, 0, w, h); g.font = `13px ${FONT}`; g.fillStyle = c.soft; g.textAlign = 'center'; g.fillText('Select an aircraft to see it from the side', w / 2, h / 2 + 4); return; }
+    if (flight.exit) { g.clearRect(0, 0, w, h); g.font = `13px ${FONT}`; g.fillStyle = c.soft; g.textAlign = 'center'; const why = shift.notReady(flight); g.fillText(why ? `Not ready for Control: ${why.replace(/^we are/, 'it is').replace('close to us', 'close to it')}` : 'Ready for Control', w / 2, h / 2 + 4); return; }
     const a = flight.a, f = shift.frame(flight), runway = a.cleared.approach ?? flight.runway, end = this.airport.ends[runway];
     const k = 1 - Math.exp(-dt * 1.5), early = a.phase === 'vectors' && f.along < 1, want = early ? 34 : clamp(f.along * 1.3, 4, 34); this.span += (want - this.span) * k; this.top += (Math.max(1500, a.altitude * 1.35, this.span * 330) - this.top) * k;
     this.back += ((!early && f.along < 2.5 ? 2.2 : 0) - this.back) * k;

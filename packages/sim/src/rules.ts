@@ -8,7 +8,7 @@ export const RADAR_NM = 3, VERTICAL_FT = 1000;
 const WAKE: Record<string, Record<string, number>> = { J: { H: 5, M: 7, L: 8 }, H: { H: 4, M: 5, L: 6 }, M: { L: 5 } };
 export const wakeGap = (ahead: string, behind: string) => Math.max(RADAR_NM, WAKE[ahead]?.[behind] ?? 0);
 
-export const onGround = (a: Aircraft) => a.phase === 'rollout' || a.phase === 'stopped';
+export const onGround = (a: Aircraft) => a.phase === 'rollout' || a.phase === 'stopped' || a.phase === 'takeoff';
 /** The final it is established on, or has just gone around from. */
 const finalOf = (a: Aircraft) => ['localizer', 'glide', 'flare'].includes(a.phase) ? a.cleared.approach : a.missed?.runway ?? null;
 export const established = (a: Aircraft) => ['localizer', 'glide', 'flare'].includes(a.phase);
@@ -23,6 +23,7 @@ export interface Check { gap: number; need: number; vertical: number; broken: bo
 /** Null when the pair needs no separation: one is on the ground, or they are on independent finals. */
 export function check(a: Aircraft, b: Aircraft, airport: Airport): Check | null {
   if (onGround(a) || onGround(b)) return null;
+  const besideFinal = (p: Aircraft, q: Aircraft) => p.takeoff && (established(q) || q.missed); if (besideFinal(a, b) || besideFinal(b, a)) return null; // Tower watches these
   const onA = finalOf(a), onB = finalOf(b), fa = onA ?? visualOn(a, onB, airport), fb = onB ?? visualOn(b, onA, airport);
   if (fa && fb && fa !== fb && airport.arrivals?.independent.some(p => p.includes(fa) && p.includes(fb))) return null;
   const gap = distance(a.pos, b.pos), vertical = Math.abs(a.altitude - b.altitude);

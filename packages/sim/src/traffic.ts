@@ -4,8 +4,12 @@ import type { Performance, Wind } from './aircraft';
 export interface ShiftData {
   id: string; name: string; teaches: string; brief: string[]; runways: string[]; wind: Wind; /** How far crews can see, when the weather is poor. */ visibilityNm?: number; perHour: number; flights: number; seed: number;
   entries: Record<string, number>; mix: { type: string; weight: number; airlines: string[] }[]; include?: string[];
+  departures?: { runway: string; perHour: number; flights: number; exits: Record<string, number> };
 }
-export interface Arrival { at: number; callsign: string; spoken: string; type: string; entry: string; altitudeFt: number; ias: number; runway: string }
+export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }
+export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number }
+/** at: when it is ready at the runway. */
+export interface Departure extends Plan { exit: string }
 export type Fleet = Record<string, Performance>;
 
 export const random = (a: number) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -28,6 +32,19 @@ export function makeTraffic(shift: ShiftData, airport: Airport, fleet: Fleet, ai
     const wanted = entry.id === 'north' ? '24' : '25L', fits = shift.runways.filter(r => !tooBigFor(airport, r, perf.wake));
     out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, entry: entry.id, altitudeFt: entry.altitudeFt, ias: Math.min(entry.ias, perf.maxKt), runway: fits.includes(wanted) ? wanted : fits[0] });
     last[entry.id] = at; at += 3600 / shift.perHour * (0.65 + 0.7 * rnd());
+  }
+  return out;
+}
+
+/** The departures of one shift, with flight numbers no arrival uses. */
+export function makeDepartures(shift: ShiftData, arrivals: Arrival[], airlines: Record<string, string>, seed: number): Departure[] {
+  const d = shift.departures; if (!d) return [];
+  const rnd = random(seed * 6007 + 29), pick = <T>(list: [T, number][]) => { let r = rnd() * list.reduce((s, v) => s + v[1], 0); return (list.find(v => (r -= v[1]) < 0) ?? list[list.length - 1])[0]; };
+  const numbers = new Set(arrivals.map(a => Number(a.callsign.slice(3)))), out: Departure[] = []; let at = 20;
+  for (let i = 0; i < d.flights; i++) {
+    const kind = pick(shift.mix.map(m => [m, m.weight])), airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
+    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: d.runway, exit: pick(Object.entries(d.exits)) });
+    at += 3600 / d.perHour * (0.65 + 0.7 * rnd());
   }
   return out;
 }

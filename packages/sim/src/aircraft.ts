@@ -7,7 +7,7 @@ export interface Performance {
   climbFpm: number; bankDeg: number; brakingMps2: number;
 }
 export interface Wind { surface: number[]; at10000: number[] }
-export type Phase = 'vectors' | 'localizer' | 'glide' | 'flare' | 'rollout' | 'stopped';
+export type Phase = 'takeoff' | 'vectors' | 'localizer' | 'glide' | 'flare' | 'rollout' | 'stopped';
 
 /** A point to fly to. With a hold, the aircraft then circles it: right turns, one minute out. */
 export interface Direct { name: string; x: number; y: number; hold?: { inbound: number | null; leg: 'to' | 'out'; seconds: number } }
@@ -23,9 +23,11 @@ export interface Aircraft {
   levelNm?: number;
   /** Set for a short time after a go-around, while it turns away from the other final. */
   missed?: { runway: string; seconds: number; reason: GoAroundReason };
+  /** A departure: the runway it left, and how long Tower still keeps it clear of aircraft landing beside it. */
+  takeoff?: { runway: string; seconds: number };
   landing?: { pastThresholdM: number; offCentreM: number; speedKt: number; sinkFpm: number; stopM?: number };
 }
-export type AircraftEvent = 'localizer' | 'glide' | 'missed-localizer' | 'go-around' | 'touchdown' | 'stopped' | 'over-fix';
+export type AircraftEvent = 'localizer' | 'glide' | 'missed-localizer' | 'go-around' | 'touchdown' | 'stopped' | 'over-fix' | 'airborne';
 
 const KT = 0.514444, G = 9.80665;
 /** True airspeed from indicated airspeed in a standard atmosphere. */
@@ -43,6 +45,7 @@ export function stepAircraft(a: Aircraft, airport: Airport, wind: Wind, dt: numb
   const ev: AircraftEvent[] = [], p = a.perf;
   if (a.phase === 'stopped') return ev;
   const end: RunwayEnd | undefined = a.cleared.approach ? airport.ends[a.cleared.approach] : undefined;
+  if (a.phase === 'takeoff') { takeOff(a, airport.ends[a.takeoff!.runway], dt, ev); return ev; }
   if (a.phase === 'rollout') { rollout(a, end!, dt, ev); return ev; }
 
   const w = windAt(wind, a.altitude), tas = trueAirspeed(a.ias, a.altitude);
@@ -50,6 +53,7 @@ export function stepAircraft(a: Aircraft, airport: Airport, wind: Wind, dt: numb
   const visual = a.cleared.visual, range = realistic && !visual ? airport.arrivals?.ilsRange : undefined, steepest = visual ? 115 : realistic ? 35 : 45; // 30° as instructed, plus rounding to the nearest 5°
   a.levelNm = Math.abs(a.vs) < 250 ? (a.levelNm ?? 0) + a.groundSpeed / 3600 * dt : 0;
   if (a.missed && (a.missed.seconds -= dt) <= 0) a.missed = undefined;
+  if (a.takeoff && (a.takeoff.seconds -= dt) <= 0) a.takeoff = undefined;
   const d = a.phase === 'vectors' ? a.cleared.direct : null; let rightOnly = false;
   if (d) ({ wantHeading, rightOnly } = navigate(a, d, w, tas, dt, ev));
 
@@ -93,6 +97,7 @@ export function stepAircraft(a: Aircraft, airport: Airport, wind: Wind, dt: numb
       }
     }
   }
+  if (a.takeoff) { const e = airport.ends[a.takeoff.runway]; if (a.altitude < e.elevationFt + 500) wantHeading = e.course; } // no turns just after take-off
   // Turn: roll towards the wanted bank, then let bank and speed set the rate of turn.
   const left = turn(a.heading, wantHeading), off = rightOnly && left < -5 ? left + 360 : left;
   const wantBank = clamp(off * gain, -p.bankDeg, p.bankDeg);
@@ -153,7 +158,13 @@ export function clearVisual(a: Aircraft, airport: Airport, id: string, visibilit
   return 'we are too high to get down from here';
 }
 /** A copy that can be flown ahead without touching the real one. */
-export const copyAircraft = (a: Aircraft): Aircraft => ({ ...a, cleared: { ...a.cleared, visual: a.cleared.visual && { ...a.cleared.visual }, direct: a.cleared.direct && { ...a.cleared.direct, hold: a.cleared.direct.hold && { ...a.cleared.direct.hold } } }, missed: a.missed && { ...a.missed } });
+export const copyAircraft = (a: Aircraft): Aircraft => ({ ...a, cleared: { ...a.cleared, visual: a.cleared.visual && { ...a.cleared.visual }, direct: a.cleared.direct && { ...a.cleared.direct, hold: a.cleared.direct.hold && { ...a.cleared.direct.hold } } }, missed: a.missed && { ...a.missed }, takeoff: a.takeoff && { ...a.takeoff } });
+/** The take-off roll: 1.9 m/s² up to lifting off a little above approach speed. */
+function takeOff(a: Aircraft, end: RunwayEnd, dt: number, ev: AircraftEvent[]) {
+  a.groundSpeed += 1.9 / KT * dt; a.ias = a.groundSpeed; a.heading = a.track = end.course; a.altitude = end.elevationFt;
+  a.pos = { x: a.pos.x + Math.sin(a.track * RAD) * a.groundSpeed / 3600 * dt, y: a.pos.y + Math.cos(a.track * RAD) * a.groundSpeed / 3600 * dt };
+  if (a.ias >= a.perf.approachKt + 5) { a.phase = 'vectors'; ev.push('airborne'); }
+}
 function rollout(a: Aircraft, end: RunwayEnd, dt: number, ev: AircraftEvent[]) {
   const lateral = approachFrame(end, a.pos).lateral;
   a.groundSpeed = Math.max(0, a.groundSpeed - a.perf.brakingMps2 / KT * dt); a.ias = a.groundSpeed;
