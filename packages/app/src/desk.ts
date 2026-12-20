@@ -30,7 +30,7 @@ export class Desk {
   private tower: Tower | null = null; private selected: string | null = null; private known = new Map<string, { key: string; list: Action[]; why: string[] }>();
   /** The route being put together for the selected aircraft: the ways chosen, what they were before each choice, and what can come next. `on`: the player asked for a new route for an aircraft that has one. */
   private plan = blank();
-  constructor(airport: Airport, private net: GroundNet, private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), airport, net.data, colors, { ...on, pick: i => this.pick(i) }); $('next').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.pick) this.pick(Number(b.dataset.pick)); else if (b.dataset.do === 'back') this.back(); else this.forget(); }); }
+  constructor(airport: Airport, private net: GroundNet, private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), airport, net.data, colors, { ...on, pick: i => this.pick(i), back: () => this.back() }); $('next').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.pick) this.pick(Number(b.dataset.pick)); else if (b.dataset.do === 'back') this.back(); else this.forget(); }); }
   start(tower: Tower) {
     this.tower = tower; this.field.reset(tower.runways); this.strips.clear(); this.known.clear(); this.forget(); const lands = [...new Set(tower.data.arrivals.map(s => s.runway))], leaves = [...new Set(tower.data.departures.map(s => s.runway))];
     const crosses = lands.filter(r => tower.rules.crossings[r]).length > 0, over = leaves.find(r => r === '25R') ?? '';
@@ -52,8 +52,12 @@ export class Desk {
   /** Forgets the route being put together. Returns whether there was one. */
   forget() { const had = this.plan.on || this.plan.ways.length > 0; this.plan = blank(); return had; }
   /** Adds one of the next taxiways to the route. */
-  private pick(i: number) { const t = this.plan.next[i]; if (!t) return; this.plan.last = this.field.chipAt(i) ?? t.at; this.plan.before.push(this.plan.ways); this.plan.ways = t.ways; this.plan.key = ''; }
-  private back() { if (!this.plan.before.length) return; this.plan.ways = this.plan.before.pop()!; this.plan.key = ''; }
+  private pick(i: number) { const t = this.plan.next[i]; if (!t) return; this.plan.before.push({ ways: this.plan.ways, last: this.plan.last }); this.plan.last = this.field.chipAt(i) ?? t.at; this.plan.ways = t.ways; this.plan.key = ''; }
+  private back() { if (!this.plan.before.length) return; Object.assign(this.plan, this.plan.before.pop()!); this.plan.key = ''; }
+  /** Where the Back button goes on the map: on the waypoint placed last. Once the route is complete, Taxi has that place, and Back moves to the waypoint before. */
+  private wayBack() {
+    const p = this.plan, at = p.route ? p.before[p.before.length - 1]?.last ?? p.last : p.last; if (!p.before.length || !at) return null; const el = $('bubble'), r = el.getBoundingClientRect(), o = el.parentElement!.getBoundingClientRect(); return { at, clear: p.route && !el.hidden ? { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height } : null };
+  }
   /** Brings the plan up to date with where the aircraft is now. Returns whether there is something to plan. */
   private planning(tower: Tower, f: TowerFlight | undefined): boolean {
     const p = this.plan, g = tower instanceof Ground ? tower : null, open = !!g && !!f && !f.reached && !f.want && !f.told.has('push') && !f.told.has('taxi') && (f.stage === 'stand' || !!f.mover && (f.asks === 'taxi' || f.stage === 'push' && !g.hasRoute(f) || p.on && ['landing', 'taxi in', 'taxi out'].includes(f.stage))) && !(f.stage === 'push' && g.hasRoute(f));
@@ -72,7 +76,7 @@ export class Desk {
 
   draw(tower: Tower, selected: string | null, dt: number) {
     if (selected !== this.selected) { this.selected = selected; this.forget(); } const g = tower instanceof Ground ? tower : null, f = tower.find(selected), open = this.planning(tower, f), p = this.plan;
-    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }); this.nextRow(g, f, open);
+    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], back: open ? this.wayBack() : null, targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }); this.nextRow(g, f, open);
     this.board(tower, selected); this.lists(tower, selected); this.bubble(tower, open && !p.route ? null : selected); // no buttons in the way of the next taxiways
     const road = !g || !f || f.reached ? [] : open && p.ways.length ? [...new Set((p.route && 'ways' in p.route ? p.route.ways : p.ways).map(w => this.net.ways[w].name).filter(isTaxiway))] : f.mover && g.hasRoute(f) ? g.names(f.mover.path, f.mover.s) : []; text($('callsign'), f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected');
     text($('status'), f ? `${g ? f.plan.arriving ? `Gate ${f.plan.gate}` : `Runway ${f.plan.runway}` : `${f.stage === 'holding' && f.told.size ? 'Cleared' : STAGE[f.stage]}, ${f.plan.arriving ? `gate ${f.plan.gate}` : `runway ${f.plan.runway}`}`}${road.length ? ` via ${road.join(', ')}` : ''}` : 'Tap one on the map or a strip');
@@ -141,5 +145,5 @@ export class Desk {
     });
   }
 }
-const blank = () => ({ ways: [] as number[], before: [] as number[][], on: false, key: '', state: '', next: [] as Turning[], labels: [] as string[], route: null as Route | null, line: [] as Point[], /** Where the last button was pressed, on the ground. */ last: null as Point | null });
+const blank = () => ({ ways: [] as number[], before: [] as { ways: number[]; last: Point | null }[], on: false, key: '', state: '', next: [] as Turning[], labels: [] as string[], route: null as Route | null, line: [] as Point[], /** Where the last button was pressed, on the ground. */ last: null as Point | null });
 const text = (e: HTMLElement, v: string) => { if (e.textContent !== v) e.textContent = v; };
