@@ -1,108 +1,165 @@
 // Plays a whole shift the way a careful controller would, to show that each shift can be finished without a conflict.
-// For every arrival it flies a few possible routes ahead and takes the first landing that stays clear of everyone already planned.
-import { bearing, check, clearVisual, copyAircraft, distance, established, norm360, onGround, ScriptedController, Shift, stepAircraft, TICK, turn, type Aircraft, type Airport, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData, type Step } from '../src';
+// Every aircraft has a plan: a script of instructions, and the path it should give, flown ahead on a copy. A new aircraft takes the quickest plan
+// that stays clear of all the others. If none is free it loses time (slower, other heights, a detour, the other runway), or another aircraft moves over.
+// Plans are compared with what the aircraft really do, and made again when they no longer hold.
+import { approachFrame, bearing, check, clearVisual, copyAircraft, distance, established, move, norm360, onGround, ScriptedController, Shift, stepAircraft, TICK, tooBigFor, turn, type Action, type Aircraft, type Airport, type Arrival, type Departure, type Fleet, type Flight, type Instruction, type ShiftData, type Step } from '../src';
 
-interface Route { runway: string; steps: Step[]; slow: boolean }
-const MARGIN = 0.7, LOOK = 8;
+/** MARGIN: extra miles kept between planned paths. TOWER_NM: when to hand over to Tower. REPLY: seconds a crew usually takes to act. */
+const MARGIN = 0.7, TOWER_NM = 8, REPLY = 4, EVERY = 2;
+type Fix = [number, number];
+interface World { airport: Airport; data: ShiftData; realistic: boolean; entries: { x: number; y: number; altitudeFt: number }[] }
+/** What an aircraft will be told, and when. Copies can be flown ahead. */
+interface Script { runway?: string; next(a: Aircraft, t: number): Instruction[]; copy(): Script }
+/** Where the aircraft will be, every two seconds from t0. */
+interface Path { t0: number; at: Aircraft[]; nearEntry: boolean }
+interface Option { script: Script; path: Path }
+interface Plan extends Option { solved: boolean; tried: number }
 
-function routes(p: Arrival, realistic: boolean): Route[] {
-  const out: Route[] = [], far = realistic ? 23 : 34;
-  for (const slow of [false, true]) {
-    const fast = slow ? 210 : 250;
-    if (p.runway === '24' && p.entry !== 'north') {
-      for (const side of [4, 8, 12]) for (let d = 10; d <= 34; d += 1.5) { const fix: [number, number] = [d, -side];
-        out.push({ runway: '24', slow, steps: [{ do: [{ vectorTo: fix }, { altitude: p.entry === 'south' ? 13000 : 6000 }, { speed: fast }] }, ...(p.entry === 'south' ? [{ when: { lateralAbove: -34 }, do: [{ altitude: 7000 }] }] : []),
-          { when: { near: fix, within: 9 }, do: [{ altitude: 3000 }, { speed: 210 }] }, { when: { near: fix, within: 1.5 }, do: [{ vectorTo: [8, -0.5] }] }, { when: { near: [0, 0], within: 9.3 }, do: [{ visual: true }] }] }); }
-      continue;
-    }
-    if (p.runway === '24') {
-      // Beside the runway, clear it as soon as or a little after it is in sight; or go further out and come back in.
-      for (const side of [6, 7.5]) for (let x = -2; x <= 6; x++) out.push({ runway: '24', slow, steps: [{ do: [{ vectorTo: [-6, side] }, { altitude: 6000 }, { speed: fast }] }, { when: { near: [-6, side], within: 2.5 }, do: [{ vectorTo: [24, side] }, { altitude: 3000 }, { speed: 210 }] }, { when: { alongAbove: x }, do: [{ visual: true }] }] });
-      for (let d = 10; d <= 24; d += 2) out.push({ runway: '24', slow, steps: [{ do: [{ vectorTo: [-3, 9] }, { altitude: 6000 }, { speed: fast }] }, { when: { near: [-3, 9], within: 2.5 }, do: [{ vectorTo: [d, 10] }, { altitude: 4000 }, { speed: 210 }] }, { when: { near: [d, 10], within: 2 }, do: [{ vectorTo: [8, 4] }, { altitude: 3000 }] }, { when: { near: [8, 4], within: 1 }, do: [{ visual: true }] }] });
-      continue;
-    }
-    for (const wide of [0, 4, 8, 12]) for (let d = 18; d <= far; d += wide ? 2 : 1) {
-      const fix: [number, number] = [d, -4.5 - wide];
-      const steps: Step[] = p.entry === 'north'
-        ? [{ do: [{ vectorTo: [-3, 9] }, { altitude: 8000 }, { speed: fast }] }, { when: { near: [-3, 9], within: 2.5 }, do: [{ vectorTo: [d, 9 + wide] }, { altitude: 5000 }, { speed: slow ? 210 : 220 }] },
-          { when: { alongAbove: d - 2 }, do: [{ base: true }, { altitude: 3000 }, { speed: 210 }] }, { when: { lateralBelow: 5 }, do: [{ intercept: 30 }] }]
-        : [{ do: [{ vectorTo: fix }, { altitude: p.entry === 'south' ? 13000 : 6000 }, { speed: fast }] }, ...(p.entry === 'south' ? [{ when: { lateralAbove: -34 }, do: [{ altitude: 7000 }] }] : []),
-          { when: { near: fix, within: 11 }, do: [{ altitude: 3000 }, { speed: 210 }] }, ...(wide ? [{ when: { near: fix, within: 1.5 }, do: [{ base: true as const }] }, { when: { lateralAbove: -5 }, do: [{ intercept: 30 }] }] : [{ when: { near: fix, within: 1.5 }, do: [{ intercept: 30 }] }])];
-      out.push({ runway: p.runway, steps, slow });
-    }
+// Arrivals: a list of steps, with an optional detour on one heading first.
+class ArrivalScript implements Script {
+  private turned = false;
+  constructor(readonly runway: string, private steps: ScriptedController, private detour: { heading: number; until: number } | null) {}
+  next(a: Aircraft, t: number): Instruction[] {
+    if (this.detour && t < this.detour.until) { if (this.turned) return []; this.turned = true; return [{ heading: this.detour.heading }, ...(a.cleared.speed > 220 ? [{ speed: 220 }] : [])]; }
+    return this.steps.tick(a, t).filter(i => !('altitude' in i) || i.altitude < a.cleared.altitude).map(i => 'speed' in i ? { speed: Math.max(a.perf.minKt, Math.min(i.speed, a.perf.maxBelow10000Kt)) } : i);
+  }
+  copy() { const c = new ArrivalScript(this.runway, Object.assign(Object.create(ScriptedController.prototype), this.steps), this.detour); c.turned = this.turned; return c; }
+}
+interface Shape { fast: number; level: number; every: number }
+/** Ways to reach the final, from where the aircraft is now: in from the south, or past the runway and back on the north side. */
+function shapes(a: Aircraft, runway: string, w: World, { fast, level, every }: Shape): Step[][] {
+  const out: Step[][] = [], f = approachFrame(w.airport.ends[runway], a.pos), north = f.lateral > 0, high = a.altitude > 13500 && !north, far = w.realistic && runway !== '24' ? 23 : 34;
+  const some = (from: number, to: number, by: number) => { const l: number[] = []; for (let d = from; d <= to; d += by * every) l.push(d); return l; };
+  /** The first leg goes past the runway. Leave it out when that is already behind. */
+  const past = (x: number, side: number, first: Action[], then: Step[]) => f.along > x - 2 ? [{ do: [...first, ...then[0].do] }, ...then.slice(1)] : [{ do: [{ vectorTo: [x, side] as Fix }, ...first] }, { when: { near: [x, side], within: 2.5 }, do: then[0].do }, ...then.slice(1)];
+  const first: Action[] = [{ altitude: level }, { speed: fast }], low: Action[] = [{ altitude: 3000 }, { speed: Math.min(210, fast) }];
+  const down: Step[] = high ? [{ when: { lateralAbove: -34 }, do: [{ altitude: 7000 }] }] : [], start: Action[] = high ? [{ altitude: 13000 }, { speed: fast }] : first;
+  if (runway === '24' && north) {
+    // Beside the runway, clear it once it is in sight or a little later; or go further out and come back in.
+    for (const side of [6, 7.5]) for (const x of some(-2, 6, 1)) if (f.along < x) out.push([...past(-6, side, first, [{ do: [{ vectorTo: [24, side] }, ...low] }]), { when: { alongAbove: x }, do: [{ visual: true }] }]);
+    for (const side of [10, 14]) for (const d of some(10, 28, 2)) if (f.along < d) out.push([...past(-3, 9, first, [{ do: [{ vectorTo: [d, side] }, { altitude: 4000 }, { speed: Math.min(210, fast) }] }]), { when: { near: [d, side], within: 2 }, do: [{ vectorTo: [8, 4] }, { altitude: 3000 }] }, { when: { near: [8, 4], within: 1 }, do: [{ visual: true }] }]);
+    if (f.along > 4) for (const x of [6, 8]) out.push([{ do: [{ vectorTo: [x, 3] }, ...low] }, { when: { near: [x, 3], within: 1 }, do: [{ visual: true }] }]);
+  } else if (runway === '24') {
+    for (const side of [4, 8, 12]) for (const d of some(10, 34, 1.5)) out.push([{ do: [{ vectorTo: [d, -side] }, ...start] }, ...down, { when: { near: [d, -side], within: 9 }, do: low }, { when: { near: [d, -side], within: 1.5 }, do: [{ vectorTo: [8, -0.5] }] }, { when: { near: [0, 0], within: 9.3 }, do: [{ visual: true }] }]);
+  } else for (const wide of [0, 4, 8, 12]) for (const d of some(wide && f.along < 25 ? 14 : 18, far, wide ? 2 : 1)) {
+    if (north) { if (f.along < d) out.push([...past(-3, 9, [{ altitude: Math.max(8000, level) }, { speed: fast }], [{ do: [{ vectorTo: [d, 9 + wide] }, { altitude: 5000 }, { speed: Math.min(220, fast) }] }]), { when: { alongAbove: d - 2 }, do: [{ base: true }, ...low] }, { when: { lateralBelow: 5 }, do: [{ intercept: 30 }] }]); }
+    else out.push([{ do: [{ vectorTo: [d, -4.5 - wide] }, ...start] }, ...down, { when: { near: [d, -4.5 - wide], within: 11 }, do: low }, ...(wide ? [{ when: { near: [d, -4.5 - wide], within: 1.5 }, do: [{ base: true as const }] }, { when: { lateralAbove: -5 }, do: [{ intercept: 30 }] }] : [{ when: { near: [d, -4.5], within: 1.5 }, do: [{ intercept: 30 }] }])]);
   }
   return out;
 }
-const fits = (i: Instruction, a: Aircraft): Instruction => 'speed' in i ? { speed: Math.min(i.speed, a.perf.maxBelow10000Kt) } : i;
-
-/** Fly one route alone and note where the aircraft is every two seconds. */
-function tryRoute(start: Aircraft, at: number, r: Route, airport: Airport, shift: ShiftData, realistic: boolean) {
-  const a = copyAircraft(start), bot = new ScriptedController(r.steps, airport, r.runway, shift.wind), path = new Map<number, Aircraft>(), due: { t: number; list: Instruction[] }[] = [];
-  for (let k = 0; k < 4 * 2400; k++) {
-    const t = at + k * TICK;
-    if (k % 4 === 0 && !due.length && !onGround(a)) { const c = bot.tick(a, t); if (c.length) due.push({ t: t + 4, list: c.map(i => fits(i, a)) }); }
-    while (due[0]?.t <= t) for (const i of due.shift()!.list) { if ('heading' in i) a.cleared.heading = i.heading; if ('altitude' in i) a.cleared.altitude = i.altitude; if ('speed' in i) a.cleared.speed = i.speed; if ('approach' in i) { if (i.approach !== '24') a.cleared.approach = i.approach; else if (clearVisual(a, airport, '24')) return null; } }
-    const ev = stepAircraft(a, airport, shift.wind, TICK, realistic);
-    if (t % 2 === 0) path.set(t, copyAircraft(a));
-    if (ev.includes('go-around') || ev.includes('missed-localizer')) return null; if (ev.includes('touchdown')) return path;
-  }
-  return null;
-}
-/** Departures: straight ahead, then towards the exit or to one side of it first, level under the arrivals for as long as needed. */
-interface Out { turnNm: number; off: number; levels: [number, number][] }
-interface Told { heading: string; level: number }
-type Exit = Airport['beacons'][string];
-const outs: Out[] = [];
-for (const levels of [[[0, 13000]], [[0, 10000]], [[0, 5000], [12, 13000]], [[0, 5000], [18, 13000]], [[0, 4000], [12, 10000]], [[0, 7000], [18, 13000]], [[0, 4000], [22, 13000]], [[0, 5000], [28, 13000]], [[0, 3000], [15, 13000]], [[0, 8000], [30, 14000]]] as [number, number][][])
-  for (const turnNm of [3, 6, 10]) for (const off of [0, -25, 25, -50, 50]) outs.push({ turnNm, off, levels });
-/** What the departure should be told now. */
-function outStep(a: Aircraft, r: Out, exit: Exit, told: Told): Instruction[] {
-  const nm = Math.hypot(a.pos.x, a.pos.y), out: Instruction[] = [], want = nm < r.turnNm ? '' : r.off && nm < 22 ? 'beside' : 'exit';
-  if (want && want !== told.heading) { told.heading = want; out.push(want === 'exit' ? { direct: exit.id } : { heading: norm360(bearing(a.pos, exit) + r.off) }); }
-  const level = r.levels.filter(l => nm >= l[0]).at(-1)![1]; if (level > told.level || !told.heading && level !== told.level) { told.level = level; out.push({ altitude: level }); }
+/** Plans to try, easiest first. Later rounds lose more time. */
+function arrivalScripts(f: Flight, t: number, round: number, w: World): Script[] {
+  const a = f.a, out: Script[] = [], add = (runway: string, steps: Step[], detour: { heading: number; until: number } | null = null) => out.push(new ArrivalScript(runway, new ScriptedController(steps, w.airport, runway, w.data.wind), detour));
+  const each = (runway: string, s: Shape) => { for (const steps of shapes(a, runway, w, s)) add(runway, steps); }, others = w.data.runways.filter(r => r !== f.runway && !tooBigFor(w.airport, r, a.perf.wake));
+  if (round === 0) for (const fast of [250, 210]) each(f.runway, { fast, level: 6000, every: 1 });
+  if (round === 1) { for (const [fast, level] of [[180, 6000], [250, 8000], [210, 8000], [180, 8000], [250, 4000], [210, 4000], [180, 4000]]) each(f.runway, { fast, level, every: 2 }); for (const r of others) for (const fast of [250, 210, 180]) each(r, { fast, level: 6000, every: 2 }); }
+  if (round === 2) for (const off of [-30, 30, -60, 60, -100, 100, -170, 170]) for (const seconds of [60, 120, 200]) for (const fast of [210, 180]) for (const steps of shapes(a, f.runway, w, { fast, level: 6000, every: 5 })) add(f.runway, steps, { heading: norm360(Math.round((a.heading + off) / 5) * 5 + 1), until: t + seconds });
   return out;
 }
-function tryOut(start: Aircraft, at: number, r: Out, exit: Exit, airport: Airport, shift: ShiftData, realistic: boolean) {
-  const a = copyAircraft(start), path = new Map<number, Aircraft>(), told: Told = { heading: '', level: 5000 }, due: { t: number; list: Instruction[] }[] = [], h = airport.arrivals!.departures.handoff;
-  for (let k = 0; k < 4 * 1500; k++) {
-    const t = at + k * TICK; if (k % 4 === 0 && !due.length) { const list = outStep(a, r, exit, told); if (list.length) due.push({ t: t + 4, list }); }
-    while (due[0]?.t <= t) for (const i of due.shift()!.list) { if ('heading' in i) a.cleared.heading = i.heading; if ('altitude' in i) a.cleared.altitude = i.altitude; if ('direct' in i) a.cleared.direct = { name: exit.name, x: exit.x, y: exit.y }; }
-    stepAircraft(a, airport, shift.wind, TICK, realistic); if (t % 2 === 0) path.set(t, copyAircraft(a));
-    if (airport.terrain.some(v => distance(a.pos, v) < v.radiusNm + 1 && a.altitude < v.minimumFt)) return null;
-    if (Math.hypot(a.pos.x, a.pos.y) > h.nm + 1.5 && a.altitude >= h.altitudeFt + 100 && told.heading === 'exit' && Math.abs(turn(a.track, bearing(a.pos, exit))) < 25) return path;
+
+// Departures: straight ahead, then towards the exit or to one side of it first, level under the arrivals for as long as needed.
+const LEVELS: Fix[][] = [[[0, 13000]], [[0, 10000]], [[0, 5000], [12, 13000]], [[0, 5000], [18, 13000]], [[0, 4000], [12, 10000]], [[0, 7000], [18, 13000]], [[0, 4000], [22, 13000]], [[0, 5000], [28, 13000]], [[0, 3000], [15, 13000]], [[0, 8000], [30, 14000]], [[0, 5000], [35, 13000]], [[0, 3000], [25, 12000]]];
+class DepartureScript implements Script {
+  private heading = ''; private level = 0;
+  constructor(private exit: Airport['beacons'][string], private turnNm: number, private off: number, private levels: Fix[], private speed: number) {}
+  next(a: Aircraft): Instruction[] {
+    const nm = Math.hypot(a.pos.x, a.pos.y), out: Instruction[] = [], want = nm < this.turnNm ? '' : this.off && nm < 22 ? 'beside' : 'exit';
+    if (want && want !== this.heading) { this.heading = want; out.push(want === 'exit' ? { direct: this.exit.id } : { heading: norm360(bearing(a.pos, this.exit) + this.off) }); }
+    const level = Math.max(this.level, this.levels.filter(l => nm >= l[0]).at(-1)![1]); if (level !== this.level) { this.level = level; if (level !== a.cleared.altitude) out.push({ altitude: level }); }
+    if (this.speed && this.speed !== a.cleared.speed) out.push({ speed: this.speed });
+    return out;
+  }
+  copy() { return Object.assign(Object.create(DepartureScript.prototype), this); }
+}
+function departureScripts(f: Flight, round: number, w: World): Script[] {
+  const out: Script[] = [], exit = w.airport.beacons[f.exit!]; if (round > 1) return out;
+  for (const levels of LEVELS) for (const turnNm of [3, 6, 10]) for (const off of round ? [-75, 75, -50, 50, -25, 25, 0] : [0, -25, 25, -50, 50]) if (!round || Math.abs(off) !== 50) out.push(new DepartureScript(exit, turnNm, off, levels, round ? 210 : 0));
+  return out;
+}
+
+/** Fly a script on a copy. Null when it does not end in a landing, or in a departure ready for Control. */
+function fly(f: Flight, script: Script, at: number, w: World): Path | null {
+  const { airport } = w, a = copyAircraft(f.a), s = script.copy(), due = f.queue.map(q => ({ ...q })), path: Path = { t0: Math.ceil(at / EVERY) * EVERY, at: [], nearEntry: false }, h = airport.arrivals!.departures.handoff;
+  for (let t = at, left = Infinity; t < at + 2700; t += TICK) {
+    if (Number.isInteger(t) && !due.length && !onGround(a) && a.phase !== 'flare') { const instructions = s.next(a, t); if (instructions.length) due.push({ at: t + REPLY, instructions }); }
+    while (due[0]?.at <= t) for (const i of due.shift()!.instructions) {
+      if ('heading' in i) { a.cleared.heading = i.heading; a.cleared.direct = null; if (a.cleared.visual) a.cleared.approach = a.cleared.visual = null; }
+      if ('altitude' in i) { if (i.altitude < a.altitude && airport.terrain.some(v => i.altitude < v.minimumFt && [0, 30, 60, 90].some(q => distance(move(a.pos, a.track, a.groundSpeed / 3600 * q), v) < v.radiusNm + 0.5))) return null; a.cleared.altitude = i.altitude; }
+      if ('speed' in i) a.cleared.speed = i.speed;
+      if ('direct' in i) { const b = airport.beacons[i.direct]; a.cleared.direct = { name: b.name, x: b.x, y: b.y }; }
+      if ('approach' in i) { if (airport.arrivals!.approaches[i.approach].kind !== 'visual') a.cleared.approach = i.approach; else if (clearVisual({ ...copyAircraft(a), altitude: a.altitude + 300 }, airport, i.approach, w.data.visibilityNm) || clearVisual(a, airport, i.approach, w.data.visibilityNm)) return null; } // 300 ft spare, so that the crew will not refuse
+    }
+    const ev = stepAircraft(a, airport, w.data.wind, TICK, w.realistic);
+    if (t % EVERY === 0) {
+      path.at.push({ ...a, cleared: { ...a.cleared } });
+      if (airport.terrain.some(v => distance(a.pos, v) < v.radiusNm + 0.3 && a.altitude < v.minimumFt - 50)) return null;
+      if (t > at + 150 && w.entries.some(e => Math.abs(e.altitudeFt - a.altitude) < 950 && distance(e, a.pos) < 7)) path.nearEntry = true; // the next arrival could appear right here
+      if (f.exit && left === Infinity && Math.hypot(a.pos.x, a.pos.y) > h.nm + 0.5 && a.altitude >= h.altitudeFt && Math.abs(turn(a.track, bearing(a.pos, airport.beacons[f.exit]))) < 28) left = t + 12;
+    }
+    if (ev.includes('go-around') || ev.includes('missed-localizer')) return null; if (ev.includes('touchdown') || t >= left) return path;
   }
   return null;
 }
-const clear = (p: Map<number, Aircraft>, q: Map<number, Aircraft>, airport: Airport, finalNm = 0) => { for (const [t, a] of p) { const b = q.get(t); if (!b) continue; const c = check(a, b, airport); if (c && established(a) && established(b) && c.gap < finalNm) return false; if (c && c.gap < c.need + MARGIN && (c.broken || c.vertical < 950 || established(a) && established(b))) return false; } return true; };
+/** The first time two paths come too close, or Infinity. finalNm: the gap wanted between landings, to let departures go. */
+function meet(p: Path, q: Path, airport: Airport, finalNm: number): number {
+  const from = Math.max(p.t0, q.t0), to = Math.min(p.t0 + p.at.length * EVERY, q.t0 + q.at.length * EVERY);
+  for (let t = from; t < to; t += EVERY) {
+    const a = p.at[(t - p.t0) / EVERY], b = q.at[(t - q.t0) / EVERY]; if (Math.abs(a.pos.x - b.pos.x) > 9 || Math.abs(a.pos.y - b.pos.y) > 9) continue;
+    const c = check(a, b, airport); if (!c) continue; const inLine = established(a) && established(b) && a.cleared.approach === b.cleared.approach;
+    if (inLine ? c.gap < Math.max(c.need + MARGIN, finalNm) : c.gap < c.need + MARGIN && c.vertical < 950) return t;
+  }
+  return Infinity;
+}
 
-export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traffic: Arrival[], seed: number, realistic: boolean, departures: Departure[] = [], finalNm = data.departures ? 5.5 : 0) {
-  const s = new Shift(airport, data, fleet, traffic, seed, realistic, departures), asked = new Map<string, number>(), leaving = new Map<string, { r: Out; told: Told }>(), bots = new Map<string, ScriptedController>(), paths: Map<number, Aircraft>[] = [], stuck: string[] = [];
+export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traffic: Arrival[], seed: number, realistic: boolean, departures: Departure[] = []) {
+  const s = new Shift(airport, data, fleet, traffic, seed, realistic, departures), plans = new Map<string, Plan>(), stuck: string[] = [], count = { moved: 0, again: 0 };
+  const w: World = { airport, data, realistic, entries: airport.arrivals!.entries.filter(e => data.entries[e.id]).map(e => ({ ...move({ x: 0, y: 0 }, bearing({ x: 0, y: 0 }, airport.beacons[e.beacon]), e.rangeNm), altitudeFt: e.altitudeFt })) };
+  const gaps = data.departures ? [5.5, 4.3, 0] : [0];
+  const free = (f: Flight) => !onGround(f.a) && f.a.phase === 'vectors' && !f.a.cleared.approach && !f.queue.some(q => q.instructions.some(i => 'approach' in i || 'control' in i));
+  const take = (f: Flight, o: Option, solved: boolean) => plans.set(f.a.callsign, { ...o, solved, tried: s.time });
+
+  function solve(f: Flight) {
+    const known = new Map<string, Option[]>(), id = f.a.callsign;
+    /** Every plan of one round that works on its own, quickest first. */
+    const options = (g: Flight, round: number) => { const k = `${g.a.callsign} ${round}`; if (!known.has(k)) known.set(k, (g.exit ? departureScripts(g, round, w) : arrivalScripts(g, s.time, round, w)).flatMap(script => { const path = fly(g, script, s.time, w); return path && !path.nearEntry ? [{ script, path }] : []; }).sort((p, q) => p.path.at.length - q.path.at.length)); return known.get(k)!; };
+    const rest = [...plans].filter(([k]) => k !== id && s.find(k) && !onGround(s.find(k)!.a));
+    let last: { o: Option; t: number } | null = null;
+    for (const gap of gaps) {
+      const blocked: { o: Option; by: string }[] = [];
+      for (const round of [0, 1, 2]) for (const o of options(f, round)) {
+        const by: string[] = []; let first = Infinity; for (const [k, p] of rest) { const t = meet(o.path, p.path, airport, gap); if (t < Infinity) { by.push(k); first = Math.min(first, t); if (by.length > 1) break; } }
+        if (!by.length) { take(f, o, true); return; }
+        if (by.length === 1) blocked.push({ o, by: by[0] }); if (!last || first > last.t) last = { o, t: first };
+      }
+      // Nothing is free: let the one aircraft in the way move over.
+      for (const { o, by } of blocked.slice(0, 250)) {
+        const g = s.find(by)!; if (!free(g)) continue;
+        for (const round of [0, 1]) for (const q of options(g, round)) if (meet(o.path, q.path, airport, gap) === Infinity && rest.every(([k, p]) => k === by || meet(q.path, p.path, airport, gap) === Infinity)) { take(f, o, true); take(g, q, true); count.moved++; return; }
+      }
+    }
+    if (!stuck.includes(id)) stuck.push(id);
+    if (last) take(f, last.o, false); else if (plans.has(id)) plans.get(id)!.tried = s.time; // the plan that goes well for longest; try again soon
+  }
+  /** Compare a plan with the real aircraft, and make it again if it no longer holds. */
+  function review(f: Flight) {
+    const p = plans.get(f.a.callsign)!, was = p.path.at[(s.time - p.path.t0) / EVERY];
+    if (!p.solved && free(f) && s.time - p.tried >= 10) { solve(f); return; }
+    if (was && distance(was.pos, f.a.pos) < 0.25 && Math.abs(was.altitude - f.a.altitude) < 250) return;
+    const path = fly(f, p.script, s.time, w); count.again++;
+    if (path) p.path = path;
+    if (free(f) && (!path || [...plans].some(([k, q]) => { const g = s.find(k); return k !== f.a.callsign && g && !onGround(g.a) && meet(path, q.path, airport, 0) < Infinity; }))) solve(f);
+  }
+
   while (!s.over && s.time < 3 * 3600) {
-    for (const f of s.flights) {
-      const a = f.a, id = a.callsign;
-      if (f.exit) {
-        if (onGround(a)) continue; const exit = airport.beacons[f.exit];
-        if (!leaving.has(id)) {
-          let best: { r: Out; path: Map<number, Aircraft> } | null = null;
-          for (const r of outs) { const path = tryOut(a, s.time, r, exit, airport, data, realistic); if (path && (!best || path.size < best.path.size) && paths.every(q => clear(path, q, airport))) best = { r, path }; }
-          if (!best) stuck.push(id); else paths.push(best.path); leaving.set(id, { r: best?.r ?? outs[0], told: { heading: '', level: 5000 } });
-        }
-        if (s.ticks % 4 || f.queue.length) continue; const b = leaving.get(id)!, list = outStep(a, b.r, exit, b.told);
-        if (list.length) s.command(id, list); else if (f.asked && !s.notReady(f)) s.command(id, [{ control: true }]);
-        continue;
-      }
-      if (!bots.has(id)) {
-        let best: { r: Route; path: Map<number, Aircraft> } | null = null;
-        for (const r of routes(f.plan as Arrival, realistic)) { const path = tryRoute(a, s.time, r, airport, data, realistic); if (path && (!best || path.size < best.path.size) && paths.every(q => clear(path, q, airport, finalNm))) { best = { r, path }; } }
-        if (!best) stuck.push(id); else paths.push(best.path);
-        bots.set(id, new ScriptedController((best?.r ?? routes(f.plan as Arrival, realistic)[0]).steps, airport, f.plan.runway, data.wind));
-      }
-      if (s.ticks % 4 || f.queue.length || f.tower || f.a.phase === 'flare' || onGround(a)) continue;
-      const c = bots.get(id)!.tick(a, s.time); if (c.length) { s.command(id, c.map(i => fits(i, a))); if (c.some(i => 'approach' in i)) asked.set(id, s.time); }
-      else if (asked.has(id) && a.phase === 'vectors' && !a.cleared.approach && s.time - asked.get(id)! > 15) { asked.set(id, s.time); s.command(id, [{ approach: f.runway }]); } // the crew refused: ask again a little later
-      else if (established(a) && s.frame(f).along < LOOK) s.command(id, [{ tower: true }]);
+    if (Number.isInteger(s.time)) for (const f of [...s.flights]) {
+      const a = f.a, id = a.callsign; if (onGround(a) || f.gone) continue;
+      if (!plans.has(id)) solve(f); else if (s.time % 4 === 0) review(f);
+      const p = plans.get(id); if (f.queue.length || f.tower || a.phase === 'flare' || !p) continue;
+      const list = p.script.next(a, s.time); if (list.length) s.command(id, list);
+      else if (f.exit) { if (f.asked && !s.notReady(f)) s.command(id, [{ control: true }]); }
+      else if (established(a) && s.frame(f).along < TOWER_NM) s.command(id, [{ tower: true }]);
     }
     s.step();
   }
-  return { s, stuck };
+  return { s, stuck, extra: count };
 }

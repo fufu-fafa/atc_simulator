@@ -114,5 +114,10 @@ describe('whole shifts', () => {
     const { s, stuck } = playShift(airport, data, fleet, traffic(data), data.seed, realistic, leaving(data));
     expect(stuck).toEqual([]); expect(s.losses).toEqual([]); expect(s.over).toBe('complete'); expect(s.score.landed.count).toBe(data.flights); expect(s.score.departed.count).toBe(data.departures?.flights ?? 0); expect(s.score.left.count).toBe(0); expect(s.score.goAround.count).toBe(0); expect(s.total).toBeGreaterThan(0);
   }, 60000);
+  // Traffic that needs give and take: aircraft must slow down, take a detour or move over for each other.
+  for (const [n, seed, realistic] of [[1, 15, true], [3, 13, true], [4, 1, false], [4, 9, false], [4, 12, false]] as const) it(`shift ${n} can be finished without a conflict on harder traffic, number ${seed}`, () => {
+    const data = shifts[n - 1], { s, stuck } = playShift(airport, data, fleet, traffic(data, seed), seed, realistic, leaving(data, seed));
+    expect(stuck).toEqual([]); expect(s.losses).toEqual([]); expect(s.over).toBe('complete'); expect(s.score.landed.count).toBe(data.flights); expect(s.score.departed.count).toBe(data.departures?.flights ?? 0); expect(s.score.goAround.count).toBe(0);
+  }, 60000);
   for (const data of [shifts[1], shifts[3]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.total).toBe(s.total); }, 60000);
 });
