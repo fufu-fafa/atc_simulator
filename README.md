@@ -58,18 +58,18 @@ Every flight has a strip with buttons for what you can say to it now. The same b
 
 ## Ground commands
 
-Every flight has a strip with buttons, as in the tower. To change a route, drag it from the aircraft over another taxiway, or tap that taxiway, then press Taxi or New route.
+Every flight has a strip with buttons, as in the tower. You build every route yourself: press the next taxiway on the map or in the list, one after another, up to the ringed gate or holding point, then press Taxi. Back undoes one step. New route does the same for an aircraft under way.
 
 | Action | Typed |
 | --- | --- |
 | Approve the pushback | `GIA412 PUSH` |
-| Taxi the usual way | `GIA412 TAXI` |
-| Taxi past these taxiways, in order | `GIA412 TAXI NP2 N1` |
+| Taxi, naming every taxiway in order | `GIA412 TAXI NP2 N1` |
+| Taxi, if it was pushed back with a route | `GIA412 TAXI` |
 | Stop, and go on | `GIA412 HOLD`, `GIA412 GO` |
 
 ## Ground rules
 
-- **Departures** ask for a pushback, then for a route to their runway. You are done with them when they reach the line at the holding point.
+- **Departures** ask for a pushback, then for a route to their runway. Build the route before the pushback to choose which way the aircraft will face. You are done with them when they reach the line at the holding point.
 - **Arrivals** ask for a route as they leave the runway, and stop clear of it until they have one. Left there, they block that exit for the next landing.
 - **Crossing 25R:** you choose where, with N6M, N7M or N8M in the route. Tower decides when.
 - **Relaxed mode:** crews let each other pass, so nobody gets stuck. A pushback into someone, or a new route that would lock someone in, is held back.

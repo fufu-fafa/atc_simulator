@@ -7,13 +7,15 @@ type G = CanvasRenderingContext2D;
 const LABEL: [number, number] = [74, 30], SPOTS = [[12, -36], [12, 8], [-86, -36], [-86, 8], [18, -14], [-92, -14], [-37, -46], [-37, 16], [26, -62], [26, 34], [-100, -62], [-100, 34]];
 /** Names worth showing at this many pixels per metre, so the map is not full of text. Ground works with them, so it sees them earlier. */
 const NAME_FROM = 0.3, GROUND_NAME_FROM = 0.19, GATE_FROM = 0.45;
-/** What Ground adds to the map: the route being planned, with the points it was pulled through, and who is about to meet. */
-export interface Overlay { routes: boolean; plan: { path: Path; s: number; through: Point[] } | null; meetings: Meeting[] }
+/** A taxiway that can come next on the route, and the place and direction in which it begins. */
+export interface Pick { label: string; at: Point; heading: number }
+/** What Ground adds to the map: the route being put together and whether it gets there, what can come next, where it has to go, who has a route already, and who is about to meet. */
+export interface Overlay { plan: { line: Point[]; done: boolean } | null; picks: Pick[]; targets: { name: string; at: Point }[]; hasRoute(f: TowerFlight): boolean; meetings: Meeting[] }
 
 export class Field {
   private center: Point = { x: -400, y: 1000 }; private scale = 0.25; private whole = true; follow = false; private ready = false; private w = 0; private h = 0; private view = [-2650, 1750, 0, 2350];
-  private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: { pts: Point[]; name: string; runway?: boolean }[]; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private line: [number, number][] = [];
-  constructor(private canvas: HTMLCanvasElement, private airport: Airport, private data: GroundData, private colors: { now: Colors }, private on: { select(id: string): void; moved(): void; /** A route pulled to a place on the map, or a tap on a taxiway. */ route(p: Point, done: boolean): void }) {
+  private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: { pts: Point[]; name: string; runway?: boolean }[]; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private chips: { x: number; y: number; w: number; h: number }[] = [];
+  constructor(private canvas: HTMLCanvasElement, private airport: Airport, private data: GroundData, private colors: { now: Colors }, private on: { select(id: string): void; moved(): void; /** One of the next taxiways was pressed. */ pick(index: number): void }) {
     const node = (i: number) => ({ x: data.nodes[i][0], y: data.nodes[i][1] }), pts = (v: number[]) => v.flatMap((x, i) => i % 2 ? [] : [{ x, y: v[i + 1] }]);
     this.lines = data.edges.filter(e => !e.runway).map(e => ({ name: e.name, pts: [node(e.a), ...pts(e.pts), node(e.b)] }));
     const size = (l: { pts: Point[] }) => l.pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - l.pts[i].x, p.y - l.pts[i].y), 0), middle = (q: Point[]) => { const i = Math.floor((q.length - 1) / 2); return { x: (q[i].x + q[i + 1].x) / 2, y: (q[i].y + q[i + 1].y) / 2 }; };
@@ -26,28 +28,28 @@ export class Field {
   manualZoom(k: number) { this.manual(); this.zoom(k); }
   /** Where an aircraft is on the screen. */
   where(id: string) { return this.planes.get(id); }
+  /** Where a place on the ground is on the screen, and where the middle of one of the next-taxiway buttons is on the ground. */
+  onScreen(p: Point) { return this.at(p); }
+  chipAt(i: number): Point | null { const v = this.chips[i]; return v?.w ? { x: this.center.x + (v.x + v.w / 2 - this.w / 2) / this.scale, y: this.center.y - (v.y + v.h / 2 - this.h / 2) / this.scale } : null; }
   /** Is its label below it? */
   labelBelow(id: string) { const l = this.labels.get(id), p = this.planes.get(id); return !!l && !!p && l.y > p[1]; }
   private manual() { this.whole = this.follow = false; this.on.moved(); }
   private at = (p: Point): [number, number] => [this.w / 2 + (p.x - this.center.x) * this.scale, this.h / 2 - (p.y - this.center.y) * this.scale];
-  private ground = (x: number, y: number): Point => ({ x: this.center.x + (x - this.w / 2) / this.scale, y: this.center.y - (y - this.h / 2) / this.scale });
   private zoom(k: number, px = this.w / 2, py = this.h / 2) { const s = clamp(this.scale * k, 0.08, 4), x = this.center.x + (px - this.w / 2) / this.scale, y = this.center.y - (py - this.h / 2) / this.scale; this.scale = s; this.center = { x: x - (px - this.w / 2) / s, y: y + (py - this.h / 2) / s }; }
   private hit(x: number, y: number) {
     let best: string | null = null, gap = 22; for (const [id, [px, py]] of this.planes) { const d = Math.hypot(px - x, py - y); if (d < gap) { gap = d; best = id; } } if (best) return best;
     for (const l of this.labels.values()) if (x > l.x - 4 && x < l.x + l.w && y > l.y - 4 && y < l.y + l.h + 4) return l.id; return null;
   }
   private listen() {
-    const c = this.canvas, pts = new Map<number, [number, number]>(); let gap = 0, start: [number, number] | null = null, moved = false, pulling = false;
-    c.addEventListener('pointerdown', e => { if (e.button) return; pts.set(e.pointerId, [e.offsetX, e.offsetY]); try { c.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } gap = 0; moved = pts.size > 1; start = [e.offsetX, e.offsetY]; pulling = false; if (!this.overlay || moved) return;
-      // Ground pulls a route from an aircraft, or from the route already planned.
-      const id = this.hit(e.offsetX, e.offsetY); if (id) { this.on.select(id); pulling = true; } else pulling = this.line.some(([x, y]) => Math.hypot(x - e.offsetX, y - e.offsetY) < 9); });
+    const c = this.canvas, pts = new Map<number, [number, number]>(); let gap = 0, start: [number, number] | null = null, moved = false;
+    c.addEventListener('pointerdown', e => { if (e.button) return; pts.set(e.pointerId, [e.offsetX, e.offsetY]); try { c.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } gap = 0; moved = pts.size > 1; start = [e.offsetX, e.offsetY]; });
     c.addEventListener('pointermove', e => {
       const old = pts.get(e.pointerId); if (!old) return; if (!moved && start && Math.hypot(e.offsetX - start[0], e.offsetY - start[1]) < 7) return; moved = true; pts.set(e.pointerId, [e.offsetX, e.offsetY]);
-      if (pts.size === 1 && pulling) { this.on.route(this.ground(e.offsetX, e.offsetY), false); return; }
       if (pts.size === 1) { this.manual(); this.center = { x: this.center.x - (e.offsetX - old[0]) / this.scale, y: this.center.y + (e.offsetY - old[1]) / this.scale }; return; }
       const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) { this.manual(); this.zoom(d / gap, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } gap = d;
     });
-    c.addEventListener('pointerup', e => { const alone = pts.size === 1; pts.delete(e.pointerId); gap = 0; if (moved) { if (pulling && alone) this.on.route(this.ground(e.offsetX, e.offsetY), true); return; } const id = this.hit(e.offsetX, e.offsetY); if (id) this.on.select(id); else if (this.overlay) this.on.route(this.ground(e.offsetX, e.offsetY), true); }); c.addEventListener('pointercancel', e => { pts.delete(e.pointerId); gap = 0; });
+    c.addEventListener('pointerup', e => { pts.delete(e.pointerId); gap = 0; if (moved) return;
+      const x = e.offsetX, y = e.offsetY, chip = this.chips.findIndex(v => x > v.x - 5 && x < v.x + v.w + 5 && y > v.y - 5 && y < v.y + v.h + 5); if (chip >= 0) { this.on.pick(chip); return; } const id = this.hit(x, y); if (id) this.on.select(id); }); c.addEventListener('pointercancel', e => { pts.delete(e.pointerId); gap = 0; });
     c.addEventListener('wheel', e => { e.preventDefault(); this.manual(); this.zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
   }
   private ease(center: Point, want: number, dt: number) { const k = this.ready ? 1 - Math.exp(-dt * 2.5) : 1; this.ready = true; this.scale *= (want / this.scale) ** k; this.center = { x: this.center.x + (center.x - this.center.x) * k, y: this.center.y + (center.y - this.center.y) * k }; }
@@ -68,9 +70,9 @@ export class Field {
     for (const k of tower.parked) { const s = tower.net.stands.get(k.gate)!, n = tower.net.nodes[tower.net.ways[s.way].from], half = tower.fleet[k.type].lengthM / 2, way = Math.atan2(s.end.x - n.x, s.end.y - n.y); this.plane(g, { x: s.end.x - Math.sin(way) * half, y: s.end.y - Math.cos(way) * half }, way / RAD, half * 2, alpha(c.ink, 0.35), null, 9); }
     const list = tower.flights.filter(f => onGround(f.a) || approachFrame(this.airport.ends[f.plan.runway], f.a.pos).along < 3 || f.stage !== 'final'); this.planes = new Map(list.map(f => [f.a.callsign, this.at({ x: f.a.pos.x * NM_M, y: f.a.pos.y * NM_M })] as [string, [number, number]]).filter(([, [x, y]]) => x > -30 && y > -30 && x < w + 30 && y < h + 30));
     const trace = (p: Path, s: number) => { const out: [number, number][] = []; for (let i = Math.floor(s / 4); i < p.x.length; i += 2) out.push(this.at({ x: p.x[i], y: p.y[i] })); g.beginPath(); out.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); return out; };
-    if (overlay?.routes) for (const f of list) if (f.mover && f !== picked && !f.asks && !f.reached && f.stage !== 'landing') { trace(f.mover.path, f.mover.s); g.strokeStyle = alpha(c.ink, 0.5); g.lineWidth = 1.5; g.setLineDash(f.plan.arriving ? [] : [7, 5]); g.stroke(); g.setLineDash([]); }
-    this.line = []; if (picked?.mover && !picked.reached) { const q = trace(picked.mover.path, picked.mover.s); g.strokeStyle = alpha(c.mag, overlay?.plan ? 0.3 : 0.6); g.lineWidth = 2.5; g.stroke(); if (!overlay?.plan) this.line = q; }
-    if (overlay?.plan) { this.line = trace(overlay.plan.path, overlay.plan.path.cusp ?? overlay.plan.s); g.strokeStyle = c.paper; g.lineWidth = 6; g.stroke(); g.strokeStyle = c.mag; g.lineWidth = 3; g.setLineDash([9, 6]); g.stroke(); g.setLineDash([]); for (const p of overlay.plan.through) { g.beginPath(); g.arc(...this.at(p), 5, 0, 7); g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.mag; g.lineWidth = 2.5; g.stroke(); } }
+    if (overlay) for (const f of list) if (f.mover && f !== picked && overlay.hasRoute(f) && !f.reached) { trace(f.mover.path, f.mover.s); g.strokeStyle = alpha(c.ink, 0.5); g.lineWidth = 1.5; g.setLineDash(f.plan.arriving ? [] : [7, 5]); g.stroke(); g.setLineDash([]); }
+    if (picked?.mover && !picked.reached && (!overlay || overlay.hasRoute(picked))) { trace(picked.mover.path, picked.mover.s); g.strokeStyle = alpha(c.mag, overlay?.plan ? 0.3 : 0.6); g.lineWidth = 2.5; g.stroke(); }
+    if (overlay?.plan) { g.beginPath(); overlay.plan.line.forEach((p, i) => { const v = this.at(p); i ? g.lineTo(...v) : g.moveTo(...v); }); g.strokeStyle = c.paper; g.lineWidth = 7; g.stroke(); g.strokeStyle = c.mag; g.lineWidth = 3.5; if (!overlay.plan.done) g.setLineDash([9, 6]); g.stroke(); g.setLineDash([]); }
     for (const f of list) if (f.stage === 'holding') this.bar(g, c, tower, f);
     for (const f of list) { const id = f.a.callsign, at = this.planes.get(id); if (!at) continue; const mine = id === selected, color = mine ? c.mag : c.ink; if (!onGround(f.a)) { const d = clamp(f.a.altitude / 60, 3, 22); this.plane(g, { x: f.a.pos.x * NM_M + d / m, y: f.a.pos.y * NM_M - d / m }, f.a.heading, f.a.perf.lengthM, alpha(c.ink, 0.22), null, 19); }
       this.plane(g, { x: f.a.pos.x * NM_M, y: f.a.pos.y * NM_M }, norm360(f.a.heading), f.a.perf.lengthM, color, c.paper, 19); if (waits(f)) { g.beginPath(); g.arc(...at, Math.max(15, f.a.perf.lengthM * m / 2 + 6), 0, 7); g.strokeStyle = c.amber; g.lineWidth = 2.5; g.stroke(); } }
@@ -80,7 +82,20 @@ export class Field {
     placeLabels(this.labels, this.planes, SPOTS, LABEL, w, h, 0.3);
     for (const f of list) { const l = this.labels.get(f.a.callsign); if (!l) continue; const [px, py] = this.planes.get(f.a.callsign)!, ex = clamp(px, l.x - 3, l.x + l.w), ey = clamp(py, l.y, l.y + l.h), d = Math.hypot(ex - px, ey - py); if (d > 16) { g.beginPath(); g.moveTo(px + (ex - px) * 11 / d, py + (ey - py) * 11 / d); g.lineTo(ex, ey); g.strokeStyle = alpha(c.ink, 0.45); g.lineWidth = 1; g.stroke(); }
       const mine = f.a.callsign === selected, busy = waits(f), color = mine ? c.mag : busy ? c.ink : c.soft; this.text(g, f.a.callsign, l.x, l.y + 12, color, 12, 'left', mine || busy); this.text(g, this.note(tower, f), l.x, l.y + 25, color, 11); }
+    if (overlay) for (const t of overlay.targets) { const [x, y] = this.at(t.at); g.beginPath(); g.arc(x, y, 11, 0, 7); g.strokeStyle = c.paper; g.lineWidth = 6; g.stroke(); g.strokeStyle = c.mag; g.lineWidth = 2.5; g.stroke(); this.text(g, t.name, x, y - 17, c.mag, 14, 'center', true); }
+    this.choices(g, c, overlay?.picks ?? [], picked && this.planes.get(picked.a.callsign));
     this.scaleBar(g, c); this.text(g, this.data.credit.split(',')[0], w - 10, 18, c.soft, 11, 'right');
+  }
+  /** The next taxiways as buttons, each a little way along the taxiway it stands for. */
+  private choices(g: G, c: Colors, picks: Pick[], plane?: [number, number]) {
+    this.chips = []; const taken = plane ? [{ x: plane[0] - 15, y: plane[1] - 15, w: 30, h: 30 }] : []; g.font = `700 13px ${FONT}`;
+    for (const p of picks) {
+      const [x, y] = this.at(p.at), w = g.measureText(p.label).width + 16, h = 26; let best = { x: 0, y: 0, w, h }, least = Infinity;
+      for (const [far, side] of [[26, 0], [40, 0], [40, 35], [40, -35], [56, 0], [56, 45], [56, -45], [74, 0], [74, 30], [74, -30], [94, 0], [94, 45], [94, -45]]) { const a = (p.heading + side) * RAD, v = { x: clamp(x + Math.sin(a) * (far + w / 4 * Math.abs(Math.sin(a))) - w / 2, 4, this.w - w - 4), y: clamp(y - Math.cos(a) * far - h / 2, 4, this.h - h - 4), w, h }, over = [...taken, ...this.chips].filter(o => v.x < o.x + o.w + 3 && o.x < v.x + v.w + 3 && v.y < o.y + o.h + 3 && o.y < v.y + v.h + 3).length * 1000 + far + Math.abs(side) / 10; if (over < least) { least = over; best = v; } }
+      this.chips.push(best); if (x < -20 || y < -20 || x > this.w + 20 || y > this.h + 20) { this.chips[this.chips.length - 1] = { x: -99, y: -99, w: 0, h: 0 }; continue; }
+      g.beginPath(); g.moveTo(x, y); g.lineTo(best.x + w / 2, best.y + h / 2); g.strokeStyle = c.mag; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(x, y, 3, 0, 7); g.fillStyle = c.mag; g.fill();
+    }
+    picks.forEach((p, i) => { const v = this.chips[i]; if (!v.w) return; g.beginPath(); g.roundRect(v.x, v.y, v.w, v.h, 6); g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.mag; g.lineWidth = 2; g.stroke(); g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = c.ink; g.fillText(p.label, v.x + v.w / 2, v.y + 18); });
   }
   private note(tower: Tower, f: TowerFlight) { return tower.ground && f.told.has('hold') ? 'holding' : f.stage === 'stand' ? `gate ${f.plan.gate}` : f.stage === 'push' ? f.asks ? 'ready to taxi' : 'pushing back' : f.stage === 'final' ? `${Math.max(0, tower.out(f)).toFixed(1)} NM` : f.stage === 'holding' ? f.told.size ? 'cleared' : f.point : f.stage === 'taxi out' ? `to ${f.point}` : f.stage === 'taxi in' || f.stage === 'landing' || f.stage === 'crossing' ? `gate ${f.plan.gate}` : f.stage === 'around' ? 'going around' : f.stage === 'lined up' && f.told.has('takeOff') ? 'cleared' : f.stage; }
   /** The stop bar in front of a waiting aircraft: solid while it must hold, dashed once it is cleared. */

@@ -13,9 +13,17 @@ interface Way { id: number; from: number; to: number; pts: Point[]; length: numb
 export interface Strip { runway: string; s0: number; s1: number; hold: number }
 /** Somewhere a route must pass: a taxiway by name, or one piece of it by number (a way's id without its direction). */
 export type Via = string | number;
+/** A route put together on the map: every way along it, in order, up to the gate or the runway. */
+export interface Drawn { ways: number[] }
+export type Route = Via[] | Drawn;
+/** A taxiway an aircraft could turn onto next: where it begins, which way it leads, and the ways to get onto it. */
+export interface Turning { name: string; ways: number[]; at: Point; heading: number }
+/** Is this the name of a taxiway, rather than a piece without one? */
+export const isTaxiway = (name: string) => /^[A-Z]+\d*M?$/.test(name);
+export const noRoute = (r: Route) => Array.isArray(r) && !r.length;
 /** A route as evenly spaced points. At `cusp` an aircraft being pushed back stops and starts to taxi forwards. */
 export interface Path { x: Float64Array; y: Float64Array; /** Highest speed at each point, with braking for what comes next. */ v: Float64Array; /** Seconds from the start to each point. */ t: Float64Array; length: number; cells: { id: number; s0: number; s1: number }[]; strips: Strip[]; cusp: number | null; names: string[];
-  /** What is needed to change the route later. */ pts: Piece[]; arriving: boolean; runway: string; brake: number; index?: Map<number, number[]> }
+  /** What is needed to change the route later. */ pts: Piece[]; /** Every way along it, in order, even those too short to have a point. */ ways: number[]; arriving: boolean; runway: string; brake: number; index?: Map<number, number[]> }
 
 const STEP = 4, CELL = 15, /** Metres between wingtips, and the widest distance between two centrelines that can matter: two A380s. */ WINGTIPS = 4, REACH = 85, TAXI = 10.3, APRON = 7.5, PUSH = 1.6, BRAKE = 0.7, PUSH_M = 48, HALF_STRIP = 60;
 /** Extra cost per metre. Arrivals keep to one of each pair of parallel taxiways and departures to the other, and nobody cuts through an apron. */
@@ -54,7 +62,7 @@ export class GroundNet {
   get names() { return new Set(this.ways.map(w => w.name).filter(Boolean)); }
 
   /** The shortest way from any of these starts to a goal, turning only where an airliner can, and passing each `via` in order. */
-  private search(starts: { way: number; cost: number }[], goal: (w: Way) => boolean, avoid: (w: Way) => number, via: Via[] = []): number[] | null {
+  private search(starts: { way: number; cost: number }[], goal: (w: Way) => boolean, avoid: (w: Way) => number, via: Via[] = [], most = Infinity): number[] | null {
     // A state is a way and how many of the vias are behind it.
     const K = via.length + 1, reach = (w: Way, k: number) => { while (k < via.length && (typeof via[k] === 'string' ? w.name === via[k] : w.id >> 1 === via[k])) k++; return k; };
     const open = starts.map(s => ({ key: s.way * K + reach(this.ways[s.way], 0), cost: s.cost })), cost = new Map(open.map(s => [s.key, s.cost])), from = new Map<number, number>(), done = new Set<number>();
@@ -62,7 +70,7 @@ export class GroundNet {
       let i0 = 0; for (let i = 1; i < open.length; i++) if (open[i].cost < open[i0].cost) i0 = i; const at = open[i0]; open[i0] = open[open.length - 1]; open.pop(); if (done.has(at.key)) continue; done.add(at.key); const k = at.key % K, w = this.ways[(at.key - k) / K];
       if (k === via.length && goal(w)) { const out = [at.key]; while (from.has(out[0])) out.unshift(from.get(out[0])!); return out.map(v => Math.floor(v / K)); }
       for (const id of this.leaving[w.to]) { const n = this.ways[id], bend = Math.abs(turn(w.in, n.out)), key = id * K + reach(n, k); if (id === (w.id ^ 1) || done.has(key) || (n.stand ? !goal(n) : bend > 50) || w.stand) continue;
-        const c = at.cost + n.length * (n.runway ? 4 : 1) * avoid(n) + (bend > 25 ? 60 : 0); if (c < (cost.get(key) ?? Infinity)) { cost.set(key, c); from.set(key, at.key); open.push({ key, cost: c }); } }
+        const c = at.cost + n.length * (n.runway ? 4 : 1) * avoid(n) + (bend > 25 ? 60 : 0); if (c <= most && c < (cost.get(key) ?? Infinity)) { cost.set(key, c); from.set(key, at.key); open.push({ key, cost: c }); } }
     }
     return null;
   }
@@ -82,25 +90,65 @@ export class GroundNet {
     const s = this.stands.get(stand)!, e = this.airport.ends[runway], list = this.cached(`in ${exit} ${stand} ${crossing}`, () => this.search([{ way: exit, cost: 0 }], w => w.id === s.way, w => /^N\dM$/.test(w.name) && w.name !== crossing ? 50 : ARRIVING[w.name] ?? 1)); if (!list) return null;
     const start = this.nodes[this.ways[exit].from], line: Piece[] = [], at = onRunway(e, touchdown), far = onRunway(e, start);
     for (let d = at.past; d < far.past; d += 20) line.push({ ...place(e, d, at.side + (far.side - at.side) * Math.min(1, (d - at.past) / 300)), cell: -1, limit: speed, name: '', way: -1 });
-    return this.build([...line, ...this.pieces(list, true)], null, runway, brake, half, true);
+    return this.build([...line, ...this.pieces(list, true)], null, runway, brake, half, true, list);
   }
   /** From the stand: pushed back onto the taxilane, then forwards to the runway, by one of these entries. */
-  depart(runway: string, stand: string, entry: number | number[], half: number, via: Via[] = []): Path | null {
-    const s = this.stands.get(stand)!, w = this.ways[s.way], goals = [entry].flat(), find = () => { const starts = this.leaving[w.from].filter(id => id !== s.way && !this.ways[id].stand).flatMap(id => { const tail = this.tail(id); return tail ? [{ way: id, cost: tail.short * 8 }] : []; }); return this.search(starts, v => goals.includes(v.id), v => LEAVING[v.name] ?? 1, via); }, list = via.length ? find() : this.cached(`out ${stand} ${goals}`, find); if (!list) return null;
+  depart(runway: string, stand: string, entry: number | number[], half: number, via: Route = []): Path | null {
+    const s = this.stands.get(stand)!, w = this.ways[s.way], goals = [entry].flat(), find = () => { const starts = this.lanes(stand); if (!Array.isArray(via)) return starts.some(o => o.way === via.ways[0]) && this.joined(via.ways) && goals.includes(via.ways[via.ways.length - 1]) ? via.ways : null; return this.search(starts, v => goals.includes(v.id), v => LEAVING[v.name] ?? 1, via); }, list = !noRoute(via) ? find() : this.cached(`out ${stand} ${goals}`, find); if (!list) return null;
     const tail = this.tail(list[0])!, push = [...this.pieces([s.way ^ 1], false), ...this.pieces(tail.ways, false)].map(p => ({ ...p, limit: PUSH })), back = trim(push, w.length + PUSH_M - tail.short);
     const out = trim([...back].reverse(), PUSH_M - tail.short).map(p => ({ ...p, limit: APRON, way: p.way ^ 1 }));
-    return this.build([...back, ...out.slice(1), ...this.pieces(list, false), ...this.lineUp(runway, list[list.length - 1], half)], back.length - 1, runway, 0, half, false);
+    return this.build([...back, ...out.slice(1), ...this.pieces(list, false), ...this.lineUp(runway, list[list.length - 1], half)], back.length - 1, runway, 0, half, false, [...tail.ways.map(w => w ^ 1).reverse(), ...list]);
   }
   private lineUp(runway: string, entry: number, half: number): Piece[] { const e = this.airport.ends[runway], last = onRunway(e, this.nodes[this.ways[entry].to]), line: Piece[] = []; for (let d = last.past + 10; d <= last.past + 70 + half; d += 20) line.push({ ...place(e, d, last.side), cell: -1, limit: APRON, name: '', way: -1 }); return line; }
-  /** Another route for an aircraft that is under way at s: it keeps what lies before `reach`, then goes on to a goal past each via. Null if there is no such way. */
-  change(p: Path, s: number, reach: number, half: number, goals: number[], via: Via[]): { path: Path; s: number } | null {
+  /** The ways out of a stand: along the taxilane to either side, where there is room to push back. */
+  private lanes(stand: string) { const w = this.ways[this.stands.get(stand)!.way]; return this.leaving[w.from].filter(id => id !== w.id && !this.ways[id].stand).flatMap(id => { const tail = this.tail(id); return tail ? [{ way: id, cost: tail.short * 8 }] : []; }); }
+  private joined(list: number[]) { return list.every((id, i) => { if (!i) return true; const a = this.ways[list[i - 1]], b = this.ways[id]; return a.to === b.from && b.id !== (a.id ^ 1) && (b.stand || Math.abs(turn(a.in, b.out)) <= 50); }); }
+  /** Where an aircraft under way can first turn off its path: the way it is then on, and the points to keep. */
+  private turnOff(p: Path, s: number, reach: number, half: number) {
     const i0 = Math.max(0, p.cusp === null ? 0 : p.cusp / STEP, Math.floor((s - half - 8) / STEP)); let j = Math.max(i0, Math.ceil(reach / STEP)); while (j < p.pts.length && p.pts[j].way < 0) j++; if (j >= p.pts.length) return null;
-    const at = p.pts[j].way; while (p.pts[j + 1]?.way === at) j++; if (len(p.pts[j], this.nodes[this.ways[at].to]) > 8) return null; // already turning onto its stand
-    const list = this.search([{ way: at, cost: 0 }], w => goals.includes(w.id), w => (p.arriving ? ARRIVING : LEAVING)[w.name] ?? (/^N[34]M$/.test(w.name) ? 3 : 1), via); if (!list) return null;
-    return { path: this.build([...p.pts.slice(i0, j + 1), ...this.pieces(list.slice(1), false), ...(p.arriving ? [] : this.lineUp(p.runway, list[list.length - 1], half))], null, p.runway, p.brake, half, p.arriving), s: s - i0 * STEP };
+    const at = p.pts[j].way; while (p.pts[j + 1]?.way === at) j++; return len(p.pts[j], this.nodes[this.ways[at].to]) > 8 ? null : { i0, j, at }; // null: already turning onto its stand
   }
-  /** The piece of taxiway nearest to a point, for drawing a route, or null if none is close. */
-  nearest(p: Point, within: number): number | null { let best: number | null = null, gap = within; for (let i = 0; i < this.ways.length; i += 2) { const w = this.ways[i]; if (w.stand || w.runway) continue; for (let k = 1; k < w.pts.length; k++) { const a = w.pts[k - 1], b = w.pts[k], L = len(a, b) || 1, f = clamp(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L / L, 0, 1), d = Math.hypot(a.x + (b.x - a.x) * f - p.x, a.y + (b.y - a.y) * f - p.y); if (d < gap) { gap = d; best = i >> 1; } } } return best; }
+  /** Another route for an aircraft that is under way at s: it keeps what lies before `reach`, then goes on to a goal, past each via or along the ways chosen. Null if there is no such way. */
+  change(p: Path, s: number, reach: number, half: number, goals: number[], via: Route): { path: Path; s: number } | null {
+    const t = this.turnOff(p, s, reach, half); if (!t) return null; const drawn = Array.isArray(via) ? null : this.from(via.ways, t.at);
+    const list = Array.isArray(via) ? this.search([{ way: t.at, cost: 0 }], w => goals.includes(w.id), w => (p.arriving ? ARRIVING : LEAVING)[w.name] ?? (/^N[34]M$/.test(w.name) ? 3 : 1), via) : drawn && this.joined(drawn) && goals.includes(drawn[drawn.length - 1]) ? drawn : null; if (!list) return null;
+    return { path: this.build([...p.pts.slice(t.i0, t.j + 1), ...this.pieces(list.slice(1), false), ...(p.arriving ? [] : this.lineUp(p.runway, list[list.length - 1], half))], null, p.runway, p.brake, half, p.arriving, list), s: s - t.i0 * STEP };
+  }
+
+  // Putting a route together by hand.
+  /** A chosen route as seen from the way an aircraft is on now: what it has passed drops out. Null if it does not lead on from there. */
+  from(ways: number[], at: number) { const i = ways.indexOf(at); return i >= 0 ? ways.slice(i) : ways.length && this.joined([at, ways[0]]) ? [at, ...ways] : null; }
+  /** The way an aircraft under way is on where it can first turn off, and how far along its path that is. */
+  startOf(p: Path, s: number, reach: number, half: number) { const t = this.turnOff(p, s, reach, half); return t && { way: t.at, s: t.j * STEP }; }
+  /** The taxiways that can come next, nearest first: everything that joins the one it is on, or the stand it is parked at, with no other named taxiway in between. A goal counts as well, under its own name. `been`: pieces already on the route, which cannot be used again. */
+  turnings(on: number | null, stand: string, goals: Map<number, string>, been: Set<number>): Turning[] {
+    const here = on === null ? null : this.ways[on].name, out: Turning[] = [], ends: { id: number; c: number }[] = [], cost = new Map<number, number>(), from = new Map<number, number>(), open: { way: number; cost: number }[] = [], done = new Set<number>();
+    const back = (id: number) => { const list = [id]; while (from.has(list[0])) list.unshift(from.get(list[0])!); return on === null ? list : list.slice(1); };
+    const meet = (id: number, c: number, before: number | null) => {
+      const w = this.ways[id], goal = goals.get(id); if (c >= (cost.get(id) ?? Infinity) || done.has(id)) return; cost.set(id, c); if (before !== null) from.set(id, before);
+      if (goal === undefined && !(isTaxiway(w.name) && w.name !== here)) { open.push({ way: id, cost: c }); return; }
+      ends.push({ id, c });
+    };
+    if (on !== null) { open.push({ way: on, cost: 0 }); cost.set(on, 0); } else for (const v of this.lanes(stand)) meet(v.way, 0, null);
+    while (open.length) { let k = 0; for (let i = 1; i < open.length; i++) if (open[i].cost < open[k].cost) k = i; const { way } = open.splice(k, 1)[0], w = this.ways[way]; if (done.has(way)) continue; done.add(way);
+      for (const id of this.leaving[w.to]) { const n = this.ways[id]; if (id === (way ^ 1) || been.has(id >> 1) || (n.stand ? !goals.has(id) : Math.abs(turn(w.in, n.out)) > 50)) continue; meet(id, cost.get(way)! + (way === on ? 0 : w.length), way); } }
+    for (const { id, c } of ends.sort((a, b) => a.c - b.c)) if (c === cost.get(id)) { const w = this.ways[id]; out.push({ name: goals.get(id) ?? w.name, ways: back(id), at: this.nodes[w.from], heading: norm360(w.in) }); } return out;
+  }
+  /** The shortest way on from here to a goal, over as few runways as possible and over nothing it has used before. */
+  length(ways: number[]) { return ways.reduce((t, w) => t + this.ways[w].length, 0); }
+  onward(way: number, goals: number[], been: Set<number>) { return this.search([{ way, cost: 0 }], w => goals.includes(w.id), w => been.has(w.id >> 1) ? Infinity : this.touches(w) ? 4 : 1); }
+  private touching = new Map<number, boolean>();
+  /** Does this way go onto a runway? */
+  private touches(w: Way) { const e = w.id >> 1; let on = this.touching.get(e); if (on === undefined) { on = w.runway || between(w.pts, 0, w.length).some(p => this.airport.data.runways.some(r => { const end = this.airport.ends[r.ends[0].id], f = onRunway(end, p); return Math.abs(f.side) < 45 && f.past > -60 && f.past < end.lengthNm * NM_M + 60; })); this.touching.set(e, on); } return on; }
+  /** The whole route, once a chosen one gets to one of these goals: a stand, or a way onto a runway from the holding point it has reached. Null while it stops short. */
+  finish(ways: number[], goals: number[]): number[] | null {
+    const last = this.ways[ways[ways.length - 1]]; if (!last) return null; if (goals.includes(last.id)) return ways;
+    for (const g of goals) { const w = this.ways[g]; if (w.stand && last.to === w.from) return [...ways, g]; if (w.stand || last.name !== this.entryName(g)) continue; const list = this.search([{ way: last.id, cost: 0 }], v => v.id === g, () => 1, [], 320 + w.length); if (list) return [...ways, ...list.slice(1)]; } return null;
+  }
+  /** The name of the holding point before this way onto a runway. */
+  entryName(entry: number) { const w = this.ways[entry]; return w.name || this.ways.find(v => v.to === w.from && v.name && Math.abs(turn(v.in, w.out)) < 50)?.name || ''; }
+  /** The line along these ways. */
+  trace(ways: number[]): Point[] { return ways.flatMap((id, i) => i ? this.ways[id].pts.slice(1) : this.ways[id].pts); }
   /** The lane behind a stand, opposite to the way the aircraft will leave, for its tail to be pushed onto. */
   private tail(forward: number) {
     const ways: number[] = []; let w = this.ways[forward ^ 1], at = this.ways[forward].from, got = 0, heading = turn(180, this.ways[forward].out);
@@ -112,7 +160,7 @@ export class GroundNet {
       w.pts.forEach((p, k) => { if (k) { const q = w.pts[k - 1], d = len(p, q), n = Math.max(1, Math.ceil(d / 10)); for (let j = k === 1 ? 0 : 1; j <= n; j++) { const at = (s + d * j / n) / w.length, c = Math.min(w.cells - 1, Math.floor((flip ? 1 - at : at) * w.cells - (flip ? 1e-9 : 0))); out.push({ x: q.x + (p.x - q.x) * j / n, y: q.y + (p.y - q.y) * j / n, cell: w.runway ? -1 : w.cell + Math.max(0, c), limit, name: w.name, way: id }); } s += d; } }); return out; });
   }
   /** Smooths the corners, then works out speeds, times, the pieces of taxiway used and the runways touched. */
-  private build(raw: Piece[], cuspAt: number | null, runway: string, brake: number, half: number, arriving: boolean): Path {
+  private build(raw: Piece[], cuspAt: number | null, runway: string, brake: number, half: number, arriving: boolean, ways: number[]): Path {
     const legs = cuspAt === null ? [raw] : [raw.slice(0, cuspAt + 1), raw.slice(cuspAt)], even = legs.map(l => spread(round(l))), all = even.flatMap((l, i) => i ? l.slice(1) : l), n = all.length, cusp = cuspAt === null ? null : (even[0].length - 1) * STEP;
     const x = Float64Array.from(all, p => p.x), y = Float64Array.from(all, p => p.y), v = new Float64Array(n), t = new Float64Array(n), length = (n - 1) * STEP, dir = (i: number, j: number) => bearing({ x: x[i], y: y[i] }, { x: x[j], y: y[j] }), K = 3;
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - K), b = Math.min(n - 1, i + K), atCusp = cusp !== null && Math.abs(i * STEP - cusp) <= K * STEP, bend = a === i || b === i || atCusp ? 0 : Math.abs(turn(dir(a, i), dir(i, b))) * RAD; v[i] = Math.min(all[i].limit, bend < 0.005 ? Infinity : Math.max(3, Math.sqrt(1.4 * K * STEP / bend))); }
@@ -123,7 +171,7 @@ export class GroundNet {
     const strips: Strip[] = []; for (const r of this.airport.data.runways) { const e = this.airport.ends[r.ends[0].id], L = e.lengthNm * NM_M; let open: Strip | null = null;
       for (let i = 0; i < n; i++) { const f = onRunway(e, { x: x[i], y: y[i] }); if (Math.abs(f.side) < HALF_STRIP && f.past > -80 && f.past < L + 80) { if (!open) strips.push(open = { runway: r.ends.some(o => o.id === runway) ? runway : r.ends.map(o => o.id).sort().at(-1)!, s0: i * STEP, s1: i * STEP, hold: 0 }); open.s1 = i * STEP; } else open = null; } }
     strips.sort((a, b) => a.s0 - b.s0); strips.forEach((r, k) => { const low = Math.max(k ? strips[k - 1].s1 : 0, r.s0 - 200); let best = -1; for (const h of this.holds) for (let i = Math.ceil(low / STEP); i * STEP < r.s0; i++) if (Math.hypot(x[i] - h.x, y[i] - h.y) < 9) best = Math.max(best, i * STEP); r.hold = best >= 0 ? best : Math.max(low, r.s0 - 40); });
-    return { x, y, v, t, length, cells, strips, cusp, names: [...new Set(all.map(p => p.name).filter(Boolean))], pts: all, arriving, runway, brake };
+    return { x, y, v, t, length, cells, strips, cusp, names: [...new Set(all.map(p => p.name).filter(Boolean))], pts: all, ways, arriving, runway, brake };
   }
 }
 interface Piece extends Point { cell: number; limit: number; name: string; /** The way it is on, or -1 on a runway. */ way: number }

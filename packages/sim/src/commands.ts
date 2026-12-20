@@ -1,7 +1,7 @@
 // Typed commands, such as "GIA412 H230 A30 S180". Several can share one line.
 import type { Command } from './sim';
 import { norm360 } from './geo';
-import type { Via } from './ground';
+import type { Route, Via } from './ground';
 
 export type Instruction = Command | { direct: string } | { hold: string | null } | { tower: true } | { control: true } | { goAround: true };
 export type Parsed = { callsign: string; instructions: Instruction[] } | { error: string };
@@ -59,8 +59,8 @@ export function parseTower(line: string, c: { callsigns: string[]; selected: str
   return { callsign: to.callsign, instructions: out };
 }
 
-/** What Ground can say. A route is the taxiways to pass, in order; an empty one means the usual way. Typed: PUSH, TAXI NP2 N1, HOLD and GO. */
-export type GroundInstruction = { push: Via[] } | { taxi: Via[] } | { hold: true } | { go: true };
+/** What Ground can say. A route is picked on the map, or typed as the taxiways it uses, in order. A pushback may go without one, and an aircraft that was pushed back with a route only needs to be told to taxi. Typed: PUSH, TAXI NP2 N1, HOLD and GO. */
+export type GroundInstruction = { push: Route } | { taxi: Route } | { hold: true } | { go: true };
 export type FieldInstruction = TowerInstruction | GroundInstruction;
 export function parseGround(line: string, c: { callsigns: string[]; selected: string | null; taxiways: Set<string> }): { callsign: string; instructions: GroundInstruction[] } | { error: string } {
   const list = words(line); if (!list.length) return { error: 'Type a command, such as PUSH or TAXI.' }; const to = addressee(list, c, 'TAXI'); if ('error' in to) return to;
@@ -68,5 +68,7 @@ export function parseGround(line: string, c: { callsigns: string[]; selected: st
     const w = list.shift()!, via: Via[] = []; if (w === 'PUSH' || w === 'TAXI') while (list.length && !/^(PUSH|TAXI|HOLD|GO)$/.test(list[0])) { const t = list.shift()!; if (/^X\d\d[LR]?$/.test(t)) continue; if (!c.taxiways.has(t)) return { error: `“${t}” is not a taxiway. Zoom in on the map to see their names.` }; via.push(t); } // X25R is Tower's to give, so it is allowed here but changes nothing
     if (w === 'PUSH') out.push({ push: via }); else if (w === 'TAXI') out.push({ taxi: via }); else if (w === 'HOLD') out.push({ hold: true }); else if (w === 'GO') out.push({ go: true }); else return { error: `“${w}” is not a Ground command. Use PUSH, TAXI, HOLD or GO.` };
   }
+  // PUSH TAXI NP2 N1: the pushback has to know the route too, to face the right way.
+  const push = out.find(i => 'push' in i), taxi = out.find(i => 'taxi' in i); if (push && taxi && Array.isArray(push.push) && !push.push.length) { push.push = taxi.taxi; taxi.taxi = []; }
   return { callsign: to.callsign, instructions: out };
 }

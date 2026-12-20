@@ -3,7 +3,7 @@ import { approachFrame, fromFrame, glideAltitude, type Airport } from './airport
 import { goAround, stepAircraft, type Aircraft, type Wind } from './aircraft';
 import type { FieldInstruction, TowerInstruction } from './commands';
 import { clamp, distance, norm360, turn, NM_M, type Point } from './geo';
-import { GroundNet, GroundTraffic, secondsBetween, type Mover, type Path, type Strip, type Via } from './ground';
+import { GroundNet, GroundTraffic, secondsBetween, type Mover, type Path, type Strip, type Route } from './ground';
 import { onGround, wakeGap } from './rules';
 import { FREE_MESSAGES, MAX_LOSSES, POINTS, Session, spokenRunway, TICK, type ShiftLine } from './session';
 import { random, tooBigFor, type Fleet } from './traffic';
@@ -23,7 +23,7 @@ export interface TowerFlight {
   a: Aircraft; plan: TowerPlan; stage: Stage; mover?: Mover; /** Shift time by which it should be at its gate, or in the air. Infinity until it has landed, or has reached its runway. */ due: number;
   /** What the player has cleared, from the moment it is sent, and what the crew already acts on. */ told: Set<Told>; acts: Set<Told>;
   /** Name of the holding point or crossing it uses. */ point: string; /** Shift time its stage began. */ since: number; messages: number; queue: { at: number; instructions: FieldInstruction[] }[];
-  /** In a Ground shift: what it asks for, the route it has been told but not started, and whether it is in line for its runway. */ asks: 'push' | 'taxi' | null; want: Via[] | null; reached: boolean;
+  /** In a Ground shift: what it asks for, the route it has been told but not started, and whether it is in line for its runway. */ asks: 'push' | 'taxi' | null; want: Route | null; reached: boolean;
 }
 export interface TowerLoss { time: number; text: string }
 

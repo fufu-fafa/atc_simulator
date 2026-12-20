@@ -1,5 +1,5 @@
 // The Tower and Ground positions on screen: runway board, flight strips with their clearances, and the airport map.
-import { clamp, Ground, type Airport, type FieldInstruction, type GroundNet, type Point, type Tower, type TowerFlight, type Via } from '../../sim/src';
+import { clamp, Ground, type Airport, type FieldInstruction, type GroundNet, isTaxiway, type Point, type Route, type Turning, type Tower, type TowerFlight } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { Field } from './field';
 
@@ -9,12 +9,16 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const STAGE: Record<string, string> = { final: 'On final', landing: 'Landed', 'taxi in': 'Taxiing to the gate', crossing: 'Crossing', around: 'Going around', 'taxi out': 'Taxiing to the runway', holding: 'Waiting for you', stand: 'At the gate', push: 'Pushing back', 'lining up': 'Lining up', 'lined up': 'On the runway', rolling: 'Taking off', airborne: 'In the air' };
 
-/** What the player can say to a flight now, the usual one first. `via` is the route Ground has planned for it. */
-function actions(tower: Tower, f: TowerFlight, via: Via[]): Action[] {
+/** The route being put together for a flight: has it begun, and where does it lead once it gets there? */
+interface Sketch { begun: boolean; route: Route | null }
+/** What the player can say to a flight now, the usual one first. */
+function actions(tower: Tower, f: TowerFlight, sketch: Sketch): Action[] {
   const out: Action[] = [], add = (label: string, say: FieldInstruction, main = true) => { if (!tower.cannot(f, say)) out.push({ label, say, main }); };
-  if (tower.ground) {
-    if (f.stage === 'stand') add('Push back', { push: via }); else if (f.asks === 'taxi') add('Taxi', { taxi: via }); else if (via.length) add('New route', { taxi: via });
-    if (f.told.has('hold')) add('Continue', { go: true }); else if (!f.asks) add('Hold', { hold: true }, false); if (via.length) out.push({ label: 'Reset route', say: null, main: false }); return out;
+  if (tower instanceof Ground) {
+    if (f.stage === 'stand') { if (!f.told.has('push')) out.push({ label: 'Push back', say: { push: sketch.route ?? [] }, main: true }); }
+    else if (f.asks === 'taxi' || sketch.begun || f.stage === 'push' && sketch.route && !tower.hasRoute(f)) out.push({ label: 'Taxi', say: { taxi: sketch.route ?? [] }, main: true });
+    if (f.told.has('hold')) add('Continue', { go: true }); else if (!f.asks) add('Hold', { hold: true }, false);
+    if (!sketch.begun && tower.hasRoute(f) && !f.want && f.mover && !f.asks && ['landing', 'taxi in', 'taxi out'].includes(f.stage) && !f.reached) out.push({ label: 'New route', say: null, main: false }); return out;
   }
   add('Clear to land', { land: true }); add(`Cross ${tower.ahead(f)?.runway ?? ''}`, { cross: true }); add('Line up', { lineUp: true }); add('Take off', { takeOff: true }); add('Hold', { holdPosition: true }, false); add('Go around', { goAround: true }, false); return out;
 }
@@ -24,9 +28,9 @@ const waits = (tower: Tower, f: TowerFlight) => tower.ground ? !!f.asks : f.stag
 export class Desk {
   readonly field: Field; private strips = new Map<string, HTMLElement>(); private bays: { key: string; title: string; box: HTMLElement; head: HTMLElement; has: (f: TowerFlight) => boolean }[] = [];
   private tower: Tower | null = null; private selected: string | null = null; private known = new Map<string, { key: string; list: Action[]; why: string[] }>();
-  /** The route being planned for the selected aircraft: the taxiways it has been pulled through, and the one under the pointer. */
-  private plan: { via: Via[]; through: Point[]; pull: { via: Via[]; through: Point[] } | null; key: string; way: ReturnType<Ground['route']> } = { via: [], through: [], pull: null, key: '', way: null };
-  constructor(airport: Airport, private net: GroundNet, private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), airport, net.data, colors, { ...on, route: (p, done) => this.pull(p, done) }); }
+  /** The route being put together for the selected aircraft: the ways chosen, what they were before each choice, and what can come next. `on`: the player asked for a new route for an aircraft that has one. */
+  private plan = blank();
+  constructor(airport: Airport, private net: GroundNet, private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), airport, net.data, colors, { ...on, pick: i => this.pick(i) }); $('next').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.pick) this.pick(Number(b.dataset.pick)); else if (b.dataset.do === 'back') this.back(); else this.forget(); }); }
   start(tower: Tower) {
     this.tower = tower; this.field.reset(tower.runways); this.strips.clear(); this.known.clear(); this.forget(); const lands = [...new Set(tower.data.arrivals.map(s => s.runway))], leaves = [...new Set(tower.data.departures.map(s => s.runway))];
     const crosses = lands.filter(r => tower.rules.crossings[r]).length > 0, over = leaves.find(r => r === '25R') ?? '';
@@ -45,33 +49,43 @@ export class Desk {
   }
   /** The first thing the player would normally say to this flight, for the Enter key. */
   usual(tower: Tower, id: string | null) { const f = tower.find(id); if (!f) return null; const { list, why } = this.options(tower, f); return list.find((a, i) => a.main && a.say && !why[i])?.say ?? null; }
-  /** Forgets the planned route. Returns whether there was one. */
-  forget() { const had = this.plan.via.length > 0; this.plan = { via: [], through: [], pull: null, key: '', way: null }; return had; }
-
-  /** Pulls the selected aircraft's route through the taxiway nearest to this point. */
-  private pull(p: Point, done: boolean) {
-    const t = this.tower, f = t?.find(this.selected ?? null); if (!(t instanceof Ground) || !f || f.want || t.cannot(f, f.stage === 'stand' ? { push: [] } : { taxi: [] }) && !f.told.has('push')) return;
-    const edge = this.net.nearest(p, 130); if (edge === null || this.plan.via.includes(edge)) { if (done) this.plan.pull = null; return; }
-    // It may belong before or after the taxiways already chosen: take the order that makes the shortest way.
-    if (this.plan.pull?.via.includes(edge) !== true) { let best: { via: Via[]; through: Point[] } | null = null, least = Infinity; for (let k = 0; k <= this.plan.via.length; k++) { const via = [...this.plan.via.slice(0, k), edge, ...this.plan.via.slice(k)], way = t.route(f, via), time = way ? way.path.t[way.path.t.length - 1] : Infinity; if (time < least) { least = time; best = { via, through: [...this.plan.through.slice(0, k), p, ...this.plan.through.slice(k)] }; } } this.plan.pull = best; }
-    if (done && this.plan.pull) { this.plan.via = this.plan.pull.via; this.plan.through = this.plan.pull.through; this.plan.pull = null; }
+  /** Forgets the route being put together. Returns whether there was one. */
+  forget() { const had = this.plan.on || this.plan.ways.length > 0; this.plan = blank(); return had; }
+  /** Adds one of the next taxiways to the route. */
+  private pick(i: number) { const t = this.plan.next[i]; if (!t) return; this.plan.last = this.field.chipAt(i) ?? t.at; this.plan.before.push(this.plan.ways); this.plan.ways = t.ways; this.plan.key = ''; }
+  private back() { if (!this.plan.before.length) return; this.plan.ways = this.plan.before.pop()!; this.plan.key = ''; }
+  /** Brings the plan up to date with where the aircraft is now. Returns whether there is something to plan. */
+  private planning(tower: Tower, f: TowerFlight | undefined): boolean {
+    const p = this.plan, g = tower instanceof Ground ? tower : null, open = !!g && !!f && !f.reached && !f.want && !f.told.has('push') && !f.told.has('taxi') && (f.stage === 'stand' || !!f.mover && (f.asks === 'taxi' || f.stage === 'push' && !g.hasRoute(f) || p.on && ['landing', 'taxi in', 'taxi out'].includes(f.stage))) && !(f.stage === 'push' && g.hasRoute(f));
+    if (!g || !f || !open) { if (p.ways.length || p.next.length || p.on) this.plan = blank(); return false; }
+    const tick = `${g.ticks >> 2}`; if (p.key === tick) return true; const have = g.chosen(f, p.ways); if (!have) { this.forget(); return false; } const was = p.key !== '' && p.state === `${f.stage} ${have}`; p.key = tick; if (was) return true;
+    p.state = `${f.stage} ${have}`; p.route = g.finished(f, have); p.next = p.route ? [] : g.turnings(f, p.ways); p.line = p.ways.length ? this.net.trace(p.route && 'ways' in p.route ? p.route.ways : have) : [];
+    // The same name on both sides of a junction needs its direction.
+    p.labels = p.next.map(t => p.next.filter(o => o.name === t.name).length > 1 ? `${t.name} ${['north', 'east', 'south', 'west'][Math.round(t.heading / 90) % 4]}` : t.name); return true;
   }
-  /** The planned route from where the aircraft is now. Taxiways it has passed, or can no longer reach, drop out. */
-  private planned(tower: Tower) {
-    const f = tower.find(this.selected); if (!(tower instanceof Ground) || !f) return null; const p = this.plan, now = p.pull ?? p, key = `${tower.ticks >> 2} ${f.stage} ${f.asks} ${now.via}`;
-    if (key !== p.key) { p.key = key; p.way = now.via.length || f.stage === 'stand' && !f.told.has('push') ? tower.route(f, now.via) : null; if (!p.way && p.via.length && !p.pull) { p.via = []; p.through = []; } } return p.way && { ...p.way, through: now.through };
+  /** The next taxiways as buttons beside the map, for small screens and the keyboard. */
+  private nextRow(g: Ground | null, f: TowerFlight | undefined, open: boolean) {
+    const el = $('next'), p = this.plan; el.hidden = !open; if (!open || !g || !f) return; const begun = p.before.length > 0, title = p.route ? 'Route complete' : p.next.length ? begun ? 'Then' : f.stage === 'stand' ? 'First taxiway' : 'Next taxiway' : 'No way on from here: go back', sign = [title, begun, p.on, f.a.callsign, ...p.labels].join('|'); if (el.dataset.sign === sign) return; el.dataset.sign = sign;
+    const button = (label: string, data: [string, string], back = false) => { const b = document.createElement('button'); b.textContent = label; b.dataset[data[0]] = data[1]; if (back) b.className = 'back'; return b; }, head = document.createElement('span'); head.textContent = title;
+    el.replaceChildren(head, ...p.labels.map((l, i) => button(l, ['pick', String(i)])), ...(begun ? [button('Back', ['do', 'back'], true)] : []), ...(begun || p.on ? [button(begun ? 'Clear' : 'Cancel', ['do', 'clear'], true)] : []));
   }
 
   draw(tower: Tower, selected: string | null, dt: number) {
-    if (selected !== this.selected) { this.selected = selected; this.forget(); } const way = this.planned(tower), g = tower instanceof Ground ? tower : null;
-    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { routes: true, plan: way, meetings: g.meetings }); this.board(tower, selected); this.lists(tower, selected); this.bubble(tower, selected);
-    const f = tower.find(selected), path = way?.path ?? f?.mover?.path, road = g && f && path && !f.reached ? g.names(path, way ? Math.max(way.s, path.cusp ?? 0) : f.mover!.s) : []; text($('callsign'), f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected');
+    if (selected !== this.selected) { this.selected = selected; this.forget(); } const g = tower instanceof Ground ? tower : null, f = tower.find(selected), open = this.planning(tower, f), p = this.plan;
+    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }); this.nextRow(g, f, open);
+    this.board(tower, selected); this.lists(tower, selected); this.bubble(tower, open && !p.route ? null : selected); // no buttons in the way of the next taxiways
+    const road = !g || !f || f.reached ? [] : open && p.ways.length ? [...new Set((p.route && 'ways' in p.route ? p.route.ways : p.ways).map(w => this.net.ways[w].name).filter(isTaxiway))] : f.mover && g.hasRoute(f) ? g.names(f.mover.path, f.mover.s) : []; text($('callsign'), f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected');
     text($('status'), f ? `${g ? f.plan.arriving ? `Gate ${f.plan.gate}` : `Runway ${f.plan.runway}` : `${f.stage === 'holding' && f.told.size ? 'Cleared' : STAGE[f.stage]}, ${f.plan.arriving ? `gate ${f.plan.gate}` : `runway ${f.plan.runway}`}`}${road.length ? ` via ${road.join(', ')}` : ''}` : 'Tap one on the map or a strip');
   }
   /** What can be said to a flight, and why not yet. Worked out once a second, since finding routes takes time. */
   private options(tower: Tower, f: TowerFlight) {
-    const id = f.a.callsign, via = id === this.selected ? this.plan.via : [], key = tower.ground ? `${tower.ticks >> 2} ${f.stage} ${f.asks} ${[...f.told]} ${!!f.want} ${via}` : '', old = this.known.get(id); if (old && key && old.key === key) return old;
-    const list = actions(tower, f, via), fresh = { key, list, why: list.map(a => a.say && !tower.realistic && tower.rule(f, a.say) || '') }; this.known.set(id, fresh); return fresh;
+    const id = f.a.callsign, mine = id === this.selected, sketch: Sketch = { begun: mine && (this.plan.on || this.plan.before.length > 0), route: mine ? this.plan.route : null }, key = tower.ground ? `${tower.ticks >> 2} ${f.stage} ${f.asks} ${[...f.told]} ${!!f.want} ${sketch.begun} ${sketch.route && 'ways' in sketch.route ? sketch.route.ways : ''}` : '', old = this.known.get(id); if (old && key && old.key === key) return old;
+    const list = actions(tower, f, sketch), fresh = { key, list, why: list.map(a => a.say && (tower instanceof Ground && this.unfinished(tower, f, a, sketch) || !tower.realistic && tower.rule(f, a.say)) || '') }; this.known.set(id, fresh); return fresh;
+  }
+  /** Why a Ground clearance has to wait for a route. */
+  private unfinished(g: Ground, f: TowerFlight, a: Action, sketch: Sketch): string {
+    if (!a.main || a.label === 'Continue' || sketch.route) return a.main && sketch.route ? g.cannot(f, a.say!) ?? '' : ''; const to = f.plan.arriving ? `gate ${f.plan.gate}` : g.targets(f).map(t => t.name).join(' or '); if (sketch.begun) return `Its route has to go on to ${to}.`;
+    return a.label === 'Taxi' && !g.hasRoute(f) ? `Pick its route to ${to}.` : '';
   }
   private buttons(tower: Tower, f: TowerFlight, box: HTMLElement) {
     const { list, why } = this.options(tower, f), sign = list.map(a => a.label).join('|'), id = f.a.callsign;
@@ -79,7 +93,7 @@ export class Desk {
     // In relaxed mode a button that would break a rule waits, and the strip says why.
     list.forEach((_, i) => { (box.children[i] as HTMLButtonElement).disabled = !!why[i]; }); return why.filter(Boolean).at(-1) ?? '';
   }
-  private press(id: string, label: string) { const f = this.tower?.find(id), a = f && this.options(this.tower!, f).list.find(a => a.label === label); if (!a) return; if (!a.say) this.forget(); else if (this.on.tell(id, a.say)) this.forget(); }
+  private press(id: string, label: string) { const f = this.tower?.find(id), a = f && this.options(this.tower!, f).list.find(a => a.label === label); if (!a) return; if (!a.say) { this.on.select(id); this.forget(); this.plan.on = true; } else if (this.on.tell(id, a.say)) this.forget(); }
   /** What a Ground strip says about its flight. */
   private groundNote(g: Ground, f: TowerFlight) {
     const wait = clock(Math.max(0, g.time - f.since)); if (f.told.has('hold')) return 'Holding'; if (f.stage === 'stand') return `Gate ${f.plan.gate} to ${f.plan.runway}, ${f.told.has('push') ? 'cleared' : `waiting ${wait}`}`;
@@ -107,10 +121,13 @@ export class Desk {
     for (const id of left) { this.strips.get(id)!.remove(); this.strips.delete(id); this.known.delete(id); }
     for (const b of this.bays) b.box.parentElement!.classList.toggle('empty', !b.box.children.length);
   }
-  /** The selected aircraft's clearances, next to it on the map. */
+  /** The selected aircraft's clearances, next to it on the map. Once its route is complete they come up where the last taxiway was pressed, so the same finger can send it off. */
   private bubble(tower: Tower, selected: string | null) {
-    const el = $('bubble'), f = tower.find(selected), at = f && this.field.where(f.a.callsign); if (!f || !at || !this.options(tower, f).list.length) { el.hidden = true; return; }
-    el.hidden = false; this.buttons(tower, f, el); const box = el.parentElement!, w = el.offsetWidth, x = clamp(at[0] - w / 2, 6, box.clientWidth - w - 6), above = at[1] - 28 - el.offsetHeight, below = at[1] + 24, y = above > 50 && (this.field.labelBelow(f.a.callsign) || below + el.offsetHeight > box.clientHeight - 60) ? above : below; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+    const el = $('bubble'), f = tower.find(selected), at = f && this.field.where(f.a.callsign), spot = this.plan.route ? this.plan.last : null; if (!f || !at && !spot || !this.options(tower, f).list.length) { el.hidden = true; return; }
+    el.hidden = false; this.buttons(tower, f, el); const box = el.parentElement!, w = el.offsetWidth; if (spot || !at) {
+      const [px, py] = this.field.onScreen(spot!), main = el.firstElementChild as HTMLElement, left = clamp(px - main.offsetLeft - main.offsetWidth / 2, 6, box.clientWidth - w - 6), top = clamp(py - el.offsetHeight / 2, 50, box.clientHeight - el.offsetHeight - 60); el.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`; return;
+    }
+    const x = clamp(at[0] - w / 2, 6, box.clientWidth - w - 6), above = at[1] - 28 - el.offsetHeight, below = at[1] + 24, y = above > 50 && (this.field.labelBelow(f.a.callsign) || below + el.offsetHeight > box.clientHeight - 60) ? above : below; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
   /** One line for each runway: what is happening on it, and who is on final, out to 12 NM. */
   private board(tower: Tower, selected: string | null) {
@@ -124,4 +141,5 @@ export class Desk {
     });
   }
 }
+const blank = () => ({ ways: [] as number[], before: [] as number[][], on: false, key: '', state: '', next: [] as Turning[], labels: [] as string[], route: null as Route | null, line: [] as Point[], /** Where the last button was pressed, on the ground. */ last: null as Point | null });
 const text = (e: HTMLElement, v: string) => { if (e.textContent !== v) e.textContent = v; };

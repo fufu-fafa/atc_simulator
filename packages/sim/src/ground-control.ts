@@ -1,17 +1,17 @@
 // One shift as Soekarno-Hatta Ground: pushbacks, taxi routes and who waits for whom. Tower runs the runways by itself.
 import type { FieldInstruction, GroundInstruction, TowerInstruction } from './commands';
-import { distance, NM_M } from './geo';
-import { secondsBetween, type Mover, type Path, type Via } from './ground';
+import { distance, NM_M, type Point } from './geo';
+import { noRoute, secondsBetween, isTaxiway, type Drawn, type Mover, type Path, type Route, type Turning } from './ground';
 import { POINTS, spokenRunway } from './session';
 import { runRunways, Tower, type TowerFlight, type TowerPlan } from './tower';
 
 /** Two aircraft that will meet nose to nose on one taxiway, or already have. */
 export interface Meeting { a: string; b: string; level: 'amber' | 'red'; /** Until they meet, or until a tug is called. */ seconds: number; place: string }
 /** Warn this early, and call a tug after this long nose to nose. */
-const WARN_S = 90, TUG_S = 60, IDLE = 0.3, /** Comfortable braking, m/s². */ SLOW = 0.6;
+const WARN_S = 90, TUG_S = 60, IDLE = 0.3, /** Longest way round, beyond the shortest, that is worth offering. */ DETOUR_M = 1200, /** Comfortable braking, m/s². */ SLOW = 0.6;
 
 export class Ground extends Tower {
-  meetings: Meeting[] = []; /** Arrivals that have had their route. */ private routed = new WeakSet<TowerFlight>(); private jams = new Map<string, number>();
+  meetings: Meeting[] = []; /** Flights whose route the player has given. The others have one too, which keeps the traffic rules working, but nobody sees it or taxies along it. */ private routed = new WeakSet<TowerFlight>(); private jams = new Map<string, number>(); private holds = new Map<number, { name: string; at: Point }>();
   override get ground() { return true; }
 
   // Who calls, and when.
@@ -32,15 +32,41 @@ export class Ground extends Tower {
   // Routes.
   /** Is it being pushed back? */
   pushing(f: TowerFlight) { const m = f.mover; return !!m && m.path.cusp !== null && m.s <= m.path.cusp; }
+  /** Has the player given it a route? */
+  hasRoute(f: TowerFlight) { return this.routed.has(f); }
+  /** Where its route has to end: ways onto its stand, or onto its runway. Heavy aircraft need the full runway. */
+  private goals(f: TowerFlight) { const p = f.plan; if (p.arriving) return [this.net.stands.get(p.gate)!.way]; const all = this.net.entries(p.runway).map(e => e.way); return this.fleet[p.type].wake === 'M' ? all : all.slice(0, 1); }
+  /** The same as places on the map: its gate, or the holding points it may use. */
+  targets(f: TowerFlight): { name: string; at: Point }[] {
+    const p = f.plan; if (p.arriving) return [{ name: p.gate, at: this.net.stands.get(p.gate)!.end }];
+    return this.goals(f).flatMap(g => { let h = this.holds.get(g); if (!h) { const way = this.net.depart(p.runway, p.gate, g, 19); if (!way) return []; const i = Math.round(way.strips[0].hold / 4); this.holds.set(g, h = { name: this.net.entryName(g), at: { x: way.x[i], y: way.y[i] } }); } return [h]; });
+  }
+  /** Where a new route for it begins: s along its path, and how much of that it can no longer change. */
+  private begin(f: TowerFlight, m: Mover) { const s = this.pushing(f) ? m.path.cusp! + 0.01 : m.s, at = this.traffic.reach(m); return f.plan.arriving ? { s, reach: at } : { s, reach: Math.max(at, s + m.half + 25) }; }
+  /** The ways chosen so far, from where the aircraft is now. Null once it has gone another way. */
+  chosen(f: TowerFlight, ways: number[]): number[] | null { const m = f.mover; if (!m) return ways; const b = this.begin(f, m), start = this.net.startOf(m.path, b.s, b.reach, m.half); return start && this.net.from(ways.length ? ways : [start.way], start.way); }
+  /** The taxiways the route can go on with, nearest first, each with the ways chosen once it is added. Only those from which the aircraft can still get where it has to go, without coming back the same way. */
+  turnings(f: TowerFlight, ways: number[]): Turning[] {
+    const have = this.chosen(f, ways); if (!have || this.finished(f, have)) return []; const goals = this.goals(f), ends = new Map(f.plan.arriving ? [[goals[0], f.plan.gate] as [number, string]] : goals.map(g => [g, this.net.entryName(g)] as [number, string])), been = new Set(have.map(w => w >> 1));
+    const ok = this.net.turnings(have.at(-1) ?? null, f.plan.gate, ends, been).flatMap(t => { const all = [...have, ...t.ways], rest = this.net.onward(all[all.length - 1], goals, new Set(all.map(w => w >> 1)))?.slice(1); return rest ? [{ ...t, ways: all, rest, far: this.net.length(t.ways) + this.net.length(rest) }] : []; });
+    // Of two ways onto the same taxiway in the same direction the nearer one will do, and nobody needs to see the long way round the airport.
+    const least = Math.min(...ok.map(t => t.far)), seen = new Set<string>(); return ok.filter(t => { const key = `${t.name} ${Math.round(t.heading / 90) % 4}`; if (t.far > least + DETOUR_M || seen.has(key) || !this.route(f, { ways: [...t.ways, ...t.rest] })) return false; seen.add(key); return true; }).map(({ name, ways, at, heading }) => ({ name, ways, at, heading }));
+  }
+  /** The chosen route as it can be given, or null while it stops short of the gate or the holding point. */
+  finished(f: TowerFlight, ways: number[]): Drawn | null { const have = this.chosen(f, ways), all = have && this.net.finish(have, this.goals(f)); return all && this.route(f, { ways: all }) ? { ways: all } : null; }
+  /** The shortest route past these taxiways, as if it had been chosen step by step. */
+  shortest(f: TowerFlight, via: Route): Drawn | null { const way = this.route(f, via); if (!way) return null; const all = way.path.ways, lane = this.net.ways[this.net.stands.get(f.plan.gate)!.way].from; return { ways: f.mover ? all : all.slice(all.findIndex(w => this.net.ways[w].from === lane)) }; }
+  /** The taxiway after which a typed route leaves one out, or null if it names them all. The one it stands on goes without saying. */
+  private gap(f: TowerFlight, via: Route): string | null { if (!Array.isArray(via) || !via.length) return null; const way = this.route(f, via); if (!way) return null; const names = this.names(way.path, Math.max(way.s, way.path.cusp ?? 0)), i = names.findIndex((n, k) => k > 0 && !via.includes(n)); return i < 0 ? null : names[i - 1]; }
+
   /** The route a flight would take past these taxiways, without giving it: null if there is none. With no vias: the usual way, or the one it already has. */
-  route(f: TowerFlight, via: Via[]): { path: Path; s: number } | null {
+  route(f: TowerFlight, via: Route): { path: Path; s: number } | null {
     const p = f.plan, m = f.mover, half = this.fleet[p.type].lengthM / 2; let way: { path: Path; s: number } | null = null;
-    if (p.arriving) { if (!m) return null; way = !via.length && !this.routed.has(f) ? { path: m.path, s: m.s } : this.net.change(m.path, m.s, this.traffic.reach(m), half, [this.net.stands.get(p.gate)!.way], via); }
+    if (p.arriving) { if (!m) return null; way = noRoute(via) && !this.routed.has(f) ? { path: m.path, s: m.s } : this.net.change(m.path, m.s, this.traffic.reach(m), half, this.goals(f), via); }
     else {
-      const all = this.net.entries(p.runway).map(e => e.way), goals = this.fleet[p.type].wake === 'M' ? all : all.slice(0, 1); // heavy aircraft need the full runway
-      if (!m) { if (via.length) { const path = this.net.depart(p.runway, p.gate, goals, half, via); way = path && { path, s: half }; } else way = this.usual(p, goals, half); }
-      else if (!via.length && f.stage === 'push') way = { path: m.path, s: m.s };
-      else { const s = this.pushing(f) ? m.path.cusp! + 0.01 : m.s; way = this.net.change(m.path, s, Math.max(this.traffic.reach(m), s + half + 25), half, goals, via); }
+      const goals = this.goals(f); if (!m) { if (!noRoute(via)) { const path = this.net.depart(p.runway, p.gate, goals, half, via); way = path && { path, s: half }; } else way = this.usual(p, goals, half); }
+      else if (noRoute(via) && f.stage === 'push') way = { path: m.path, s: m.s };
+      else { const b = this.begin(f, m); way = this.net.change(m.path, b.s, b.reach, half, goals, via); }
     }
     if (!way) return null; const over = p.arriving ? way.path.strips.filter(r => r.runway !== p.runway).length : way.path.strips.length; return over > 1 ? null : way; // nobody is sent across a runway without a reason
   }
@@ -49,7 +75,7 @@ export class Ground extends Tower {
     const ways = goals.flatMap(g => { const path = this.net.depart(p.runway, p.gate, g, half); return path ? [{ path, s: half }] : []; }), line = (v: Path) => this.flights.filter(o => o.point === v.names.at(-1) && !['rolling', 'airborne'].includes(o.stage)).length * 90 + v.t[v.t.length - 1]; return ways.sort((a, b) => line(a.path) - line(b.path))[0] ?? null;
   }
   /** The named taxiways still ahead of it, in order. */
-  names(path: Path, s: number) { return [...new Set(path.pts.slice(Math.max(0, Math.floor(s / 4))).map(p => p.name).filter(n => /^[A-Z]+\d+M?$/.test(n)))]; }
+  names(path: Path, s: number) { return [...new Set(path.pts.slice(Math.max(0, Math.floor(s / 4))).map(p => p.name).filter(isTaxiway))]; }
   /** Who stands in its way, or goes first, when it has been standing for a moment. */
   waitsFor(f: TowerFlight): string | null { const m = f.mover; return !m || m.still < 5 || m.wait > 0 || m.s > m.pause - 1 || m.s + m.half > m.stop - 5 ? null : this.traffic.blockedBy(m)?.id ?? null; }
 
@@ -57,22 +83,25 @@ export class Ground extends Tower {
   override cannot(f: TowerFlight, i: FieldInstruction, all: FieldInstruction[] = []): string | null {
     const id = f.a.callsign, m = f.mover; if (!('push' in i || 'taxi' in i || 'hold' in i || 'go' in i)) return `That is for Tower to say.`;
     if (f.reached || ['final', 'around', 'holding', 'crossing', 'lining up', 'lined up', 'rolling', 'airborne'].includes(f.stage)) return `${id} is with Tower.`;
-    if ('push' in i) return f.stage !== 'stand' ? `${id} has already left its gate.` : f.told.has('push') ? `${id} is already cleared to push back.` : this.route(f, i.push) ? null : `There is no such way out for ${id}.`;
+    if ('push' in i) return f.stage !== 'stand' ? `${id} has already left its gate.` : f.told.has('push') ? `${id} is already cleared to push back.` : this.route(f, i.push) ? this.leftOut(f, i.push) : `There is no such way out for ${id}.`;
     if ('taxi' in i) {
-      if (f.stage === 'stand') return f.told.has('push') || all.some(o => 'push' in o) ? this.route(f, i.taxi) ? null : `There is no such way for ${id}.` : `${id} has to push back first.`;
-      if (f.stage === 'landing' && f.asks !== 'taxi' && !this.routed.has(f)) return `${id} is still on the runway.`; if (f.want) return `${id} has only just been given its route.`; return this.route(f, i.taxi) ? null : `There is no such way for ${id} from here.`;
+      const push = all.find(o => 'push' in o); if (f.stage === 'stand' && !f.told.has('push') && !push) return `${id} has to push back first.`;
+      if (noRoute(i.taxi)) return ['stand', 'push'].includes(f.stage) && (this.routed.has(f) || push && !noRoute(push.push)) ? null : `${id} needs a route: pick it on the map, or type its taxiways.`;
+      if (f.stage === 'stand') return this.route(f, i.taxi) ? this.leftOut(f, i.taxi) : `There is no such way for ${id}.`;
+      if (f.stage === 'landing' && f.asks !== 'taxi' && !this.routed.has(f)) return `${id} is still on the runway.`; if (f.want) return `${id} has only just been given its route.`; return this.route(f, i.taxi) ? this.leftOut(f, i.taxi) : `There is no such way for ${id} from here.`;
     }
     if ('hold' in i) return !m || f.asks || f.stage === 'landing' || f.told.has('hold') || f.stage === 'stand' ? `${id} is not moving.` : null;
     return f.told.has('hold') ? null : `${id} has not been told to hold.`;
   }
+  private leftOut(f: TowerFlight, via: Route) { const after = this.gap(f, via); return after ? `Name every taxiway: one is missing after ${after}.` : null; }
   override rule(f: TowerFlight, i: FieldInstruction): string | null {
     if ('push' in i) { const way = this.route(f, i.push)!.path, who = this.traffic.inTheWay(way, way.cusp!, f.a.perf.spanM); return who ? `${who.id} is behind it.` : null; }
-    if ('taxi' in i) { if (!i.taxi.length || !f.mover || this.pushing(f)) return null; const way = this.route(f, i.taxi)!; return this.traffic.change(f.mover, way.path, way.s, true) ? null : 'Someone is coming the other way there.'; }
+    if ('taxi' in i) { if (noRoute(i.taxi) || !f.mover || this.pushing(f)) return null; const way = this.route(f, i.taxi)!; return this.traffic.change(f.mover, way.path, way.s, true) ? null : 'Someone is coming the other way there.'; }
     return 'hold' in i || 'go' in i ? null : super.rule(f, i);
   }
   protected override send(f: TowerFlight, instructions: FieldInstruction[]) {
     if (!instructions.some(i => 'push' in i || 'taxi' in i || 'hold' in i || 'go' in i)) { super.send(f, instructions); return; }
-    const text = instructions.map(i => this.phrase(f, i)).join(', '); for (const i of instructions as GroundInstruction[]) { if ('push' in i) { f.told.add('push'); f.asks = null; } if ('taxi' in i) { f.told.add('taxi'); f.asks = null; } if ('hold' in i) f.told.add('hold'); if ('go' in i) f.told.delete('hold'); }
+    const text = instructions.map(i => this.phrase(f, i)).join(', '); for (const i of instructions as GroundInstruction[]) { if ('push' in i) { f.told.add('push'); f.asks = null; if (!noRoute(i.push)) this.routed.add(f); } if ('taxi' in i) { f.told.add('taxi'); f.asks = null; } if ('hold' in i) f.told.add('hold'); if ('go' in i) f.told.delete('hold'); }
     this.write('Ground', `${f.plan.spoken}, ${text}.`, f.a.callsign); this.enqueue(f, instructions);
   }
   protected override apply(f: TowerFlight, instructions: FieldInstruction[]) {
@@ -90,7 +119,7 @@ export class Ground extends Tower {
   /** Starts a route that has been given, as soon as the pushback is over and, in relaxed mode, nobody would be locked in by it. */
   private setOff(f: TowerFlight) {
     const m = f.mover!, via = f.want!; if (this.pushing(f) || m.wait > 0 || f.stage === 'holding' || f.stage === 'crossing') return;
-    if (via.length || !(f.stage === 'push' || f.told.has('taxi') && m.pause < Infinity && !f.told.has('hold'))) {
+    if (!noRoute(via) || !(f.stage === 'push' || f.told.has('taxi') && m.pause < Infinity && !f.told.has('hold'))) {
       const way = this.route(f, via); if (!way) { f.want = null; f.told.delete('taxi'); if (m.pause < Infinity && !f.told.has('hold')) f.asks = 'taxi'; this.write('pilot', `Unable, we cannot get there from here, ${f.plan.spoken}.`, f.a.callsign); return; }
       if (!this.traffic.change(m, way.path, way.s)) return;
     }
@@ -111,13 +140,14 @@ export class Ground extends Tower {
   protected override everySecond() {
     super.everySecond(); if (this.over) return;
     runRunways(this, (f, i: TowerInstruction) => { if (super.cannot(f, i) || super.rule(f, i)) return false; super.send(f, [i]); return true; });
-    this.meetings = []; if (!this.realistic) return; const live = this.traffic.movers.filter(m => m.held.length);
+    this.meetings = []; if (!this.realistic) return; const live = this.known().filter(m => m.held.length); // nobody can say where an aircraft without a route will go
     for (let i = 0; i < live.length; i++) for (let j = 0; j < i; j++) { const hit = this.traffic.meet(live[i], live[j]); if (hit && hit.seconds < WARN_S) this.meetings.push({ a: live[j].id, b: live[i].id, level: 'amber', seconds: Math.round(hit.seconds), place: this.net.placeOf(hit.cell) }); }
     this.jammed();
   }
+  private known() { return this.flights.flatMap(f => f.mover && this.routed.has(f) ? [f.mover] : []); }
   /** Aircraft that block each other in a ring. After a minute a tug takes one of them away, and that counts as a broken rule. */
   private jammed() {
-    const left = new Set(this.traffic.locked()), rings = new Map<string, Mover[]>();
+    const known = new Set(this.known()), left = new Set(this.traffic.locked().filter(m => known.has(m))), rings = new Map<string, Mover[]>();
     for (const m of left) { const seen: Mover[] = []; let at: Mover | null = m; while (at && left.has(at) && !seen.includes(at)) { seen.push(at); at = at.still > 5 ? this.traffic.blockedBy(at) : null; } if (at && at === m) rings.set(seen.map(o => o.id).sort().join(' '), seen); }
     for (const k of this.jams.keys()) if (!rings.has(k)) this.jams.delete(k);
     for (const [k, ring] of rings) {
@@ -130,9 +160,9 @@ export class Ground extends Tower {
   }
 
   protected override phrase(f: TowerFlight, i: FieldInstruction): string {
-    if ('push' in i) return `pushback approved${i.push.length ? `, for ${this.road(f, i.push)}` : ''}`;
-    if ('taxi' in i) return `taxi to ${f.plan.arriving ? `gate ${f.plan.gate}` : `runway ${spokenRunway(f.plan.runway)}`}${this.road(f, i.taxi) ? ` via ${this.road(f, i.taxi)}` : ''}`;
+    if ('push' in i) return `pushback approved${!noRoute(i.push) ? `, for ${this.road(f, i.push)}` : ''}`;
+    if ('taxi' in i) return `taxi to ${f.plan.arriving ? `gate ${f.plan.gate}` : `runway ${spokenRunway(f.plan.runway)}`}${noRoute(i.taxi) && !f.mover ? '' : this.road(f, i.taxi) ? ` via ${this.road(f, i.taxi)}` : ''}`;
     return 'hold' in i ? 'hold position' : 'go' in i ? 'continue taxi' : super.phrase(f, i);
   }
-  private road(f: TowerFlight, via: Via[]) { const way = this.route(f, via); return way ? this.names(way.path, Math.max(way.s, way.path.cusp ?? 0)).join(', ') : ''; }
+  private road(f: TowerFlight, via: Route) { const way = this.route(f, via); return way ? this.names(way.path, Math.max(way.s, way.path.cusp ?? 0)).join(', ') : ''; }
 }

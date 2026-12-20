@@ -14,7 +14,7 @@ import ground1 from '../../../data/scenarios/ground1.json';
 import ground2 from '../../../data/scenarios/ground2.json';
 import ground3 from '../../../data/scenarios/ground3.json';
 import { playGround } from './ground-bot';
-import { Ground, GroundNet, loadAirport, NM_M, parseGround, type Aircraft, type Fleet, type GroundData, type Path, type TowerFlight, type TowerPlan, type TowerRules, type TowerShiftData } from '../src';
+import { Ground, GroundNet, loadAirport, NM_M, parseGround, type Aircraft, type Fleet, type GroundData, type Path, type Point, type TowerFlight, type TowerPlan, type TowerRules, type TowerShiftData } from '../src';
 
 const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [ground1, ground2, ground3] as unknown as TowerShiftData[];
 /** at: touchdown, or the time it asks for its pushback. */
@@ -22,6 +22,9 @@ const plan = (callsign: string, type: string, runway: string, at: number, gate =
 const open = (plans: TowerPlan[], realistic = false) => new Ground(airport, net, rules, shifts[1], fleet, plans, 1, realistic);
 const until = (s: Ground, done: () => unknown, limit = 1500) => { const end = s.time + limit; while (!done() && s.time < end && !s.over) s.step(); expect(done(), `at ${s.time} s: ${s.flights.map(f => `${f.a.callsign} ${f.stage} ${f.asks}`)}`).toBeTruthy(); };
 const run = (s: Ground, seconds: number) => { for (let i = 0; i < seconds * 4 && !s.over; i++) s.step(); };
+/** Gives a flight the shortest route past these taxiways, spelled out in full. */
+const go = (s: Ground, id: string, via: string[] = []) => s.command(id, [{ taxi: s.shortest(s.find(id)!, via)! }]);
+const push = (s: Ground, id: string, via: string[] = []) => s.command(id, [{ push: s.shortest(s.find(id)!, via)! }, { taxi: [] }]);
 const jump = (p: Path) => Math.max(...Array.from(p.x.slice(1), (x, i) => Math.hypot(x - p.x[i], p.y[i + 1] - p.y[i])));
 const road = (s: Ground, f: TowerFlight) => s.names(f.mover!.path, f.mover!.s);
 
@@ -29,17 +32,17 @@ describe('ground clearances', () => {
   it('take a departure from its gate to its runway, step by step', () => {
     const s = open([plan('GIA1', 'A320', '25R', 5, '12')]); until(s, () => s.find('GIA1')?.asks === 'push'); const f = s.find('GIA1')!; run(s, 60); expect(f.stage).toBe('stand'); expect(s.command('GIA1', [{ taxi: [] }])).toMatch(/push back first/); expect(s.command('GIA1', [{ hold: true }])).toMatch(/not moving/);
     expect(s.command('GIA1', [{ push: [] }])).toBeNull(); until(s, () => f.asks === 'taxi'); const at = { ...f.a.pos }; run(s, 40); expect(Math.hypot(f.a.pos.x - at.x, f.a.pos.y - at.y) * NM_M).toBeLessThan(1);
-    expect(s.command('GIA1', [{ taxi: [] }])).toBeNull(); until(s, () => f.reached); expect(s.score.departed).toEqual({ count: 1, points: 100 }); expect(s.command('GIA1', [{ hold: true }])).toMatch(/with Tower/); until(s, () => s.over === 'complete'); expect(s.log.some(l => /cleared for take-off|cleared to land/.test(l.text))).toBe(false);
+    expect(go(s, 'GIA1')).toBeNull(); until(s, () => f.reached); expect(s.score.departed).toEqual({ count: 1, points: 100 }); expect(s.command('GIA1', [{ hold: true }])).toMatch(/with Tower/); until(s, () => s.over === 'complete'); expect(s.log.some(l => /cleared for take-off|cleared to land/.test(l.text))).toBe(false);
   });
-  it('can be given in one go', () => { const s = open([plan('GIA1', 'A320', '25R', 5, '12')]); until(s, () => s.find('GIA1')); expect(s.command('GIA1', [{ push: [] }, { taxi: [] }])).toBeNull(); until(s, () => s.find('GIA1')?.reached); expect(s.playerLog).toHaveLength(1); });
+  it('can be given in one go', () => { const s = open([plan('GIA1', 'A320', '25R', 5, '12')]); until(s, () => s.find('GIA1')); expect(push(s, 'GIA1')).toBeNull(); until(s, () => s.find('GIA1')?.reached); expect(s.playerLog).toHaveLength(1); });
   it('keep an arrival clear of the runway until it has a route, then take it to its gate', () => {
     const s = open([plan('BTK2', 'A320', '24', 100)]); until(s, () => s.find('BTK2')?.asks === 'taxi'); const f = s.find('BTK2')!; run(s, 90); expect(f.stage).toBe('taxi in'); expect(f.mover!.v).toBeLessThan(0.1); expect(s.score.landed.count).toBe(0);
-    expect(s.command('BTK2', [{ taxi: [] }])).toBeNull(); until(s, () => !f.want && !f.told.size); const [told, back] = s.log.slice(-2).map(l => /via (.*?)(, BTK2)?\.$/.exec(l.text)?.[1]); expect(told).toBeTruthy(); expect(back).toBe(told); for (const n of road(s, f)) expect(told).toContain(n); // what is said, read back and flown is one route
+    expect(go(s, 'BTK2')).toBeNull(); until(s, () => !f.want && !f.told.size); const [told, back] = s.log.slice(-2).map(l => /via (.*?)(, BTK2)?\.$/.exec(l.text)?.[1]); expect(told).toBeTruthy(); expect(back).toBe(told); for (const n of road(s, f)) expect(told).toContain(n); // what is said, read back and flown is one route
     until(s, () => s.over === 'complete'); expect(s.score.landed).toEqual({ count: 1, points: 100 });
   });
-  it('hold an aircraft and let it go on', () => { const s = open([plan('GIA1', 'A320', '25R', 5, 'D5')]); until(s, () => s.find('GIA1')); s.command('GIA1', [{ push: [] }, { taxi: [] }]); const f = s.find('GIA1')!; until(s, () => f.stage === 'taxi out' && f.mover!.v > 5); s.command('GIA1', [{ hold: true }]); run(s, 40); expect(f.mover!.v).toBe(0); const at = f.mover!.s; run(s, 60); expect(f.mover!.s).toBe(at); s.command('GIA1', [{ go: true }]); until(s, () => f.reached); });
+  it('hold an aircraft and let it go on', () => { const s = open([plan('GIA1', 'A320', '25R', 5, 'D5')]); until(s, () => s.find('GIA1')); push(s, 'GIA1'); const f = s.find('GIA1')!; until(s, () => f.stage === 'taxi out' && f.mover!.v > 5); s.command('GIA1', [{ hold: true }]); run(s, 40); expect(f.mover!.v).toBe(0); const at = f.mover!.s; run(s, 60); expect(f.mover!.s).toBe(at); s.command('GIA1', [{ go: true }]); until(s, () => f.reached); });
   it('are read from the command line', () => {
-    const c = { callsigns: ['GIA412', 'LNI620'], selected: 'GIA412', taxiways: net.names }; expect(parseGround('620 push', c)).toEqual({ callsign: 'LNI620', instructions: [{ push: [] }] }); expect(parseGround('TAXI NP2 N1 X25R', c)).toEqual({ callsign: 'GIA412', instructions: [{ taxi: ['NP2', 'N1'] }] }); expect(parseGround('PUSH TAXI N2', c)).toEqual({ callsign: 'GIA412', instructions: [{ push: [] }, { taxi: ['N2'] }] });
+    const c = { callsigns: ['GIA412', 'LNI620'], selected: 'GIA412', taxiways: net.names }; expect(parseGround('620 push', c)).toEqual({ callsign: 'LNI620', instructions: [{ push: [] }] }); expect(parseGround('TAXI NP2 N1 X25R', c)).toEqual({ callsign: 'GIA412', instructions: [{ taxi: ['NP2', 'N1'] }] }); expect(parseGround('PUSH TAXI N2', c)).toEqual({ callsign: 'GIA412', instructions: [{ push: ['N2'] }, { taxi: [] }] });
     expect(parseGround('TAXI ZZ9', c)).toEqual({ error: expect.stringContaining('not a taxiway') }); expect(parseGround('LAND', c)).toEqual({ error: expect.stringContaining('not a Ground command') });
   });
 });
@@ -51,11 +54,37 @@ describe('routes the player chooses', () => {
     for (const via of [['N1'], ['N2'], ['NP1', 'N2'], ['NP2', 'N1']]) { const p = s.route(d, via)!.path; expect(p.names.at(-1)).toBe(via.at(-1)); expect(jump(p)).toBeLessThan(8); } expect(s.route(d, ['N6M'])).toBeNull(); // that would take it over the runway and back
   });
   it('can change under way, without a jump, as often as wanted', () => {
-    for (const gate of ['14', 'E4', 'F3']) { const s = open([plan('BTK2', 'A320', '24', 100)]); until(s, () => s.find('BTK2')?.asks === 'taxi'); const f = s.find('BTK2')!; f.plan.gate = gate; expect(s.command('BTK2', [{ taxi: ['N7M'] }])).toBeNull(); until(s, () => f.told.size === 0 && !f.want); expect(road(s, f)).toContain('N7M'); expect(s.command('BTK2', [{ taxi: ['N6M'] }])).toBeNull();
-      let last = { ...f.a.pos }, most = 0; const seen: string[] = []; while (!s.over) { s.step(); if (f.mover && s.flights.includes(f)) { most = Math.max(most, Math.hypot(f.a.pos.x - last.x, f.a.pos.y - last.y) * NM_M); last = { ...f.a.pos }; if (!seen.includes(f.point)) seen.push(f.point); } } expect(seen).toContain('N6M'); expect(most).toBeLessThan(26 * 0.25 + 1); expect(s.over).toBe('complete'); }
+    for (const gate of ['14', 'E4', 'F3']) { const s = open([plan('BTK2', 'A320', '24', 100)]); until(s, () => s.find('BTK2')?.asks === 'taxi'); const f = s.find('BTK2')!; f.plan.gate = gate; expect(go(s, 'BTK2', ['N7M'])).toBeNull(); until(s, () => f.told.size === 0 && !f.want); expect(road(s, f)).toContain('N7M'); expect(go(s, 'BTK2', ['N6M'])).toBeNull();
+      let last = { ...f.a.pos }, most = 0; const seen: string[] = []; while (!s.over && s.time < 3600) { s.step(); if (f.mover && s.flights.includes(f)) { most = Math.max(most, Math.hypot(f.a.pos.x - last.x, f.a.pos.y - last.y) * NM_M); last = { ...f.a.pos }; if (!seen.includes(f.point)) seen.push(f.point); } } expect(seen).toContain('N6M'); expect(most).toBeLessThan(26 * 0.25 + 1); expect(s.over).toBe('complete'); }
   });
   it('are refused once it is too late, and heavy aircraft only take the full runway', () => {
-    const s = open([plan('BTK2', 'A320', '24', 100), plan('GIA1', 'A333', '25R', 5, '12')]); until(s, () => s.find('BTK2')?.asks === 'taxi'); s.command('BTK2', [{ taxi: ['N7M'] }]); const f = s.find('BTK2')!; until(s, () => f.stage === 'taxi in' && road(s, f)[0] === 'NP1' || !road(s, f).includes('N7')); expect(s.command('BTK2', [{ taxi: ['N8M'] }])).toMatch(/no such way/); expect(s.command('GIA1', [{ push: ['N2'] }])).toMatch(/no such way/);
+    const s = open([plan('BTK2', 'A320', '24', 100), plan('GIA1', 'A333', '25R', 5, '12')]); until(s, () => s.find('BTK2')?.asks === 'taxi'); go(s, 'BTK2', ['N7M']); const f = s.find('BTK2')!; until(s, () => f.stage === 'taxi in' && road(s, f)[0] === 'NP1' || !road(s, f).includes('N7')); expect(s.command('BTK2', [{ taxi: ['N8M'] }])).toMatch(/no such way/); expect(s.command('GIA1', [{ push: ['N2'] }])).toMatch(/no such way/);
+  });
+});
+
+describe('picking a route, one taxiway after another', () => {
+  /** Presses these taxiways in turn. An entry such as NP1 E asks for one direction. */
+  const press = (s: Ground, f: TowerFlight, names: string[]) => names.reduce<number[]>((ways, name) => { const [n, way] = name.split(' '), next = s.turnings(f, ways), t = next.find(t => t.name === n && (!way || 'NESW'[Math.round(t.heading / 90) % 4] === way)); expect(t, `${name} among ${next.map(t => t.name)}`).toBeDefined(); return t!.ways; }, []);
+  it('is needed in both modes before anyone taxies', () => {
+    for (const realistic of [false, true]) { const s = open([plan('GIA1', 'A320', '25R', 5, '12'), plan('BTK2', 'A320', '24', 100)], realistic); until(s, () => s.find('GIA1')); expect(s.command('GIA1', [{ push: [] }])).toBeNull(); until(s, () => s.find('GIA1')!.asks === 'taxi' && s.find('BTK2')?.asks === 'taxi'); for (const id of ['GIA1', 'BTK2']) { expect(s.hasRoute(s.find(id)!)).toBe(false); expect(s.command(id, [{ taxi: [] }])).toMatch(/needs a route/); } run(s, 120); expect(s.find('GIA1')!.stage).toBe('push'); expect(s.meetings).toEqual([]); }
+  });
+  it('leads to the gate, and is no use while it stops short', () => {
+    const s = open([plan('BTK2', 'A320', '24', 100)]); until(s, () => s.find('BTK2')?.asks === 'taxi'); const f = s.find('BTK2')!; f.plan.gate = '1B'; expect(s.turnings(f, []).map(t => t.name).sort()).toEqual(['N7M', 'NP3', 'NP3']); expect(s.finished(f, press(s, f, ['N7M', 'N7', 'NC7', 'NP1 E']))).toBeNull();
+    const ways = press(s, f, ['N7M', 'N7', 'NC7', 'NP1 E', 'NC5 S', '1B']), all = s.finished(f, ways); expect(all).not.toBeNull(); expect(s.turnings(f, ways)).toEqual([]); expect(s.names(s.route(f, all!)!.path, 0)).toEqual(['M7', 'N7M', 'N7', 'NC7', 'NP1', 'NC5']); expect(s.command('BTK2', [{ taxi: all! }])).toBeNull(); until(s, () => s.over === 'complete'); expect(s.score.landed.count).toBe(1);
+  });
+  it('works from the gate, and sets which way the pushback goes', () => {
+    const back = new Set<number>(); for (const [way, names, point] of [['E', ['NC2 E', 'N2'], 'N2'], ['W', ['NC2 W', 'NC3 N', 'NP2 E', 'N1'], 'N1']] as const) { const s = open([plan('GIA1', 'A320', '25R', 5, '12')]); until(s, () => s.find('GIA1')); const f = s.find('GIA1')!; expect(s.targets(f).map(t => t.name).sort()).toEqual(['N1', 'N2']); const all = s.finished(f, press(s, f, [...names])); expect(all, way).not.toBeNull(); expect(s.command('GIA1', [{ push: all! }])).toBeNull(); until(s, () => f.asks === 'taxi'); back.add(Math.round(f.a.heading)); expect(s.command('GIA1', [{ taxi: [] }])).toBeNull(); until(s, () => f.reached); expect(f.point).toBe(point); }
+    const [p, q] = [...back]; expect(Math.abs(p - q)).toBeGreaterThan(150); // facing opposite ways
+  });
+  it('gives an aircraft under way another route', () => {
+    const s = open([plan('BTK2', 'A320', '24', 100)]); until(s, () => s.find('BTK2')?.asks === 'taxi'); const f = s.find('BTK2')!; f.plan.gate = 'E4'; go(s, 'BTK2', ['N7M']); until(s, () => s.hasRoute(f)); let ways = press(s, f, ['NP3 E', 'N6M', 'N6']); for (let k = 0; k < 10 && !s.finished(f, ways); k++) ways = s.turnings(f, ways)[0].ways; expect(s.command('BTK2', [{ taxi: s.finished(f, ways)! }])).toBeNull(); until(s, () => !f.want && !f.told.size); expect(f.point).toBe('N6M');
+  });
+  it('offers only taxiways from which the aircraft can still get there', () => {
+    let runs = 0, stuck = 0, steps = 0; for (const g of net.gates(['25R']).filter((g, i) => g.terminal !== 'T1' && i % 3 === 0)) for (const arriving of [true, false]) { const s = open([arriving ? plan('X1', 'A320', '24', 100) : plan('X1', 'A320', '25R', 5, g.id)]); until(s, () => s.find('X1')?.asks); const f = s.find('X1')!; f.plan.gate = g.id;
+      for (const choose of [0, 1, 2]) { let ways: number[] = []; runs++; for (let k = 0; k < 40 && !s.finished(f, ways); k++) { const next = s.turnings(f, ways); if (!next.length) { stuck++; break; } ways = next[(choose * (k + 1)) % next.length].ways; steps++; } } } expect(runs).toBeGreaterThan(60); expect(stuck / runs).toBeLessThan(0.03); expect(steps / runs).toBeLessThan(15);
+  }, 60000);
+  it('can be typed, with every taxiway named', () => {
+    const s = open([plan('BTK2', 'A320', '24', 100)]); until(s, () => s.find('BTK2')?.asks === 'taxi'); const f = s.find('BTK2')!, way = s.route(f, ['N7M'])!, all = s.names(way.path, way.s); expect(all.length, `${all}`).toBeGreaterThan(3); expect(s.command('BTK2', [{ taxi: ['N7M'] }])).toMatch(/one is missing after/); expect(s.command('BTK2', [{ taxi: all.slice(1) }])).toBeNull();
   });
 });
 
