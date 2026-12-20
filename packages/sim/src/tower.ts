@@ -33,7 +33,7 @@ const WAKE_NAME: Record<string, string> = { H: 'heavy ', J: 'super ' };
 
 export interface Gate { id: string; terminal: string; end: Point }
 /** Gates where this aircraft fits: free, and with room for its wings beside those that are taken. Its own terminal first, then any. */
-function openGates(gates: Gate[], taken: { gate: string; type: string }[], type: string, terminal: string, fleet: Fleet): Gate[] {
+export function openGates(gates: Gate[], taken: { gate: string; type: string }[], type: string, terminal: string, fleet: Fleet): Gate[] {
   const used = taken.map(t => ({ at: gates.find(g => g.id === t.gate)?.end, span: fleet[t.type].spanM })), fits = gates.filter(g => !taken.some(t => t.gate === g.id) && used.every(u => !u.at || Math.hypot(u.at.x - g.end.x, u.at.y - g.end.y) > (u.span + fleet[type].spanM) / 2 + 4)), own = fits.filter(g => g.terminal === terminal);
   return own.length ? own : fits;
 }
@@ -71,7 +71,7 @@ export class Tower extends Session<FieldInstruction> {
     }
     this.coming.sort((a, b) => a.start - b.start);
     // The first departures are already taxiing when the shift starts.
-    this.ticks = Math.min(0, Math.floor(this.coming[0].start / TICK)); while (this.ticks < 0) { this.arrivals(); for (const f of this.flights) if (!f.mover) this.fly(f); this.taxi(); this.ticks++; }
+    this.ticks = Math.min(0, Math.floor((this.coming[0]?.start ?? 0) / TICK)); while (this.ticks < 0) { this.arrivals(); for (const f of this.flights) if (!f.mover) this.fly(f); this.taxi(); this.ticks++; }
     this.log = []; for (const f of this.flights) if (f.stage === 'final' || f.stage === 'holding') this.checkIn(f);
   }
   protected planDeparture(p: TowerPlan, queued: Record<string, number>) {
@@ -196,13 +196,15 @@ export class Tower extends Session<FieldInstruction> {
   }
   protected arrivals() {
     while (this.coming[0] && this.coming[0].start <= this.time) {
-      const c = this.coming.shift()!, p = c.plan, f: TowerFlight = { a: null!, plan: p, stage: 'final', due: Infinity, paused: false, told: new Set(), acts: new Set(), point: '', since: this.time, messages: 0, queue: [], asks: null, want: null, reached: false };
+      const c = this.coming.shift()!, p = c.plan, f = this.flight(p);
       if (p.arriving) {
         f.a = this.onFinal(p); f.plan = { ...p, gate: this.freeGate(p) }; this.flights.push(f); this.checkIn(f); continue;
       }
       this.parked = this.parked.filter(k => k.callsign !== p.callsign); this.flights.push(f); this.wake(f, c.path, c.point);
     }
   }
+  /** A flight that has just called. Its aircraft is filled in next. */
+  protected flight(plan: TowerPlan): TowerFlight { return { a: null!, plan, stage: 'final', due: Infinity, paused: false, told: new Set(), acts: new Set(), point: '', since: this.time, messages: 0, queue: [], asks: null, want: null, reached: false }; }
   /** A departure leaves the parked ones: here it starts to push back and taxi at once. */
   protected wake(f: TowerFlight, path?: Path, point?: string) {
     const p = f.plan, perf = this.fleet[p.type], m = this.traffic.add(p.callsign, path!, perf.lengthM / 2, 0, perf, 0); f.mover = m; m.stop = path!.strips[0].hold; f.point = point!; f.stage = 'taxi out'; f.a = this.standing(p, this.traffic.position(m), m.heading);

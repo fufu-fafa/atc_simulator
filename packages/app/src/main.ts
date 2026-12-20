@@ -1,4 +1,4 @@
-import { Ground, GroundNet, loadAirport, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseGround, parseTower, Shift, TICK, Tower, type ArrivalData, type Flight, type Fleet, type GroundData, type Instruction, type PlayerEntry, type ScoreKind, type ShiftData, type FieldInstruction, type TowerRules, type TowerShiftData } from '../../sim/src';
+import { Ground, GroundNet, loadAirport, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseGround, parseTower, RadarGround, Shift, TICK, Tower, type ArrivalData, type Flight, type Fleet, type GroundData, type Instruction, type PlayerEntry, type ScoreKind, type ShiftData, type FieldInstruction, type TowerRules, type TowerShiftData } from '../../sim/src';
 import airportData from '../../../data/airports/wiii/airport.json';
 import arrivalData from '../../../data/airports/wiii/arrivals.json';
 import coast from '../../../data/airports/wiii/coast.json';
@@ -39,9 +39,9 @@ const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });
 
 /** The radar shift, and the Tower shift when that is being played instead. */
-let shift!: Shift, tower: Tower | null = null, selected: string | null = null, draft = noDraft(), trails = new Map<string, Trail[]>(), speed = 0, owed = 0, written = 0, realistic = store.get('mode') === 'realistic', said: string[] = [], recall = 0, warned = new Set<string>();
+let shift!: Shift, taxiing!: RadarGround, tower: Tower | null = null, selected: string | null = null, draft = noDraft(), trails = new Map<string, Trail[]>(), speed = 0, owed = 0, written = 0, realistic = store.get('mode') === 'realistic', said: string[] = [], recall = 0, warned = new Set<string>();
 const picked = () => shift.find(selected), now = (): Shift | Tower => tower ?? shift;
-const scope = new Scope($<HTMLCanvasElement>('scope'), airport, coast, colors, {
+const scope = new Scope($<HTMLCanvasElement>('scope'), airport, coast, groundData as unknown as GroundData, colors, {
   select, moved: () => showFollow(),
   heading: (id, deg) => { if (selected !== id) select(id); if (!locked()) choose('heading', Math.round(shift.magnetic(deg) / 5) * 5 || 360); },
   direct: fix => { if (locked()) return; draft = { ...draft, heading: null, hold: undefined, direct: fix }; panel(); },
@@ -53,17 +53,17 @@ const profile = new Profile($<HTMLCanvasElement>('profile'), airport, colors), f
 const desk = new Desk(airport, net, colors, { select, moved: () => showFollow(), tell: (id, say) => { select(id); return tell(id, [say]); } });
 
 function sweep() {
-  for (const f of shift.flights) { const a = f.a, list = trails.get(a.callsign) ?? []; list.push({ pos: { ...a.pos }, alt: a.altitude, along: shift.frame(f).along, time: shift.time, heading: a.heading }); trails.set(a.callsign, list); }
+  for (const f of shift.flights) { const a = f.a, list = trails.get(a.callsign) ?? [], at = taxiing.place(f); list.push({ pos: { ...at.pos }, alt: a.altitude, along: shift.frame(f).along, time: shift.time, heading: at.heading }); trails.set(a.callsign, list); }
   for (const id of trails.keys()) if (!shift.find(id)) trails.delete(id);
 }
-function step() { if (tower) { tower.step(); return; } const n = shift.flights.length; shift.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
+function step() { if (tower) { tower.step(); return; } const n = shift.flights.length; shift.step(); taxiing.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
 const makeTower = (data: TowerShiftData, seed: number) => new (data.ground ? Ground : Tower)(airport, net, towerRules as TowerRules, data, fleet, makeTowerTraffic(data, airport, fleet, towerRules as TowerRules, airlines, net.gates(data.departures.map(d => d.runway)), seed), seed, realistic);
 /** Everything on screen that belongs to the shift before. */
 function clear(name: string) { selected = null; draft = noDraft(); trails = new Map(); warned.clear(); owed = written = 0; $('log').replaceChildren(); $('strips').replaceChildren(); $('say').textContent = ''; $('shift-name').textContent = `${name}, ${realistic ? 'realistic' : 'relaxed'}`; }
 function start(id: string, seed: number) {
   const runways = [...TOWERS, ...GROUNDS].find(s => s.id === id); document.body.classList.toggle('tower', !!runways); $('position').textContent = runways ? runways.ground ? 'CGK ground' : 'CGK tower' : 'CGK approach radar'; $('whole').textContent = runways ? 'Whole airport' : 'Whole area'; $<HTMLInputElement>('line').placeholder = runways ? runways.ground ? 'Type a command: PUSH, TAXI, HOLD, GO' : 'Type a command: LAND, X25R, LU, TO' : 'Type a command: H230 A30 S180';
   if (runways) { tower = makeTower(runways, seed); clear(runways.name); desk.start(tower); showFollow(); document.body.style.setProperty('--finals', `${tower.runways.length * BOARD_ROW}px`); step(); select(tower.flights[0]?.a.callsign ?? null); return; }
-  tower = null; const data = SHIFTS.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures; shift = new Shift(airport, data, fleet, arrivals, seed, realistic, makeDepartures(data, arrivals, airlines, seed));
+  tower = null; const data = SHIFTS.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures, leaving = makeDepartures(data, arrivals, airlines, seed); shift = new Shift(airport, data, fleet, arrivals, seed, realistic, leaving); taxiing = new RadarGround(shift, net, towerRules as TowerRules, leaving);
   $('col-to').textContent = out ? 'To' : 'Rwy'; $('col-due').textContent = out ? 'Due' : 'Land by';
   clear(data.name); scope.reset(); showFollow(); document.body.style.setProperty('--finals', `${(data.runways.length + (out ? 1 : 0)) * ROW + 4}px`);
   $('approaches').innerHTML = data.runways.map(r => `<button data-r="${r}">Clear ${r}</button>`).join('');
@@ -228,7 +228,7 @@ function frame(t: number) {
   const s = now(), wind = s.data.wind.surface, hits = `${s.losses.length ? `, ${s.losses.length} of 3 ${tower ? tower.ground ? 'jams' : 'rules broken' : 'conflicts'}` : ''}`;
   if (tower) desk.draw(tower, selected, dt);
   else {
-    const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg) }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
+    const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg) }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
     panel(); strips(); warnings();
   }
   writeLog(); setText('clock', `${clock(s.time)}, wind ${wind[0]}° at ${wind[1]} kt`); setText('score', `${s.total.toLocaleString('en-US').replace('-', '−')} points`);

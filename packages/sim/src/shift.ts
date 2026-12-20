@@ -23,6 +23,9 @@ export interface Loss { time: number; a: string; b: string; gap: number; need: n
 
 const RUNWAY_SECONDS = 67, EDGE_NM = 65, ft = (n: number) => `${n.toLocaleString('en-US')} feet`;
 
+/** Seconds between a take-off and the next one. */
+const wakeSeconds = (f: Flight) => f.a.perf.wake === 'J' ? 180 : f.a.perf.wake === 'H' ? 120 : 90;
+
 export class Shift extends Session<Instruction> {
   flights: Flight[] = []; alerts: Alert[] = []; losses: Loss[] = [];
   private lastOff: { f: Flight; at: number } | null = null; private ready: Departure[];
@@ -82,13 +85,18 @@ export class Shift extends Session<Instruction> {
   blocked(): string | null {
     const d = this.queue[0]; if (!d) return 'No one is waiting';
     const end = this.airport.ends[d.runway], link = this.airport.arrivals!.departures.linked[d.runway], last = this.lastOff;
-    if (last && !last.f.gone) { const wait = last.f.a.perf.wake === 'J' ? 180 : last.f.a.perf.wake === 'H' ? 120 : 90; if (this.time - last.at < wait || distance(last.f.a.pos, end.threshold) < wakeGap(last.f.a.perf.wake, this.fleet[d.type].wake) + 1) return `${last.f.a.callsign} has just left`; }
+    if (last && !last.f.gone) { const wait = wakeSeconds(last.f); if (this.time - last.at < wait || distance(last.f.a.pos, end.threshold) < wakeGap(last.f.a.perf.wake, this.fleet[d.type].wake) + 1) return `${last.f.a.callsign} has just left`; }
     if (link) {
       const next = this.line(link.runway).find(f => !onGround(f.a)); if (next && this.frame(next).along < link.nm) return `${next.a.callsign} is landing on ${link.runway}`;
       const missed = this.flights.find(f => f.a.missed?.runway === link.runway); if (missed) return `${missed.a.callsign} is going around`;
     }
     const ahead = move(end.far, end.course, 3), near = this.flights.find(f => !f.exit && !onGround(f.a) && !established(f.a) && f.a.altitude < 6000 && distance(f.a.pos, ahead) < 4); // traffic where it would climb
     return near ? `${near.a.callsign} is in the way` : null;
+  }
+  /** The soonest the next take-off could start: never later than it really does. */
+  get nextOff(): number {
+    const d = this.ready[0], last = this.lastOff; if (!d) return Infinity; let at = Math.max(this.time, d.at); if (last && !last.f.gone) at = Math.max(at, last.at + wakeSeconds(last.f));
+    const link = this.airport.arrivals!.departures.linked[d.runway], next = link && this.line(link.runway).find(f => !onGround(f.a)), along = next ? this.frame(next).along : Infinity; return link && along < link.nm ? Math.max(at, this.time + Math.max(0, along) / Math.max(60, next!.a.groundSpeed) * 3600) : at;
   }
   private takeOff(d: Departure) {
     const { departures } = this.airport.arrivals!, end = this.airport.ends[d.runway], exit = departures.exits.find(e => e.id === d.exit)!, perf = this.fleet[d.type];

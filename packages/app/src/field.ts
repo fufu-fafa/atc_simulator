@@ -1,7 +1,7 @@
 // The airport map for Tower: taxiways, stands and everyone on the ground. x is east, y is north, in metres.
 import { approachFrame, clamp, NM_M, norm360, onGround, RAD, type Airport, type Meeting, type Path, type GroundData, type Point, type Tower, type TowerFlight } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
-import { airliner, drawRunway, placeLabels, type Label } from './shapes';
+import { airliner, drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
 type G = CanvasRenderingContext2D;
 const LABEL: [number, number] = [74, 30], SPOTS = [[12, -36], [12, 8], [-86, -36], [-86, 8], [18, -14], [-92, -14], [-37, -46], [-37, 16], [26, -62], [26, 34], [-100, -62], [-100, 34]];
@@ -15,10 +15,9 @@ export interface Overlay { plan: { line: Point[]; done: boolean } | null; picks:
 
 export class Field {
   private center: Point = { x: -400, y: 1000 }; private scale = 0.25; private whole = true; follow = false; private ready = false; private w = 0; private h = 0; private view = [-2650, 1750, 0, 2350];
-  private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: { pts: Point[]; name: string; runway?: boolean }[]; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private chips: Box[] = []; private backChip: Box | null = null;
+  private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: Taxiway[]; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private chips: Box[] = []; private backChip: Box | null = null;
   constructor(private canvas: HTMLCanvasElement, private airport: Airport, private data: GroundData, private colors: { now: Colors }, private on: { select(id: string): void; moved(): void; /** One of the next taxiways was pressed. */ pick(index: number): void; /** The way back was pressed. */ back(): void }) {
-    const node = (i: number) => ({ x: data.nodes[i][0], y: data.nodes[i][1] }), pts = (v: number[]) => v.flatMap((x, i) => i % 2 ? [] : [{ x, y: v[i + 1] }]);
-    this.lines = data.edges.filter(e => !e.runway).map(e => ({ name: e.name, pts: [node(e.a), ...pts(e.pts), node(e.b)] }));
+    this.lines = taxiways(data);
     const size = (l: { pts: Point[] }) => l.pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - l.pts[i].x, p.y - l.pts[i].y), 0), middle = (q: Point[]) => { const i = Math.floor((q.length - 1) / 2); return { x: (q[i].x + q[i + 1].x) / 2, y: (q[i].y + q[i + 1].y) / 2 }; };
     for (const name of new Set(this.lines.map(l => l.name).filter(n => /^[A-Z]+\d*M?$/.test(n)))) { const longest = this.lines.filter(l => l.name === name).sort((a, b) => size(b) - size(a))[0]; this.names.push({ name, at: middle(longest.pts), main: /^[NSM]P?\d+M?$|^[EW]C\d$/.test(name) }); }
     this.listen();
@@ -60,15 +59,12 @@ export class Field {
     const { g, w, h } = fit(this.canvas), c = this.colors.now; this.w = w; this.h = h; if (!w || !h) return; const picked = tower.find(selected);
     if (this.follow && picked) this.ease({ x: picked.a.pos.x * NM_M, y: picked.a.pos.y * NM_M }, 0.9, dt); else if (this.whole) { const [x0, x1, y0, y1] = this.view; this.ease({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, Math.min(w / (x1 - x0), (h - 60) / (y1 - y0)), dt); }
     const m = this.scale; g.fillStyle = c.land; g.fillRect(0, 0, w, h); g.lineJoin = g.lineCap = 'round';
-    const shape = (v: number[]) => { g.beginPath(); for (let i = 0; i < v.length; i += 2) g.lineTo(...this.at({ x: v[i], y: v[i + 1] })); g.closePath(); g.fill(); }, line = (pts: Point[]) => { pts.forEach((p, i) => { const q = this.at(p); i ? g.lineTo(...q) : g.moveTo(...q); }); };
-    g.fillStyle = alpha(c.ink, 0.1); for (const a of this.data.aprons) shape(a); g.strokeStyle = alpha(c.ink, 0.17); g.lineWidth = Math.max(1.5, 23 * m); g.beginPath(); for (const l of this.lines) line(l.pts); g.stroke();
-    if (m > 0.35) { g.strokeStyle = alpha(c.amber, 0.7); g.lineWidth = 1; g.beginPath(); for (const l of this.lines) line(l.pts); g.stroke(); }
-    g.fillStyle = alpha(c.ink, 0.42); for (const t of this.data.terminals) shape(t);
+    drawGround(g, c, this.data, this.lines, this.at, m);
     for (const r of this.airport.data.runways) { const [p, q] = r.ends.map(e => { const v = this.airport.proj.toXY(e.lat, e.lon); return this.at({ x: v.x * NM_M, y: v.y * NM_M }); }), len = Math.hypot(q[0] - p[0], q[1] - p[1]), ang = Math.atan2(q[1] - p[1], q[0] - p[0]), real = r.widthM * m; drawRunway(g, c, p[0], p[1], len, ang, real, Math.max(3, real), m);
       for (const [i, at, dir] of [[0, p, -1], [1, q, 1]] as const) this.text(g, r.ends[i].id, at[0] + Math.cos(ang) * 22 * dir, at[1] + Math.sin(ang) * 22 * dir + 5, c.ink, 14, 'center', true); }
     for (const n of this.names) { if (m < (overlay ? GROUND_NAME_FROM * (n.main ? 1 : 1.5) : n.main ? NAME_FROM : Infinity)) continue; const [x, y] = this.at(n.at); this.text(g, n.name, x, y + 4, c.soft, 11, 'center'); }
     if (m > GATE_FROM) for (const s of this.data.stands) { const [x, y] = this.at({ x: s.end[0], y: s.end[1] }); this.text(g, s.id, x, y + 4, c.soft, 10, 'center'); }
-    for (const k of tower.parked) { const s = tower.net.stands.get(k.gate)!, n = tower.net.nodes[tower.net.ways[s.way].from], half = tower.fleet[k.type].lengthM / 2, way = Math.atan2(s.end.x - n.x, s.end.y - n.y); this.plane(g, { x: s.end.x - Math.sin(way) * half, y: s.end.y - Math.cos(way) * half }, way / RAD, half * 2, alpha(c.ink, 0.35), null, 9); }
+    for (const k of tower.parked) { const p = parkedAt(tower, k); this.plane(g, p.at, p.heading, p.lengthM, alpha(c.ink, 0.35), null, 9); }
     const list = tower.flights.filter(f => onGround(f.a) || approachFrame(this.airport.ends[f.plan.runway], f.a.pos).along < 3 || f.stage !== 'final'); this.planes = new Map(list.map(f => [f.a.callsign, this.at({ x: f.a.pos.x * NM_M, y: f.a.pos.y * NM_M })] as [string, [number, number]]).filter(([, [x, y]]) => x > -30 && y > -30 && x < w + 30 && y < h + 30));
     const trace = (p: Path, s: number) => { const out: [number, number][] = []; for (let i = Math.floor(s / 4); i < p.x.length; i += 2) out.push(this.at({ x: p.x[i], y: p.y[i] })); g.beginPath(); out.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); return out; };
     if (overlay) for (const f of list) if (f.mover && f !== picked && overlay.hasRoute(f) && !f.reached) { trace(f.mover.path, f.mover.s); g.strokeStyle = alpha(c.ink, 0.5); g.lineWidth = 1.5; g.setLineDash(f.plan.arriving ? [] : [7, 5]); g.stroke(); g.setLineDash([]); }

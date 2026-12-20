@@ -87,8 +87,8 @@ Every flight has a strip with buttons, as in the tower. You build every route yo
 
 ## Folders
 
-- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
-- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board.
+- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
+- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board.
 - `data`: airport, aircraft and scenario files.
 - `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap.
 

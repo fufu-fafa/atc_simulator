@@ -1,0 +1,69 @@
+// The ground traffic of a radar shift: arrivals taxi to a gate, departures taxi out and line up. It only follows the shift and never changes it, so scores and replays stay the same.
+import { approachFrame } from './airport';
+import { copyAircraft } from './aircraft';
+import { clamp, NM_M, type Point } from './geo';
+import { secondsBetween, type GroundNet } from './ground';
+import { onGround } from './rules';
+import type { Flight, Shift } from './shift';
+import { openGates, Tower, type TowerFlight, type TowerPlan, type TowerRules } from './tower';
+import type { Departure, Plan } from './traffic';
+
+/** EARLY: departures reach the runway this many seconds before they are ready, so the first in line has time to line up. SPARE: seconds kept between a crossing and the next take-off. A take-off rolls from where it lined up, about 100 m from where the shift starts it. Once it is fast, from HOLD seconds on, that difference fades away over BLEND seconds. */
+const EARLY = 110, SPARE = 20, HOLD = 15, BLEND = 20;
+const planOf = (p: Plan, runway: string, arriving: boolean, rules: TowerRules): TowerPlan => ({ at: p.at, callsign: p.callsign, spoken: p.spoken, type: p.type, runway, arriving, gate: '', terminal: Object.keys(rules.terminals).find(t => rules.terminals[t].includes(p.callsign.slice(0, 3))) ?? 'T3' });
+
+export class RadarGround extends Tower {
+  private noticed = new Set<string>(); private offs = new Map<string, { by: Point; at: number }>();
+  /** Take-offs so far, and how many of them were lined up in time. */ readonly count = { off: 0, linedUp: 0 };
+  constructor(readonly shift: Shift, net: GroundNet, rules: TowerRules, departures: Departure[]) {
+    const { data, airport, fleet, seed } = shift;
+    super(airport, net, rules, { id: data.id, name: data.name, position: '', teaches: '', brief: [], wind: data.wind, seed, arrivals: [], departures: [] }, fleet, departures.map(d => planOf(d, d.runway, false, rules)), seed, false);
+  }
+  protected override radio() { /* nobody hears it */ }
+  protected override done() { /* the shift keeps the score */ }
+  /** Departures start at a gate and take the full runway, which is where the shift starts their take-off. */
+  protected override planDeparture(p: TowerPlan) {
+    const list = openGates(this.net.gates([p.runway]), this.parked, p.type, p.terminal, this.fleet), gate = list[Math.floor(this.rnd() * list.length)]?.id, path = gate && this.net.depart(p.runway, gate, this.net.entries(p.runway)[0].way, this.fleet[p.type].lengthM / 2); if (!path) return;
+    this.coming.push({ start: p.at - secondsBetween(path, 0, path.strips[0].hold) - EARLY, plan: { ...p, gate }, path, point: path.names.at(-1)! }); this.parked.push({ callsign: p.callsign, type: p.type, gate, until: Infinity });
+  }
+
+  /** Call this after every step of the shift. */
+  override step() {
+    this.arrivals();
+    for (const f of this.shift.flights) { if (this.noticed.has(f.a.callsign)) continue; if (f.a.phase === 'rollout') this.landed(f); else if (f.a.phase === 'takeoff') this.rolls(f); }
+    this.taxi(); this.ticks++; if (this.ticks % 4 === 0) this.parked = this.parked.filter(p => p.until > this.time);
+  }
+  private landed(s: Flight) {
+    this.noticed.add(s.a.callsign); const a = copyAircraft(s.a), p = planOf(s.plan, a.cleared.approach ?? s.runway, true, this.rules), f = this.flight({ ...p, gate: this.freeGate(p) }); f.a = a;
+    if (!this.ways(f, { x: a.pos.x * NM_M, y: a.pos.y * NM_M }, a.groundSpeed * 0.514444).length) return; // no exit it can still take: it stays where the shift has it
+    this.flights.push(f); this.touchdown(f);
+  }
+  private rolls(s: Flight) {
+    this.noticed.add(s.a.callsign); this.count.off++; const f = this.find(s.a.callsign); this.coming = this.coming.filter(c => c.plan.callsign !== s.a.callsign); this.parked = this.parked.filter(k => k.callsign !== s.a.callsign); if (!f) return;
+    if (f.stage === 'lined up') { this.count.linedUp++; this.offs.set(s.a.callsign, { by: { x: f.a.pos.x - s.a.pos.x, y: f.a.pos.y - s.a.pos.y }, at: this.time }); }
+    this.traffic.remove(f.mover!); this.flights = this.flights.filter(o => o !== f);
+  }
+  protected override taxi() {
+    // The first one at the runway lines up as soon as the one before has gone.
+    const out = this.flights.filter(f => !f.plan.arriving); if (!out.some(f => f.stage === 'lining up' || f.stage === 'lined up')) { const next = out.filter(f => f.stage === 'holding').sort((a, b) => a.since - b.since)[0]; if (next && !this.rolling(next)) next.acts.add('lineUp'); }
+    for (const f of this.flights) if (f.plan.arriving && f.stage === 'holding') { if (this.mayCross(f)) f.acts.add('cross'); else f.acts.delete('cross'); }
+    super.taxi();
+  }
+  /** Is a take-off still near the start of the runway? */
+  private rolling(f: TowerFlight) { return !!this.shift?.flights.some(o => o.exit && o.runway === f.plan.runway && onGround(o.a) && this.beyond(o, f.plan.runway) < 500); }
+  private beyond(o: Flight, runway: string) { return -approachFrame(this.airport.ends[runway], o.a.pos).along * NM_M; }
+  /** Nobody is taking off towards it, and it will be across before the next one can. */
+  private mayCross(f: TowerFlight) {
+    const r = this.ahead(f), m = f.mover!; if (!r) return false; const at = this.pastAt(m.path, (r.s0 + r.s1) / 2, r.runway);
+    if (this.shift.flights.some(o => o.exit && o.runway === r.runway && o.a.altitude < 1500 && this.beyond(o, r.runway) < at + 150)) return false;
+    return this.shift.time + secondsBetween(m.path, m.s, r.s1 + 2 * m.half) + SPARE < this.shift.nextOff;
+  }
+
+  /** Where an aircraft of the shift is drawn: on its way to the gate once it has landed, otherwise where the shift has it. */
+  place(s: Flight): { pos: Point; heading: number; gate: string | null } {
+    const f = onGround(s.a) ? this.find(s.a.callsign) : undefined; if (f?.mover && f.plan.arriving) return { pos: f.a.pos, heading: f.a.heading, gate: f.stage === 'landing' ? null : f.plan.gate };
+    const o = this.offs.get(s.a.callsign), k = o ? clamp((HOLD + BLEND - this.time + o.at) / BLEND, 0, 1) : 0; return { pos: o && k > 0 ? { x: s.a.pos.x + o.by.x * k, y: s.a.pos.y + o.by.y * k } : s.a.pos, heading: s.a.heading, gate: null };
+  }
+  /** Everyone on the ground that the shift does not have: not called yet, or finished with. */
+  get others() { return this.flights.filter(f => f.mover && !this.shift.find(f.a.callsign)); }
+}

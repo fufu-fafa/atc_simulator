@@ -1,5 +1,6 @@
 // Drawing shared by the radar and the airport map.
-import type { Colors } from './colors';
+import { RAD, type GroundData, type Point, type Tower } from '../../sim/src';
+import { alpha, type Colors } from './colors';
 
 type G = CanvasRenderingContext2D;
 export interface Label { id: string; x: number; y: number; w: number; h: number; spot: number }
@@ -27,6 +28,24 @@ export function drawRunway(g: G, c: Colors, x: number, y: number, len: number, a
     for (const s of [6 * m, len - 36 * m]) for (let i = -4; i < 4; i++) g.fillRect(s, (i + 0.25) * W / 9, 30 * m, W / 18);
     for (const s of [400 * m, len - 460 * m]) for (const k of [-0.28, 0.16]) g.fillRect(s, k * W, 60 * m, W * 0.12); }
   g.restore();
+}
+export interface Taxiway { pts: Point[]; name: string }
+/** Every piece of taxiway, in metres. */
+export function taxiways(data: GroundData): Taxiway[] {
+  const node = (i: number) => ({ x: data.nodes[i][0], y: data.nodes[i][1] }), pts = (v: number[]) => v.flatMap((x, i) => i % 2 ? [] : [{ x, y: v[i + 1] }]);
+  return data.edges.filter(e => !e.runway).map(e => ({ name: e.name, pts: [node(e.a), ...pts(e.pts), node(e.b)] }));
+}
+/** Aprons, taxiways and terminals. `at` turns metres into a place on the screen, `m` is pixels per metre. */
+export function drawGround(g: G, c: Colors, data: GroundData, lines: Taxiway[], at: (p: Point) => [number, number], m: number) {
+  const shape = (v: number[]) => { g.beginPath(); for (let i = 0; i < v.length; i += 2) g.lineTo(...at({ x: v[i], y: v[i + 1] })); g.closePath(); g.fill(); }, trace = () => { g.beginPath(); for (const l of lines) l.pts.forEach((p, i) => { const q = at(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.stroke(); };
+  g.save(); g.lineJoin = g.lineCap = 'round'; g.fillStyle = alpha(c.ink, 0.1); for (const a of data.aprons) shape(a);
+  g.strokeStyle = alpha(c.ink, 0.17); g.lineWidth = Math.max(1.5, 23 * m); trace(); if (m > 0.35) { g.strokeStyle = alpha(c.amber, 0.7); g.lineWidth = 1; trace(); }
+  g.fillStyle = alpha(c.ink, 0.42); for (const t of data.terminals) shape(t); g.restore();
+}
+/** Where an aircraft parked at a gate stands, in metres, with its heading and length. */
+export function parkedAt(tower: Tower, k: { gate: string; type: string }) {
+  const s = tower.net.stands.get(k.gate)!, n = tower.net.nodes[tower.net.ways[s.way].from], lengthM = tower.fleet[k.type].lengthM, way = Math.atan2(s.end.x - n.x, s.end.y - n.y);
+  return { at: { x: s.end.x - Math.sin(way) * lengthM / 2, y: s.end.y - Math.cos(way) * lengthM / 2 }, heading: way / RAD, lengthM };
 }
 /** A generic twin-jet outline, nose up, one unit long. */
 export function airliner(g: G) {

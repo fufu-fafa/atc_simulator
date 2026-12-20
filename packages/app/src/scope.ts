@@ -1,21 +1,23 @@
-import { onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, type Aircraft, type Airport, type Alert, type Flight, type Point, type Shift } from '../../sim/src';
+import { onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, type Aircraft, type Airport, type Alert, type Flight, type GroundData, type Point, type RadarGround, type Shift } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
-import { airliner, drawRunway, placeLabels, type Label } from './shapes';
+import { airliner, drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
 export interface Trail { pos: Point; alt: number; along: number; time: number; heading: number }
-export interface View { shift: Shift; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null }
+export interface View { shift: Shift; /** Who taxies, and where. */ ground: RadarGround; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null }
 /** What the player did on the map. */
 export interface ScopeEvents { select(id: string): void; heading(id: string, trueDeg: number, done: boolean): void; direct(fix: string): void; hold(fix: string): void; approach(runway: string): void; tower(id: string): void; moved(): void }
 const LABEL_W = 92, LABEL_H = 46, SPOTS = [[16, -54], [16, 12], [-108, -54], [-108, 12], [24, -22], [-116, -22], [-46, -66], [-46, 18], [40, -84], [40, 40], [-132, -84], [-132, 40]];
+/** Taxiways and terminals fade in between these two zooms, in pixels per NM. Further out they would only be clutter. */
+const GROUND_FROM = 90, GROUND_FULL = 160, /** Taxiing aircraft have their names from this zoom on. */ GROUND_NAMES = 260, /** All of it lies within this many NM of the middle of the airport. */ GROUND_NM = 2;
 type G = CanvasRenderingContext2D;
 
 /** The map: x is east, y is north, in NM. scale is pixels per NM. */
 export class Scope {
   center: Point = { x: 3, y: -4 }; scale = 7; follow = false; private ready = false; private whole = true;
   private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private runways: string[] = []; private exits: { id: string; at: Point; way: number }[] = []; private line: { id: string; x: number; y: number } | null = null;
-  private coast: Point[][]; private w = 0; private h = 0;
-  constructor(private canvas: HTMLCanvasElement, private airport: Airport, coast: number[][][], private colors: { now: Colors }, private on: ScopeEvents) {
-    this.coast = coast.map(r => r.map(([lat, lon]) => airport.proj.toXY(lat, lon)));
+  private coast: Point[][]; private lines: Taxiway[]; private w = 0; private h = 0;
+  constructor(private canvas: HTMLCanvasElement, private airport: Airport, coast: number[][][], private ground: GroundData, private colors: { now: Colors }, private on: ScopeEvents) {
+    this.coast = coast.map(r => r.map(([lat, lon]) => airport.proj.toXY(lat, lon))); this.lines = taxiways(ground);
     this.listen();
   }
   private at = (p: Point): [number, number] => [this.w / 2 + (p.x - this.center.x) * this.scale, this.h / 2 - (p.y - this.center.y) * this.scale];
@@ -64,9 +66,9 @@ export class Scope {
     c.addEventListener('wheel', e => { e.preventDefault(); this.manual(); this.zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
   }
   /** Keep one aircraft and its runway in view, closing in as it gets nearer. */
-  private track(f: Flight, along: number, dt: number) {
+  private track(f: Flight, pos: Point, along: number, dt: number) {
     const a = f.a, end = this.airport.ends[a.cleared.approach ?? f.runway], near = fromFrame(end, along < 0.15 ? -2.1 : -1.2, 0);
-    const x0 = Math.min(a.pos.x, near.x), x1 = Math.max(a.pos.x, near.x), y0 = Math.min(a.pos.y, near.y), y1 = Math.max(a.pos.y, near.y);
+    const x0 = Math.min(pos.x, near.x), x1 = Math.max(pos.x, near.x), y0 = Math.min(pos.y, near.y), y1 = Math.max(pos.y, near.y);
     const pad = Math.min(90, this.w * 0.17), want = clamp(Math.min((this.w - 2 * pad) / Math.max(1.2, x1 - x0), (this.h - 56 - 2 * Math.min(46, this.h * 0.14)) / Math.max(1, y1 - y0)), 3, 300);
     this.ease({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - 22 / want }, want, dt);
   }
@@ -81,23 +83,26 @@ export class Scope {
     if (!w || !h) return;
     const picked = shift.find(v.selected); this.runways = shift.data.runways;
     this.exits = this.airport.arrivals!.departures.exits.filter(e => shift.data.departures?.exits[e.id]).map(e => { const way = bearing({ x: 0, y: 0 }, this.airport.beacons[e.beacon]); return { id: e.beacon, at: move({ x: 0, y: 0 }, way, 36), way }; });
-    if (this.follow && picked) this.track(picked, shift.frame(picked).along, dt); else if (this.whole) this.ease({ x: 3, y: -4 }, Math.min(w / 100, (h - 30) / 62), dt);
+    if (this.follow && picked) this.track(picked, v.ground.place(picked).pos, shift.frame(picked).along, dt); else if (this.whole) this.ease({ x: 3, y: -4 }, Math.min(w / 100, (h - 30) / 62), dt);
     const close = this.scale > 55;
     g.fillStyle = c.sea; g.fillRect(0, 0, w, h);
     g.beginPath(); for (const r of this.coast) { r.forEach((p, i) => { const [x, y] = this.at(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); }
     g.fillStyle = c.land; g.fill(); g.strokeStyle = c.coast; g.lineWidth = 1.2; g.stroke();
+    const [ax, ay] = this.at({ x: 0, y: 0 }), reach = GROUND_NM * this.scale, inView = ax > -reach && ax < w + reach && ay > -reach && ay < h + reach, detail = inView ? clamp((this.scale - GROUND_FROM) / (GROUND_FULL - GROUND_FROM), 0, 1) : 0;
+    if (detail) { g.save(); g.globalAlpha = detail; drawGround(g, c, this.ground, this.lines, p => this.at({ x: p.x / NM_M, y: p.y / NM_M }), this.scale / NM_M); g.restore(); }
     this.rings(g, c); this.terrain(g, c); for (const r of this.runways) this.final(g, c, r, this.airport.arrivals?.approaches[r]?.kind === 'ILS'); this.beacons(g, c); this.gates(g, c, picked?.exit);
     for (const r of this.airport.data.runways) this.runway(g, c, r.ends.map(e => this.airport.proj.toXY(e.lat, e.lon)), r.ends.map(e => e.id), r.widthM);
     for (const n of this.airport.data.neighbours) { const p = n.ends.map(e => this.airport.proj.toXY(e.lat, e.lon)); this.runway(g, c, p, this.scale > 40 ? n.ends.map(e => e.id) : [], n.widthM); }
     // The radar picture refreshes every sweep; zoomed in close, aircraft move smoothly instead.
-    const seen = shift.flights.map(f => { const trail = v.trails.get(f.a.callsign) ?? [], last = trail[trail.length - 1]; return { f, trail, pos: close || !last ? f.a.pos : last.pos, heading: close || !last ? f.a.heading : last.heading, alt: last?.alt ?? f.a.altitude }; });
+    const seen = shift.flights.map(f => { const trail = v.trails.get(f.a.callsign) ?? [], last = trail[trail.length - 1], at = v.ground.place(f), now = close || !last; return { f, trail, pos: now ? at.pos : last.pos, heading: now ? at.heading : last.heading, alt: last?.alt ?? f.a.altitude, gate: at.gate }; });
+    if (detail) { g.save(); g.globalAlpha = detail; this.taxiing(g, c, v.ground); g.restore(); }
     this.planes = new Map(seen.map(s => [s.f.a.callsign, this.at(s.pos)]));
     for (const a of shift.alerts) this.pair(g, c, a);
     for (const s of seen) this.trail(g, c, s.trail, s.f.a.callsign === v.selected, close);
     if (picked) this.intent(g, c, picked, v.draftHeading);
     for (const s of seen) { const level = levelOf(shift.alerts, s.f.a.callsign); this.plane(g, c, s.f.a, s.pos, s.heading, s.f.a.callsign === v.selected, level, close); }
-    placeLabels(this.labels, this.planes, SPOTS, [LABEL_W, LABEL_H], this.w, this.h); for (const s of seen) this.label(g, c, s.f, s.alt, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
-    this.bar(g, c);
+    placeLabels(this.labels, this.planes, SPOTS, [LABEL_W, LABEL_H], this.w, this.h); for (const s of seen) this.label(g, c, s.f, s.alt, s.gate, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
+    this.bar(g, c); if (detail) this.text(g, this.ground.credit.split(',')[0], w - 10, 18, c.soft, 11, 'right');
   }
   private text(g: G, s: string, x: number, y: number, color: string, size = 13, align: CanvasTextAlign = 'left', bold = false) {
     g.font = `${bold ? '700 ' : ''}${size}px ${FONT}`; g.textAlign = align; g.lineJoin = 'round';
@@ -141,6 +146,12 @@ export class Scope {
     if (this.scale > 26 && ids.length) { const o = W / 2 + 16; this.text(g, ids[0], x0 - Math.cos(ang) * o, y0 - Math.sin(ang) * o + 5, c.ink, 14, 'center', true); this.text(g, ids[1], x1 + Math.cos(ang) * o, y1 + Math.sin(ang) * o + 5, c.ink, 14, 'center', true); }
     else if (ids[0] === '07L') { const [x, y] = this.at({ x: -0.6, y: 2 }); this.text(g, 'CGK', x, y - 8, c.ink, 14, 'center', true); }
   }
+  /** Aircraft at the gates, and those that taxi but are not the player's: not called yet, or finished with. */
+  private taxiing(g: G, c: Colors, ground: RadarGround) {
+    const nm = (p: Point) => ({ x: p.x / NM_M, y: p.y / NM_M }), draw = (p: Point, heading: number, lengthM: number, least: number, fill: string, edge: string | null) => { const [x, y] = this.at(p), L = Math.max(least, lengthM / NM_M * this.scale); g.save(); g.translate(x, y); g.rotate(heading * RAD); g.scale(L, L); airliner(g); if (edge) { g.strokeStyle = edge; g.lineWidth = 2.5 / L; g.lineJoin = 'round'; g.stroke(); } g.fillStyle = fill; g.fill(); g.restore(); };
+    for (const k of ground.parked) { const p = parkedAt(ground, k); draw(nm(p.at), p.heading, p.lengthM, 7, alpha(c.ink, 0.35), null); }
+    for (const f of ground.others) { draw(f.a.pos, f.a.heading, f.a.perf.lengthM, 13, c.soft, c.paper); if (this.scale < GROUND_NAMES) continue; const [x, y] = this.at(f.a.pos); this.text(g, f.a.callsign, x + 16, y - 8, c.soft, 11, 'left', true); this.text(g, f.plan.arriving ? `to gate ${f.plan.gate}` : `to ${f.plan.runway}`, x + 16, y + 5, c.soft, 11); }
+  }
   private trail(g: G, c: Colors, trail: Trail[], picked: boolean, close: boolean) {
     const color = picked ? c.mag : c.ink;
     if (picked) { g.beginPath(); trail.forEach((t, i) => { const [x, y] = this.at(t.pos); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = alpha(color, 0.35); g.lineWidth = 1.5; g.stroke(); }
@@ -171,12 +182,12 @@ export class Scope {
     // Warnings differ in shape as well as colour: a dashed circle soon, a solid square now.
     if (level) { const R = L / 2 + 7; g.strokeStyle = level === 'red' ? c.red : c.amber; g.lineWidth = level === 'red' ? 3 : 2; g.beginPath(); if (level === 'red') g.rect(x - R, y - R, 2 * R, 2 * R); else { g.setLineDash([4, 3]); g.arc(x, y, R, 0, 7); } g.stroke(); g.setLineDash([]); }
   }
-  private label(g: G, c: Colors, f: Flight, alt: number, picked: boolean, level: Alert['level'] | null) {
+  private label(g: G, c: Colors, f: Flight, alt: number, gate: string | null, picked: boolean, level: Alert['level'] | null) {
     const a = f.a, l = this.labels.get(a.callsign)!, [x, y] = this.planes.get(a.callsign)!, ground = onGround(a), color = level === 'red' ? c.red : level === 'amber' ? c.amber : picked ? c.mag : c.ink;
     const ex = clamp(x, l.x - 3, l.x + l.w), ey = clamp(y, l.y, l.y + l.h), d = Math.hypot(ex - x, ey - y); if (d > 10) { g.beginPath(); g.moveTo(x + (ex - x) * 9 / d, y + (ey - y) * 9 / d); g.lineTo(ex, ey); g.strokeStyle = alpha(c.ink, 0.5); g.lineWidth = 1; g.stroke(); }
     const hundreds = (v: number) => String(Math.round(v / 100)).padStart(3, '0'), arrow = a.vs < -150 ? '↓' : a.vs > 150 ? '↑' : '=';
     this.text(g, `${level === 'red' ? '■ ' : level === 'amber' ? '! ' : ''}${a.callsign} ${a.perf.wake === 'M' ? '' : a.perf.wake}`, l.x, l.y + 12, color, 13, 'left', true);
-    if (ground) { this.text(g, a.phase === 'takeoff' ? 'Taking off' : 'Landed', l.x, l.y + 27, color, 12); return; }
+    if (ground) { this.text(g, a.phase === 'takeoff' ? 'Taking off' : gate ? `To gate ${gate}` : 'Landed', l.x, l.y + 27, color, 12); return; }
     this.text(g, `${hundreds(alt)}${arrow}${Math.round(a.cleared.altitude / 100)}  ${a.perf.type}`, l.x, l.y + 27, color, 12);
     this.text(g, `${Math.round(a.groundSpeed)}  ${f.exit ? `→${f.exit}` : `${f.tower ? 'TWR ' : ''}${a.cleared.approach ?? f.runway}${a.cleared.approach ? '' : '?'}`}`, l.x, l.y + 41, color, 12);
   }
