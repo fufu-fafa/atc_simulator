@@ -20,7 +20,7 @@ export interface TowerPlan { at: number; callsign: string; spoken: string; type:
 export type Stage = 'final' | 'landing' | 'taxi in' | 'crossing' | 'around' | 'stand' | 'taxi out' | 'holding' | 'lining up' | 'lined up' | 'rolling' | 'airborne';
 type Told = 'land' | 'cross' | 'lineUp' | 'takeOff';
 export interface TowerFlight {
-  a: Aircraft; plan: TowerPlan; stage: Stage; mover?: Mover; /** Shift time by which it should be at its gate, or in the air. */ due: number;
+  a: Aircraft; plan: TowerPlan; stage: Stage; mover?: Mover; /** Shift time by which it should be at its gate, or in the air. Infinity until it has landed, or has reached its runway. */ due: number;
   /** What the player has cleared, from the moment it is sent, and what the crew already acts on. */ told: Set<Told>; acts: Set<Told>;
   /** Name of the holding point or crossing it uses. */ point: string; /** Shift time its stage began. */ since: number; messages: number; queue: { at: number; instructions: TowerInstruction[] }[];
 }
@@ -179,11 +179,11 @@ export class Tower extends Session<TowerInstruction> {
   }
   private arrivals() {
     while (this.coming[0] && this.coming[0].start <= this.time) {
-      const c = this.coming.shift()!, p = c.plan, f: TowerFlight = { a: null!, plan: p, stage: 'final', due: p.at, told: new Set(), acts: new Set(), point: '', since: this.time, messages: 0, queue: [] };
+      const c = this.coming.shift()!, p = c.plan, f: TowerFlight = { a: null!, plan: p, stage: 'final', due: Infinity, told: new Set(), acts: new Set(), point: '', since: this.time, messages: 0, queue: [] };
       if (p.arriving) {
         f.a = this.onFinal(p); f.plan = { ...p, gate: this.freeGate(p) }; this.flights.push(f); this.checkIn(f); continue;
       }
-      const path = c.path!, half = this.fleet[p.type].lengthM / 2, perf = this.fleet[p.type], m = this.traffic.add(p.callsign, path, half, 0, perf, 0); f.mover = m; m.stop = path.strips[0].hold; f.point = c.point!; f.stage = 'taxi out'; f.due = p.at + this.rules.allowance.readyS; this.parked = this.parked.filter(k => k.callsign !== p.callsign);
+      const path = c.path!, half = this.fleet[p.type].lengthM / 2, perf = this.fleet[p.type], m = this.traffic.add(p.callsign, path, half, 0, perf, 0); f.mover = m; m.stop = path.strips[0].hold; f.point = c.point!; f.stage = 'taxi out'; this.parked = this.parked.filter(k => k.callsign !== p.callsign);
       f.a = { callsign: p.callsign, perf, pos: inNm(this.traffic.position(m)), altitude: this.airport.ends[p.runway].elevationFt, ias: 0, heading: m.heading, bank: 0, vs: 0, groundSpeed: 0, track: m.heading, phase: 'taxi', cleared: { heading: 0, altitude: this.airport.arrivals!.departures.climbFt, speed: perf.maxBelow10000Kt, approach: null } }; this.flights.push(f);
     }
   }
@@ -227,7 +227,7 @@ export class Tower extends Session<TowerInstruction> {
       const r = this.ahead(f), gap = r ? r.hold - m.half - m.s : Infinity;
       if (f.stage === 'landing') { if (m.s - m.half > p.strips[0].s1) f.stage = 'taxi in'; else if (!m.held.length && this.ticks % 8 === 0 && m.v < 30) { const at = this.traffic.position(m), o = this.ways(f, at, m.v); if (o.length) this.leave(f, o); } }
       else if (f.stage === 'taxi in' && r && gap < 60) { f.stage = 'holding'; f.since = this.time; this.write('pilot', `${f.plan.spoken}, at ${f.point}, request to cross runway ${spokenRunway(r.runway)}.`, a.callsign); }
-      else if (f.stage === 'taxi out' && gap < 40) { f.stage = 'holding'; f.since = this.time; this.checkIn(f); }
+      else if (f.stage === 'taxi out' && gap < 40) { f.stage = 'holding'; f.since = this.time; f.due = this.time + this.rules.allowance.readyS; this.checkIn(f); }
       if (f.stage === 'holding' && f.acts.has('cross') && r && this.traffic.reserve(m, r.s1 + 2 * m.half + 8, true)) { f.stage = 'crossing'; m.stop = p.strips.find(s => s.s0 > r.s1)?.hold ?? Infinity; f.acts.delete('cross'); f.told.delete('cross'); } // never starts unless there is room on the other side
       else if (f.stage === 'crossing' && m.s - m.half > p.strips[1].s1) f.stage = 'taxi in';
       else if (f.stage === 'holding' && f.acts.has('lineUp')) { f.stage = 'lining up'; m.stop = Infinity; }

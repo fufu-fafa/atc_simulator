@@ -79,6 +79,10 @@ describe('tower rules', () => {
     const s = open([plan('LNI1', 'B738', '25L', 100, true)], false, shifts[1]); stage(s, 'LNI1', 'around'); expect(s.log.some(l => /no landing clearance/.test(l.text))).toBe(true); until(s, () => s.find('LNI1')?.stage === 'final'); s.command('LNI1', [{ land: true }]); until(s, () => s.over); expect(s.over).toBe('complete'); expect(s.total).toBe(-50);
     const t = open([plan('LNI1', 'B738', '25L', 200, true), plan('LNI2', 'B738', '25L', 30, false, 'B4')], true, shifts[1]); stage(t, 'LNI2', 'holding'); t.command('LNI2', [{ lineUp: true }]); until(t, () => t.find('LNI1')); t.command('LNI1', [{ land: true }]); stage(t, 'LNI1', 'around'); expect(t.log.some(l => /runway still occupied/.test(l.text))).toBe(true); expect(t.losses).toHaveLength(0);
   });
+  it('start the late clock at touchdown, or when a departure reaches its runway', () => {
+    const s = open([plan('GIA1', 'A320', '25R', 60, false, '12'), plan('BTK2', 'A320', '24', 200, true)], false); s.step(); expect(s.find('GIA1')!.due).toBe(Infinity); stage(s, 'GIA1', 'holding'); const f = s.find('GIA1')!; expect(f.due).toBeCloseTo(s.time + 240, 0); expect(s.latePoints(f)).toBe(0);
+    until(s, () => s.find('BTK2')); expect(s.find('BTK2')!.due).toBe(Infinity); s.command('BTK2', [{ land: true }]); stage(s, 'BTK2', 'landing'); expect(s.find('BTK2')!.due).toBeGreaterThan(s.time + 150); until(s, () => s.time >= f.due + 31); expect(s.latePoints(f)).toBe(3);
+  });
   it('let the player take back a clearance that has not been used', () => { const s = pair(700, false); s.command('GIA1', [{ takeOff: true }, { holdPosition: true }]); const t0 = s.time; until(s, () => s.time > t0 + 20); expect(s.find('GIA1')!.stage).toBe('lined up'); expect(s.command('GIA1', [{ takeOff: true }])).toBeNull(); stage(s, 'GIA1', 'rolling'); });
 });
 
