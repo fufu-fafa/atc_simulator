@@ -1,5 +1,6 @@
 // The airport map for Tower: taxiways, stands and everyone on the ground. x is east, y is north, in metres.
 import { approachFrame, clamp, NM_M, norm360, onGround, RAD, type Airport, type Meeting, type Path, type GroundData, type Point, type Tower, type TowerFlight } from '../../sim/src';
+import { Chips, CHIP_H, middle, touch, type Box } from './chips';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { airliner, drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
@@ -7,7 +8,6 @@ type G = CanvasRenderingContext2D;
 const LABEL: [number, number] = [74, 30], SPOTS = [[12, -36], [12, 8], [-86, -36], [-86, 8], [18, -14], [-92, -14], [-37, -46], [-37, 16], [26, -62], [26, 34], [-100, -62], [-100, 34]];
 /** Names worth showing at this many pixels per metre, so the map is not full of text. Ground works with them, so it sees them earlier. */
 const NAME_FROM = 0.3, GROUND_NAME_FROM = 0.19, GATE_FROM = 0.45;
-interface Box { x: number; y: number; w: number; h: number }
 /** A taxiway that can come next on the route, and the place and direction in which it begins. */
 export interface Pick { label: string; at: Point; heading: number }
 /** What Ground adds to the map: the route being put together and whether it gets there, what can come next, where it has to go, who has a route already, and who is about to meet. */
@@ -15,7 +15,7 @@ export interface Overlay { plan: { line: Point[]; done: boolean } | null; picks:
 
 export class Field {
   private center: Point = { x: -400, y: 1000 }; private scale = 0.25; private whole = true; follow = false; private ready = false; private w = 0; private h = 0; private view = [-2650, 1750, 0, 2350];
-  private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: Taxiway[]; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private chips: Box[] = []; private backChip: Box | null = null;
+  private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: Taxiway[]; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private chips: Box[] = []; private placer = new Chips(); private backChip: Box | null = null;
   constructor(private canvas: HTMLCanvasElement, private airport: Airport, private data: GroundData, private colors: { now: Colors }, private on: { select(id: string): void; moved(): void; /** One of the next taxiways was pressed. */ pick(index: number): void; /** The way back was pressed. */ back(): void }) {
     this.lines = taxiways(data);
     const size = (l: { pts: Point[] }) => l.pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - l.pts[i].x, p.y - l.pts[i].y), 0), middle = (q: Point[]) => { const i = Math.floor((q.length - 1) / 2); return { x: (q[i].x + q[i + 1].x) / 2, y: (q[i].y + q[i + 1].y) / 2 }; };
@@ -80,20 +80,17 @@ export class Field {
     for (const f of list) { const l = this.labels.get(f.a.callsign); if (!l) continue; const [px, py] = this.planes.get(f.a.callsign)!, ex = clamp(px, l.x - 3, l.x + l.w), ey = clamp(py, l.y, l.y + l.h), d = Math.hypot(ex - px, ey - py); if (d > 16) { g.beginPath(); g.moveTo(px + (ex - px) * 11 / d, py + (ey - py) * 11 / d); g.lineTo(ex, ey); g.strokeStyle = alpha(c.ink, 0.45); g.lineWidth = 1; g.stroke(); }
       const mine = f.a.callsign === selected, busy = waits(f), color = mine ? c.mag : busy ? c.ink : c.soft; this.text(g, f.a.callsign, l.x, l.y + 12, color, 12, 'left', mine || busy); this.text(g, this.note(tower, f), l.x, l.y + 25, color, 11); }
     if (overlay) for (const t of overlay.targets) { const [x, y] = this.at(t.at); g.beginPath(); g.arc(x, y, 11, 0, 7); g.strokeStyle = c.paper; g.lineWidth = 6; g.stroke(); g.strokeStyle = c.mag; g.lineWidth = 2.5; g.stroke(); this.text(g, t.name, x, y - 17, c.mag, 14, 'center', true); }
-    this.choices(g, c, overlay?.picks ?? [], overlay?.back ?? null, picked && this.planes.get(picked.a.callsign));
+    this.choices(g, c, overlay?.picks ?? [], overlay?.back ?? null, (overlay?.targets ?? []).map(t => this.at(t.at)), picked && this.planes.get(picked.a.callsign));
     this.scaleBar(g, c); this.text(g, this.data.credit.split(',')[0], w - 10, 18, c.soft, 11, 'right');
   }
   /** The next taxiways as buttons, each a little way along the taxiway it stands for. */
-  private choices(g: G, c: Colors, picks: Pick[], back: Overlay['back'], plane?: [number, number]) {
-    this.chips = []; const taken: Box[] = plane ? [{ x: plane[0] - 15, y: plane[1] - 15, w: 30, h: 30 }] : []; g.font = `700 13px ${FONT}`; const touch = (v: Box, o: Box) => v.x < o.x + o.w + 3 && o.x < v.x + v.w + 3 && v.y < o.y + o.h + 3 && o.y < v.y + v.h + 3;
+  private choices(g: G, c: Colors, picks: Pick[], back: Overlay['back'], targets: [number, number][], plane?: [number, number]) {
+    const taken: Box[] = plane ? [{ x: plane[0] - 15, y: plane[1] - 15, w: 30, h: 30 }] : []; g.font = `700 13px ${FONT}`;
     // The way back keeps its place on the waypoint, or as near to it as there is room, and the others make way for it.
-    this.backChip = null; if (back) { const [x, y] = this.at(back.at), w = g.measureText('← Back').width + 16, h = 26, busy = back.clear ? [...taken, back.clear] : taken; if (x > -w && y > -h && x < this.w + w && y < this.h + h) { const spots = [[0, 0], [0, 34], [0, -34], [-70, 0], [70, 0], [-60, 34], [60, 34], [-60, -34], [60, -34], [0, 64], [0, -64], [-110, 0], [110, 0]].map(([dx, dy]) => ({ x: clamp(x + dx - w / 2, 4, this.w - w - 4), y: clamp(y + dy - h / 2, 4, this.h - h - 4), w, h })); this.backChip = spots.find(v => !busy.some(o => touch(v, o))) ?? spots[0]; taken.push(this.backChip); } }
-    for (const p of picks) {
-      const [x, y] = this.at(p.at), w = g.measureText(p.label).width + 16, h = 26; let best = { x: 0, y: 0, w, h }, least = Infinity;
-      for (const [far, side] of [[26, 0], [40, 0], [40, 35], [40, -35], [56, 0], [56, 45], [56, -45], [74, 0], [74, 30], [74, -30], [94, 0], [94, 45], [94, -45]]) { const a = (p.heading + side) * RAD, v = { x: clamp(x + Math.sin(a) * (far + w / 4 * Math.abs(Math.sin(a))) - w / 2, 4, this.w - w - 4), y: clamp(y - Math.cos(a) * far - h / 2, 4, this.h - h - 4), w, h }, over = [...taken, ...this.chips].filter(o => touch(v, o)).length * 1000 + far + Math.abs(side) / 10; if (over < least) { least = over; best = v; } }
-      this.chips.push(best); if (x < -20 || y < -20 || x > this.w + 20 || y > this.h + 20) { this.chips[this.chips.length - 1] = { x: -99, y: -99, w: 0, h: 0 }; continue; }
-      g.beginPath(); g.moveTo(x, y); g.lineTo(best.x + w / 2, best.y + h / 2); g.strokeStyle = c.mag; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(x, y, 3, 0, 7); g.fillStyle = c.mag; g.fill();
-    }
+    this.backChip = null; if (back) { const [x, y] = this.at(back.at), w = g.measureText('← Back').width + 16, h = CHIP_H, busy = back.clear ? [...taken, back.clear] : taken; if (x > -w && y > -h && x < this.w + w && y < this.h + h) { const spots = [[0, 0], [0, 34], [0, -34], [-70, 0], [70, 0], [-60, 34], [60, 34], [-60, -34], [60, -34], [0, 64], [0, -64], [-110, 0], [110, 0]].map(([dx, dy]) => ({ x: clamp(x + dx - w / 2, 4, this.w - w - 4), y: clamp(y + dy - h / 2, 4, this.h - h - 4), w, h })); this.backChip = spots.find(v => !busy.some(o => touch(v, o))) ?? spots[0]; taken.push(this.backChip); } }
+    if (back?.clear) taken.push(back.clear); const seen = picks.map((p, i) => ({ id: p.label, i, at: this.at(p.at), heading: p.heading, w: g.measureText(p.label).width + 16 })).filter(({ at: [x, y] }) => x > -20 && y > -20 && x < this.w + 20 && y < this.h + 20);
+    const boxes = this.placer.place(seen.map(({ id, at: [x, y], heading, w }) => ({ id, x, y, heading, w })), taken, targets.map(([x, y]) => ({ x: x - 13, y: y - 30, w: 26, h: 43 })), this.w, this.h); this.chips = picks.map(() => ({ x: -99, y: -99, w: 0, h: 0 }));
+    seen.forEach((p, k) => { this.chips[p.i] = boxes[k]; g.beginPath(); g.moveTo(...p.at); g.lineTo(...middle(boxes[k])); g.strokeStyle = c.mag; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(...p.at, 3, 0, 7); g.fillStyle = c.mag; g.fill(); });
     const b = this.backChip; if (b) { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 6); g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.soft; g.lineWidth = 1.5; g.stroke(); g.font = `13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = c.ink; g.fillText('← Back', b.x + b.w / 2, b.y + 18); }
     picks.forEach((p, i) => { const v = this.chips[i]; if (!v.w) return; g.beginPath(); g.roundRect(v.x, v.y, v.w, v.h, 6); g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.mag; g.lineWidth = 2; g.stroke(); g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = c.ink; g.fillText(p.label, v.x + v.w / 2, v.y + 18); });
   }

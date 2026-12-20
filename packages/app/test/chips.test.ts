@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import airportData from '../../../data/airports/wiii/airport.json';
+import arrivals from '../../../data/airports/wiii/arrivals.json';
+import groundData from '../../../data/airports/wiii/ground.json';
+import towerRules from '../../../data/airports/wiii/tower.json';
+import a320 from '../../../data/aircraft/a320.json';
+import ground3 from '../../../data/scenarios/ground3.json';
+import { Chips, middle, tangled, touch, under, type Anchor, type Box } from '../src/chips';
+import { Ground, GroundNet, loadAirport, random, type Fleet, type GroundData, type TowerRules, type TowerShiftData, type Turning } from '../../sim/src';
+
+const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), W = 620, H = 470;
+/** What is wrong with these buttons: lines that cross or look like one, lines under another button, and buttons on top of each other. */
+const faults = (list: Anchor[], boxes: Box[], taken: Box[] = []) => list.flatMap((p, i) => {
+  const a: [number, number] = [p.x, p.y], m = middle(boxes[i]), out = taken.some(t => touch(boxes[i], t)) ? [`${p.id} is on something`] : [];
+  list.forEach((q, j) => { if (i === j) return; if (under(a, m, boxes[j])) out.push(`line of ${p.id} under ${q.id}`); if (j < i && tangled(a, m, [q.x, q.y], middle(boxes[j]))) out.push(`lines of ${p.id} and ${q.id}`); if (j < i && touch(boxes[i], boxes[j])) out.push(`${p.id} on ${q.id}`); }); return out; });
+
+describe('buttons for the next taxiways', () => {
+  it('keep their lines apart where S1 and S2 join 25L', () => {
+    const list: Anchor[] = [['SC3', 14, 262, 20, 46], ['SC2', 142, 210, -20, 46], ['S2', 147, 225, 150, 37], ['SC1', 184, 192, 250, 46], ['S1', 194, 214, 160, 37]].map(([id, x, y, heading, w]) => ({ id, x: Number(x) + 150, y: Number(y), heading, w }) as Anchor);
+    expect(faults(list, new Chips().place(list, [], [], W, H))).toEqual([]);
+  });
+  it('keep their lines apart on every route from a gate, at any zoom', () => {
+    const rnd = random(5); let views = 0; const wrong: string[] = [];
+    for (const gate of net.gates(['25R', '25L'])) for (const runway of ['25R', '25L']) {
+      if (!net.entries(runway).some(e => net.depart(runway, gate.id, e.way, 20))) continue;
+      const g = new Ground(airport, net, towerRules as TowerRules, ground3 as unknown as TowerShiftData, { A320: a320 } as Fleet, [{ at: 1, callsign: 'GIA1', spoken: 'x', type: 'A320', runway, terminal: gate.terminal, arriving: false, gate: gate.id }], 1, true); while (!g.flights[0]) g.step();
+      for (let ways: number[] = [], n = 0; n < 30; n++) {
+        const next: Turning[] = g.turnings(g.flights[0], ways); if (!next.length) break; const t = next[Math.floor(rnd() * next.length)];
+        for (const scale of [0.15, 0.3, 0.7]) {
+          const list = next.map((v, i) => ({ id: `${v.name} ${i}`, x: W / 2 + (v.at.x - t.at.x) * scale, y: H / 2 - (v.at.y - t.at.y) * scale, heading: v.heading, w: v.name.length * 9 + 16 })).filter(p => p.x > -20 && p.y > -20 && p.x < W + 20 && p.y < H + 20);
+          views++; wrong.push(...faults(list, new Chips().place(list, [], [], W, H)).map(v => `${gate.id} to ${runway} at ${scale}: ${v}`));
+        } ways = t.ways; }
+    } expect(views).toBeGreaterThan(1000); expect(wrong).toEqual([]);
+  }, 60000);
+  it('stay where they are while the map moves a little', () => {
+    const at = (dx: number): Anchor[] => [['A', 200, 200, 0], ['B', 230, 210, 40], ['C', 215, 230, 200]].map(([id, x, y, heading]) => ({ id, x: Number(x) + dx, y, heading, w: 40 }) as Anchor), c = new Chips(), first = c.place(at(0), [], [], W, H).map(b => ({ ...b }));
+    for (let dx = 1; dx <= 60; dx++) c.place(at(dx), [], [], W, H).forEach((b, i) => { expect(b.x - dx).toBeCloseTo(first[i].x); expect(b.y).toBeCloseTo(first[i].y); });
+  });
+});
