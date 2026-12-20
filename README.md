@@ -1,9 +1,10 @@
 # CGK ATC simulator
 
-Phase 3, first part. There are two places to work, each in a relaxed or a realistic mode:
+Phase 3. There are three places to work, each in a relaxed or a realistic mode:
 
 - **Radar (shifts 1 to 4):** you are Jakarta Arrival and, in shift 4, Jakarta Departure too. Guide airliners onto runways 24 and 25L, climb departures from 25R out through them, and keep everyone apart.
-- **Tower (shifts T1 to T4):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves; ground control comes later.
+- **Tower (shifts T1 to T4):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves.
+- **Ground (shifts G1 to G3):** you are Soekarno Ground. Approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself.
 
 For entertainment only, not for navigation.
 
@@ -55,6 +56,26 @@ Every flight has a strip with buttons for what you can say to it now. The same b
 - **Relaxed mode:** a clearance that would break a rule is held back, and the strip says why. **Realistic mode:** it goes out, and breaking the rule costs 500 points. The third time, or a collision, ends the shift.
 - **Score:** as on the radar. Late means more than 2½ minutes over the normal taxi time to the gate, or more than 4 minutes from reaching the runway to passing 1,500 ft. The strip shows the time each flight is due.
 
+## Ground commands
+
+Every flight has a strip with buttons, as in the tower. To change a route, drag it from the aircraft over another taxiway, or tap that taxiway, then press Taxi or New route.
+
+| Action | Typed |
+| --- | --- |
+| Approve the pushback | `GIA412 PUSH` |
+| Taxi the usual way | `GIA412 TAXI` |
+| Taxi past these taxiways, in order | `GIA412 TAXI NP2 N1` |
+| Stop, and go on | `GIA412 HOLD`, `GIA412 GO` |
+
+## Ground rules
+
+- **Departures** ask for a pushback, then for a route to their runway. You are done with them when they reach the line at the holding point.
+- **Arrivals** ask for a route as they leave the runway, and stop clear of it until they have one. Left there, they block that exit for the next landing.
+- **Crossing 25R:** you choose where, with N6M, N7M or N8M in the route. Tower decides when.
+- **Relaxed mode:** crews let each other pass, so nobody gets stuck. A pushback into someone, or a new route that would lock someone in, is held back.
+- **Realistic mode:** crews follow their route as long as the way is free. An amber ring warns up to 90 seconds before two of them meet nose to nose. If they do, a tug takes one away after a minute, for 500 points. The third time ends the shift.
+- **Score:** +100 for each arrival at its gate and each departure at its runway. Late means more than 2 minutes over the normal time.
+
 ## Radar rules
 
 - **Separation:** 3 NM or 1,000 ft, and the ICAO wake gaps behind heavier aircraft. 24 and 25L count as independent once both aircraft are on final. An amber dashed circle means a conflict within 60 seconds; a red square means separation is lost. The third loss ends the shift.
@@ -66,8 +87,8 @@ Every flight has a strip with buttons for what you can say to it now. The same b
 
 ## Folders
 
-- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground.ts` the taxiing. An aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
-- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, `field.ts` the airport map, `desk.ts` the Tower strips and runway board.
+- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
+- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board.
 - `data`: airport, aircraft and scenario files.
 - `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap.
 

@@ -1,10 +1,10 @@
 {
-  "note": "Terminals are approximate: airlines move often. The 3 NM rule, the seconds between take-offs and the allowances are game values. allowance: seconds on top of the normal taxi time after landing, and seconds from reaching the runway to being in the air. Crossings are the taxiways arrivals from 24 use to get over 25R.",
+  "note": "Terminals are approximate: airlines move often. The 3 NM rule, the seconds between take-offs and the allowances are game values. allowance: seconds on top of the normal taxi time after landing, and seconds from reaching the runway to being in the air. taxiInS and taxiOutS are the same for Ground: on top of the normal time from landing to the gate, and from asking for pushback to the runway. Crossings are the taxiways arrivals from 24 use to get over 25R.",
   "terminals": { "T1": ["LNI", "CTV", "WON"], "T2": ["BTK", "AWQ"], "T3": ["GIA", "SIA", "CPA", "UAE", "QTR", "KLM", "SVA"] },
   "finalNm": 12,
   "takeOffNm": 3,
   "slowKt": 60,
   "afterSeconds": { "M": { "M": 90, "H": 90, "J": 90 }, "H": { "M": 120, "H": 90, "J": 90 }, "J": { "M": 180, "H": 120, "J": 90 } },
   "crossings": { "24": ["N6M", "N7M", "N8M"] },
-  "allowance": { "landedS": 150, "readyS": 240 }
+  "allowance": { "landedS": 150, "readyS": 240, "taxiInS": 120, "taxiOutS": 120 }
 }

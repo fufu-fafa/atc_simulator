@@ -1,0 +1,18 @@
+{
+  "id": "G3", "name": "The whole airport", "position": "Ground North and South", "ground": true,
+  "teaches": "Both sides and the taxiways between them",
+  "brief": [
+    "Ground for all three runways, about 55 movements an hour.",
+    "An A380 lands on 25L and has to cross the airport to Terminal 3.",
+    "Hold an aircraft for a moment when that keeps two others moving."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 3,
+  "arrivals": [
+    { "runway": "24", "flights": 10, "perHour": 16, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "A333", "weight": 1, "airlines": ["GIA", "CPA", "SVA"] }] },
+    { "runway": "25L", "flights": 8, "perHour": 12, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }], "include": [{ "type": "A388", "airline": "UAE" }] }
+  ],
+  "departures": [
+    { "runway": "25R", "flights": 10, "perHour": 16, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "A333", "weight": 1, "airlines": ["GIA", "CPA", "SVA"] }] },
+    { "runway": "25L", "flights": 8, "perHour": 12, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }] }
+  ]
+}

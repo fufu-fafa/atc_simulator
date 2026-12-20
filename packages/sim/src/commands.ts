@@ -1,6 +1,7 @@
 // Typed commands, such as "GIA412 H230 A30 S180". Several can share one line.
 import type { Command } from './sim';
 import { norm360 } from './geo';
+import type { Via } from './ground';
 
 export type Instruction = Command | { direct: string } | { hold: string | null } | { tower: true } | { control: true } | { goAround: true };
 export type Parsed = { callsign: string; instructions: Instruction[] } | { error: string };
@@ -43,7 +44,7 @@ function instructionsFrom(words: string[], callsign: string, c: ParseContext): P
     else if (w === 'CTL') out.push({ control: true });
     else if (w === 'GA') out.push({ goAround: true });
     else if (TOWER_ONLY.test(w)) return { error: `${w} is for Tower. Here you are Arrival and Departure.` };
-    else if (w === 'TAXI') return { error: 'TAXI is for ground control, which comes in a later phase.' };
+    else if (w === 'TAXI' || w === 'PUSH') return { error: `${w} is for Ground. Here you are Arrival and Departure.` };
     else return { error: `“${w}” is not a command. Use H, A, S, D, APP, HOLD, TWR, CTL or GA.` };
   }
   return { callsign, instructions: out };
@@ -55,5 +56,17 @@ const TOWER_WORDS: Record<string, TowerInstruction> = { LAND: { land: true }, X:
 export function parseTower(line: string, c: { callsigns: string[]; selected: string | null }): { callsign: string; instructions: TowerInstruction[] } | { error: string } {
   const list = words(line); if (!list.length) return { error: 'Type a command, such as LAND or TO.' }; const to = addressee(list, c, 'LAND'); if ('error' in to) return to;
   const out: TowerInstruction[] = []; for (const w of list) { const i = TOWER_WORDS[/^X\d\d[LR]?$/.test(w) ? 'X' : w]; if (i) out.push(i); else if (!/^\d\d[LR]?$/.test(w)) return { error: `“${w}” is not a Tower command. Use LAND, X25R, LU, TO, HOLD or GA.` }; }
+  return { callsign: to.callsign, instructions: out };
+}
+
+/** What Ground can say. A route is the taxiways to pass, in order; an empty one means the usual way. Typed: PUSH, TAXI NP2 N1, HOLD and GO. */
+export type GroundInstruction = { push: Via[] } | { taxi: Via[] } | { hold: true } | { go: true };
+export type FieldInstruction = TowerInstruction | GroundInstruction;
+export function parseGround(line: string, c: { callsigns: string[]; selected: string | null; taxiways: Set<string> }): { callsign: string; instructions: GroundInstruction[] } | { error: string } {
+  const list = words(line); if (!list.length) return { error: 'Type a command, such as PUSH or TAXI.' }; const to = addressee(list, c, 'TAXI'); if ('error' in to) return to;
+  const out: GroundInstruction[] = []; while (list.length) {
+    const w = list.shift()!, via: Via[] = []; if (w === 'PUSH' || w === 'TAXI') while (list.length && !/^(PUSH|TAXI|HOLD|GO)$/.test(list[0])) { const t = list.shift()!; if (/^X\d\d[LR]?$/.test(t)) continue; if (!c.taxiways.has(t)) return { error: `“${t}” is not a taxiway. Zoom in on the map to see their names.` }; via.push(t); } // X25R is Tower's to give, so it is allowed here but changes nothing
+    if (w === 'PUSH') out.push({ push: via }); else if (w === 'TAXI') out.push({ taxi: via }); else if (w === 'HOLD') out.push({ hold: true }); else if (w === 'GO') out.push({ go: true }); else return { error: `“${w}” is not a Ground command. Use PUSH, TAXI, HOLD or GO.` };
+  }
   return { callsign: to.callsign, instructions: out };
 }

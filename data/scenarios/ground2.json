@@ -1,0 +1,16 @@
+{
+  "id": "G2", "name": "Two terminals", "position": "Ground North", "ground": true,
+  "teaches": "Keeping arrivals and departures apart at Terminals 2 and 3",
+  "brief": [
+    "Twelve aircraft come in from 24 and twelve go out to 25R.",
+    "Choose where each arrival crosses 25R: N6M, N7M or N8M. A queue there can block the exits of runway 24.",
+    "Send departures along one parallel taxiway and arrivals along the other."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 2,
+  "arrivals": [
+    { "runway": "24", "flights": 12, "perHour": 18, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }] }
+  ],
+  "departures": [
+    { "runway": "25R", "flights": 12, "perHour": 18, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "A333", "weight": 1, "airlines": ["GIA", "CPA", "SVA"] }] }
+  ]
+}

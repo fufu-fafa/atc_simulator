@@ -11,8 +11,11 @@ export interface GroundData {
 interface Way { id: number; from: number; to: number; pts: Point[]; length: number; out: number; in: number; name: string; runway: boolean; stand: boolean; cell: number; cells: number }
 /** A runway the path touches: from s0 to s1, and where to stop before it. */
 export interface Strip { runway: string; s0: number; s1: number; hold: number }
+/** Somewhere a route must pass: a taxiway by name, or one piece of it by number (a way's id without its direction). */
+export type Via = string | number;
 /** A route as evenly spaced points. At `cusp` an aircraft being pushed back stops and starts to taxi forwards. */
-export interface Path { x: Float64Array; y: Float64Array; /** Highest speed at each point, with braking for what comes next. */ v: Float64Array; /** Seconds from the start to each point. */ t: Float64Array; length: number; cells: { id: number; s0: number; s1: number }[]; strips: Strip[]; cusp: number | null; names: string[] }
+export interface Path { x: Float64Array; y: Float64Array; /** Highest speed at each point, with braking for what comes next. */ v: Float64Array; /** Seconds from the start to each point. */ t: Float64Array; length: number; cells: { id: number; s0: number; s1: number }[]; strips: Strip[]; cusp: number | null; names: string[];
+  /** What is needed to change the route later. */ pts: Piece[]; arriving: boolean; runway: string; brake: number; index?: Map<number, number[]> }
 
 const STEP = 4, CELL = 15, /** Metres between wingtips, and the widest distance between two centrelines that can matter: two A380s. */ WINGTIPS = 4, REACH = 85, TAXI = 10.3, APRON = 7.5, PUSH = 1.6, BRAKE = 0.7, PUSH_M = 48, HALF_STRIP = 60;
 /** Extra cost per metre. Arrivals keep to one of each pair of parallel taxiways and departures to the other, and nobody cuts through an apron. */
@@ -46,15 +49,20 @@ export class GroundNet {
       const list = [...found].sort((a, b) => a[1] - b[1] || a[0] - b[0]); this.near[i] = list.map(v => v[0]); this.gaps[i] = list.map(v => v[1]); });
   }
   get cellCount() { return this.near.length; }
+  /** The name of the taxiway a piece belongs to. */
+  placeOf(cell: number) { const w = this.ways.find(w => cell >= w.cell && cell < w.cell + w.cells); return w?.name || 'the apron'; }
+  get names() { return new Set(this.ways.map(w => w.name).filter(Boolean)); }
 
-  /** The shortest way from any of these starts to a goal, turning only where an airliner can. */
-  private search(starts: { way: number; cost: number }[], goal: (w: Way) => boolean, avoid: (w: Way) => number): number[] | null {
-    const cost = new Map<number, number>(), from = new Map<number, number>(), open = starts.map(s => ({ way: s.way, cost: s.cost })), done = new Set<number>(); for (const s of open) cost.set(s.way, s.cost);
+  /** The shortest way from any of these starts to a goal, turning only where an airliner can, and passing each `via` in order. */
+  private search(starts: { way: number; cost: number }[], goal: (w: Way) => boolean, avoid: (w: Way) => number, via: Via[] = []): number[] | null {
+    // A state is a way and how many of the vias are behind it.
+    const K = via.length + 1, reach = (w: Way, k: number) => { while (k < via.length && (typeof via[k] === 'string' ? w.name === via[k] : w.id >> 1 === via[k])) k++; return k; };
+    const open = starts.map(s => ({ key: s.way * K + reach(this.ways[s.way], 0), cost: s.cost })), cost = new Map(open.map(s => [s.key, s.cost])), from = new Map<number, number>(), done = new Set<number>();
     while (open.length) {
-      let k = 0; for (let i = 1; i < open.length; i++) if (open[i].cost < open[k].cost) k = i; const at = open.splice(k, 1)[0], w = this.ways[at.way]; if (done.has(w.id)) continue; done.add(w.id);
-      if (goal(w)) { const out = [w.id]; while (from.has(out[0])) out.unshift(from.get(out[0])!); return out; }
-      for (const id of this.leaving[w.to]) { const n = this.ways[id], bend = Math.abs(turn(w.in, n.out)); if (id === (w.id ^ 1) || done.has(id) || (n.stand ? !goal(n) : bend > 50) || w.stand) continue;
-        const c = at.cost + n.length * (n.runway ? 4 : 1) * avoid(n) + (bend > 25 ? 60 : 0); if (c < (cost.get(id) ?? Infinity)) { cost.set(id, c); from.set(id, w.id); open.push({ way: id, cost: c }); } }
+      let i0 = 0; for (let i = 1; i < open.length; i++) if (open[i].cost < open[i0].cost) i0 = i; const at = open[i0]; open[i0] = open[open.length - 1]; open.pop(); if (done.has(at.key)) continue; done.add(at.key); const k = at.key % K, w = this.ways[(at.key - k) / K];
+      if (k === via.length && goal(w)) { const out = [at.key]; while (from.has(out[0])) out.unshift(from.get(out[0])!); return out.map(v => Math.floor(v / K)); }
+      for (const id of this.leaving[w.to]) { const n = this.ways[id], bend = Math.abs(turn(w.in, n.out)), key = id * K + reach(n, k); if (id === (w.id ^ 1) || done.has(key) || (n.stand ? !goal(n) : bend > 50) || w.stand) continue;
+        const c = at.cost + n.length * (n.runway ? 4 : 1) * avoid(n) + (bend > 25 ? 60 : 0); if (c < (cost.get(key) ?? Infinity)) { cost.set(key, c); from.set(key, at.key); open.push({ key, cost: c }); } }
     }
     return null;
   }
@@ -73,16 +81,26 @@ export class GroundNet {
   arrive(runway: string, touchdown: Point, exit: number, stand: string, speed: number, brake: number, half: number, crossing?: string): Path | null {
     const s = this.stands.get(stand)!, e = this.airport.ends[runway], list = this.cached(`in ${exit} ${stand} ${crossing}`, () => this.search([{ way: exit, cost: 0 }], w => w.id === s.way, w => /^N\dM$/.test(w.name) && w.name !== crossing ? 50 : ARRIVING[w.name] ?? 1)); if (!list) return null;
     const start = this.nodes[this.ways[exit].from], line: Piece[] = [], at = onRunway(e, touchdown), far = onRunway(e, start);
-    for (let d = at.past; d < far.past; d += 20) line.push({ ...place(e, d, at.side + (far.side - at.side) * Math.min(1, (d - at.past) / 300)), cell: -1, limit: speed, name: '' });
-    return this.build([...line, ...this.pieces(list, true)], null, runway, brake, half);
+    for (let d = at.past; d < far.past; d += 20) line.push({ ...place(e, d, at.side + (far.side - at.side) * Math.min(1, (d - at.past) / 300)), cell: -1, limit: speed, name: '', way: -1 });
+    return this.build([...line, ...this.pieces(list, true)], null, runway, brake, half, true);
   }
-  /** From the stand: pushed back onto the taxilane, then forwards to the runway, by whichever entry is asked for. */
-  depart(runway: string, stand: string, entry: number, half: number): Path | null {
-    const s = this.stands.get(stand)!, w = this.ways[s.way], list = this.cached(`out ${stand} ${entry}`, () => { const starts = this.leaving[w.from].filter(id => id !== s.way && !this.ways[id].stand).flatMap(id => { const tail = this.tail(id); return tail ? [{ way: id, cost: tail.short * 8 }] : []; }); return this.search(starts, v => v.id === entry, v => LEAVING[v.name] ?? 1); }); if (!list) return null;
-    const tail = this.tail(list[0])!, push = [...this.pieces([s.way ^ 1], false), ...this.pieces(tail.ways, false)].map(p => ({ ...p, limit: PUSH })), back = trim(push, w.length + PUSH_M - tail.short), e = this.airport.ends[runway], last = onRunway(e, this.nodes[this.ways[entry].to]);
-    const out = trim([...back].reverse(), PUSH_M - tail.short).map(p => ({ ...p, limit: APRON })), line: Piece[] = []; for (let d = last.past + 10; d <= last.past + 70 + half; d += 20) line.push({ ...place(e, d, last.side), cell: -1, limit: APRON, name: '' });
-    return this.build([...back, ...out.slice(1), ...this.pieces(list, false), ...line], back.length - 1, runway, 0, half);
+  /** From the stand: pushed back onto the taxilane, then forwards to the runway, by one of these entries. */
+  depart(runway: string, stand: string, entry: number | number[], half: number, via: Via[] = []): Path | null {
+    const s = this.stands.get(stand)!, w = this.ways[s.way], goals = [entry].flat(), find = () => { const starts = this.leaving[w.from].filter(id => id !== s.way && !this.ways[id].stand).flatMap(id => { const tail = this.tail(id); return tail ? [{ way: id, cost: tail.short * 8 }] : []; }); return this.search(starts, v => goals.includes(v.id), v => LEAVING[v.name] ?? 1, via); }, list = via.length ? find() : this.cached(`out ${stand} ${goals}`, find); if (!list) return null;
+    const tail = this.tail(list[0])!, push = [...this.pieces([s.way ^ 1], false), ...this.pieces(tail.ways, false)].map(p => ({ ...p, limit: PUSH })), back = trim(push, w.length + PUSH_M - tail.short);
+    const out = trim([...back].reverse(), PUSH_M - tail.short).map(p => ({ ...p, limit: APRON, way: p.way ^ 1 }));
+    return this.build([...back, ...out.slice(1), ...this.pieces(list, false), ...this.lineUp(runway, list[list.length - 1], half)], back.length - 1, runway, 0, half, false);
   }
+  private lineUp(runway: string, entry: number, half: number): Piece[] { const e = this.airport.ends[runway], last = onRunway(e, this.nodes[this.ways[entry].to]), line: Piece[] = []; for (let d = last.past + 10; d <= last.past + 70 + half; d += 20) line.push({ ...place(e, d, last.side), cell: -1, limit: APRON, name: '', way: -1 }); return line; }
+  /** Another route for an aircraft that is under way at s: it keeps what lies before `reach`, then goes on to a goal past each via. Null if there is no such way. */
+  change(p: Path, s: number, reach: number, half: number, goals: number[], via: Via[]): { path: Path; s: number } | null {
+    const i0 = Math.max(0, p.cusp === null ? 0 : p.cusp / STEP, Math.floor((s - half - 8) / STEP)); let j = Math.max(i0, Math.ceil(reach / STEP)); while (j < p.pts.length && p.pts[j].way < 0) j++; if (j >= p.pts.length) return null;
+    const at = p.pts[j].way; while (p.pts[j + 1]?.way === at) j++; if (len(p.pts[j], this.nodes[this.ways[at].to]) > 8) return null; // already turning onto its stand
+    const list = this.search([{ way: at, cost: 0 }], w => goals.includes(w.id), w => (p.arriving ? ARRIVING : LEAVING)[w.name] ?? (/^N[34]M$/.test(w.name) ? 3 : 1), via); if (!list) return null;
+    return { path: this.build([...p.pts.slice(i0, j + 1), ...this.pieces(list.slice(1), false), ...(p.arriving ? [] : this.lineUp(p.runway, list[list.length - 1], half))], null, p.runway, p.brake, half, p.arriving), s: s - i0 * STEP };
+  }
+  /** The piece of taxiway nearest to a point, for drawing a route, or null if none is close. */
+  nearest(p: Point, within: number): number | null { let best: number | null = null, gap = within; for (let i = 0; i < this.ways.length; i += 2) { const w = this.ways[i]; if (w.stand || w.runway) continue; for (let k = 1; k < w.pts.length; k++) { const a = w.pts[k - 1], b = w.pts[k], L = len(a, b) || 1, f = clamp(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L / L, 0, 1), d = Math.hypot(a.x + (b.x - a.x) * f - p.x, a.y + (b.y - a.y) * f - p.y); if (d < gap) { gap = d; best = i >> 1; } } } return best; }
   /** The lane behind a stand, opposite to the way the aircraft will leave, for its tail to be pushed onto. */
   private tail(forward: number) {
     const ways: number[] = []; let w = this.ways[forward ^ 1], at = this.ways[forward].from, got = 0, heading = turn(180, this.ways[forward].out);
@@ -91,10 +109,10 @@ export class GroundNet {
   }
   private pieces(list: number[], arriving: boolean): Piece[] {
     return list.flatMap((id, i) => { const w = this.ways[id], flip = id & 1, limit = w.stand ? 4 : w.runway ? TAXI : arriving && !i ? 26 : /^(N|S|W|E|M)(P|C)?\d|^NP|^SP/.test(w.name) ? TAXI : APRON, out: Piece[] = []; let s = 0;
-      w.pts.forEach((p, k) => { if (k) { const q = w.pts[k - 1], d = len(p, q), n = Math.max(1, Math.ceil(d / 10)); for (let j = k === 1 ? 0 : 1; j <= n; j++) { const at = (s + d * j / n) / w.length, c = Math.min(w.cells - 1, Math.floor((flip ? 1 - at : at) * w.cells - (flip ? 1e-9 : 0))); out.push({ x: q.x + (p.x - q.x) * j / n, y: q.y + (p.y - q.y) * j / n, cell: w.runway ? -1 : w.cell + Math.max(0, c), limit, name: w.name }); } s += d; } }); return out; });
+      w.pts.forEach((p, k) => { if (k) { const q = w.pts[k - 1], d = len(p, q), n = Math.max(1, Math.ceil(d / 10)); for (let j = k === 1 ? 0 : 1; j <= n; j++) { const at = (s + d * j / n) / w.length, c = Math.min(w.cells - 1, Math.floor((flip ? 1 - at : at) * w.cells - (flip ? 1e-9 : 0))); out.push({ x: q.x + (p.x - q.x) * j / n, y: q.y + (p.y - q.y) * j / n, cell: w.runway ? -1 : w.cell + Math.max(0, c), limit, name: w.name, way: id }); } s += d; } }); return out; });
   }
   /** Smooths the corners, then works out speeds, times, the pieces of taxiway used and the runways touched. */
-  private build(raw: Piece[], cuspAt: number | null, runway: string, brake: number, half: number): Path {
+  private build(raw: Piece[], cuspAt: number | null, runway: string, brake: number, half: number, arriving: boolean): Path {
     const legs = cuspAt === null ? [raw] : [raw.slice(0, cuspAt + 1), raw.slice(cuspAt)], even = legs.map(l => spread(round(l))), all = even.flatMap((l, i) => i ? l.slice(1) : l), n = all.length, cusp = cuspAt === null ? null : (even[0].length - 1) * STEP;
     const x = Float64Array.from(all, p => p.x), y = Float64Array.from(all, p => p.y), v = new Float64Array(n), t = new Float64Array(n), length = (n - 1) * STEP, dir = (i: number, j: number) => bearing({ x: x[i], y: y[i] }, { x: x[j], y: y[j] }), K = 3;
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - K), b = Math.min(n - 1, i + K), atCusp = cusp !== null && Math.abs(i * STEP - cusp) <= K * STEP, bend = a === i || b === i || atCusp ? 0 : Math.abs(turn(dir(a, i), dir(i, b))) * RAD; v[i] = Math.min(all[i].limit, bend < 0.005 ? Infinity : Math.max(3, Math.sqrt(1.4 * K * STEP / bend))); }
@@ -105,10 +123,11 @@ export class GroundNet {
     const strips: Strip[] = []; for (const r of this.airport.data.runways) { const e = this.airport.ends[r.ends[0].id], L = e.lengthNm * NM_M; let open: Strip | null = null;
       for (let i = 0; i < n; i++) { const f = onRunway(e, { x: x[i], y: y[i] }); if (Math.abs(f.side) < HALF_STRIP && f.past > -80 && f.past < L + 80) { if (!open) strips.push(open = { runway: r.ends.some(o => o.id === runway) ? runway : r.ends.map(o => o.id).sort().at(-1)!, s0: i * STEP, s1: i * STEP, hold: 0 }); open.s1 = i * STEP; } else open = null; } }
     strips.sort((a, b) => a.s0 - b.s0); strips.forEach((r, k) => { const low = Math.max(k ? strips[k - 1].s1 : 0, r.s0 - 200); let best = -1; for (const h of this.holds) for (let i = Math.ceil(low / STEP); i * STEP < r.s0; i++) if (Math.hypot(x[i] - h.x, y[i] - h.y) < 9) best = Math.max(best, i * STEP); r.hold = best >= 0 ? best : Math.max(low, r.s0 - 40); });
-    return { x, y, v, t, length, cells, strips, cusp, names: [...new Set(all.map(p => p.name).filter(Boolean))] };
+    return { x, y, v, t, length, cells, strips, cusp, names: [...new Set(all.map(p => p.name).filter(Boolean))], pts: all, arriving, runway, brake };
   }
 }
-interface Piece extends Point { cell: number; limit: number; name: string }
+interface Piece extends Point { cell: number; limit: number; name: string; /** The way it is on, or -1 on a runway. */ way: number }
+const index = (c: Path['cells']) => { const m = new Map<number, number[]>(); c.forEach((v, i) => m.get(v.id)?.push(i) ?? m.set(v.id, [i])); return m; };
 const pairs = (v: number[]): Point[] => v.flatMap((x, i) => i % 2 ? [] : [{ x, y: v[i + 1] }]);
 const place = (e: RunwayEnd, past: number, side: number): Point => { const s = Math.sin(e.course * RAD), c = Math.cos(e.course * RAD); return { x: e.threshold.x * NM_M + past * s + side * c, y: e.threshold.y * NM_M + past * c - side * s }; };
 /** The part of a line between two distances along it, with a point at least every 12 m. */
@@ -123,7 +142,7 @@ function round(q: Piece[]): Piece[] {
     const bend = i && i < q.length - 1 ? Math.abs(turn(bearing(q[i - 1], q[i]), bearing(q[i], q[i + 1]))) : 0; if (bend < 40) { out.push(q[i]); continue; }
     const back = (k: 1 | -1) => { let j = i, s = 0; while (q[j + k] && s + len(q[j], q[j + k]) <= 32) { s += len(q[j], q[j + k]); j += k; } return j; }, a = back(-1), b = back(1), p = q[a], r = q[b];
     while (out.length && out.length > 0 && q.indexOf(out[out.length - 1]) > a) out.pop();
-    for (let k = 1; k <= 8; k++) { const f = k / 9, m = (u: 'x' | 'y') => (1 - f) ** 2 * p[u] + 2 * f * (1 - f) * q[i][u] + f * f * r[u]; out.push({ x: m('x'), y: m('y'), cell: f < 0.5 ? p.cell : r.cell, limit: Math.min(p.limit, r.limit), name: '' }); } i = b - 1;
+    for (let k = 1; k <= 8; k++) { const f = k / 9, m = (u: 'x' | 'y') => (1 - f) ** 2 * p[u] + 2 * f * (1 - f) * q[i][u] + f * f * r[u]; out.push({ x: m('x'), y: m('y'), cell: f < 0.5 ? p.cell : r.cell, limit: Math.min(p.limit, r.limit), name: '', way: f < 0.5 ? p.way : r.way }); } i = b - 1;
   }
   return out;
 }
@@ -134,13 +153,15 @@ function spread(q: Piece[]): Piece[] {
 }
 
 /** One aircraft on the ground, moving along its path. */
-export interface Mover { id: string; path: Path; s: number; v: number; /** Half its length. */ half: number; span: number; /** Braking on the runway after landing. */ brake: number; /** Next piece of taxiway it does not have yet. */ next: number; held: number[]; /** It may not pass this point until told to. */ stop: number; /** Seconds left standing still: being pushed, starting engines. */ wait: number; heading: number; still: number; last: Map<number, Int16Array> }
+export interface Mover { id: string; path: Path; s: number; v: number; /** Half its length. */ half: number; span: number; /** Braking on the runway after landing. */ brake: number; /** Next piece of taxiway it does not have yet. */ next: number; held: number[]; /** Its nose may not pass this point, a runway, until told to. */ stop: number; /** Ground control stopped it here: how far its centre may go. */ pause: number; /** Told to hold, rather than just waiting for its route. */ halted: boolean; /** Seconds left standing still: being pushed, starting engines. */ wait: number; heading: number; still: number; last: Map<number, Int16Array> }
 
 /** Moves everyone. An aircraft reserves the pieces of taxiway ahead of it, and gets the next one only if afterwards all of them can still reach the end of their routes one by one. That rule is what makes a deadlock impossible. */
 export class GroundTraffic {
+  /** Without this, aircraft go wherever the way ahead is free, and it is up to the player that they do not block each other. */ strict = true;
+  /** Nobody is pushed back while someone has been held up for long. Only where no player decides about that. */ patient = true;
   movers: Mover[] = []; private owner: (Mover | null)[];
   constructor(readonly net: GroundNet) { this.owner = new Array(net.cellCount).fill(null); }
-  add(id: string, path: Path, s: number, v: number, size: { lengthM: number; spanM: number }, brake: number): Mover { const m: Mover = { id, path, s, v, half: size.lengthM / 2, span: size.spanM, brake, next: 0, held: [], stop: Infinity, wait: 0, heading: 0, still: 0, last: new Map() }; this.movers.push(m); m.heading = this.headingOf(m); return m; }
+  add(id: string, path: Path, s: number, v: number, size: { lengthM: number; spanM: number }, brake: number): Mover { const m: Mover = { id, path, s, v, half: size.lengthM / 2, span: size.spanM, brake, next: 0, held: [], stop: Infinity, pause: Infinity, halted: false, wait: 0, heading: 0, still: 0, last: new Map() }; this.movers.push(m); m.heading = this.headingOf(m); return m; }
   remove(m: Mover) { for (const c of m.held) if (this.owner[c] === m) this.owner[c] = null; m.held = []; this.movers = this.movers.filter(o => o !== m); }
   /** Another way to go, for an aircraft that has not reserved any taxiway yet. */
   reroute(m: Mover, path: Path) { if (m.held.length) return; m.path = path; m.s = 0; m.next = 0; m.last.clear(); }
@@ -158,9 +179,43 @@ export class GroundTraffic {
     m.path.cells.forEach((c, i) => { const near = this.net.near[c.id], gaps = this.net.gaps[c.id]; for (let k = 0; k < near.length && gaps[k] < apart; k++) last![near[k]] = i; }); return last;
   }
   /** Could everyone still get to the end of their route, one after another? */
-  private safe(first: Mover) {
-    if (this.clearToEnd(first)) return true; const gone = new Set<Mover>(); let left = this.movers.filter(m => m.held.length);
-    while (left.length) { const go = left.filter(m => this.clearToEnd(m, gone)); if (!go.length) return false; for (const m of go) gone.add(m); left = left.filter(m => !gone.has(m)); } return true;
+  private safe(first: Mover) { return !this.strict || this.clearToEnd(first) || !this.locked().length; }
+  /** Those who could never reach the end of their route, whatever order they went in. */
+  locked(without?: Mover): Mover[] {
+    const gone = new Set<Mover>(without ? [without] : []); let left = this.movers.filter(m => m.held.length && m !== without);
+    while (left.length) { const go = left.filter(m => this.clearToEnd(m, gone)); if (!go.length) break; for (const m of go) gone.add(m); left = left.filter(m => !gone.has(m)); } return left;
+  }
+  /** Who has the next piece of taxiway this one needs, or whom it lets pass first. */
+  blockedBy(m: Mover): Mover | null {
+    const c = m.path.cells[m.next]; if (!c) return null; const near = this.net.near[c.id], gaps = this.net.gaps[c.id]; for (let k = 0; k < near.length; k++) { const o = this.owner[near[k]]; if (o && o !== m && gaps[k] < (m.span + o.span) / 2 + WINGTIPS) return o; }
+    if (!this.strict || this.owner[c.id] === m) return null; this.owner[c.id] = m; m.held.push(c.id); m.next++; const left = this.clearToEnd(m) ? [] : this.locked(); m.held.pop(); m.next--; this.owner[c.id] = null; return left.find(o => o !== m) ?? null;
+  }
+  /** Who has taxiway that this path needs before the given point. */
+  inTheWay(p: Path, upTo: number, span: number): Mover | null { for (const c of p.cells) { if (c.s0 > upTo) break; const near = this.net.near[c.id], gaps = this.net.gaps[c.id]; for (let k = 0; k < near.length; k++) { const o = this.owner[near[k]]; if (o && gaps[k] < (span + o.span) / 2 + WINGTIPS) return o; } } return null; }
+  /** How far along its path it has reserved. */
+  reach(m: Mover) { return Math.max(m.s + m.half, m.held.length ? m.path.cells[m.next - 1].s1 + 1 : 0); }
+  /** Puts an aircraft on another path, at s. Refuses, and changes nothing, if that could lock someone in. */
+  change(m: Mover, path: Path, s: number, tryOnly = false): boolean {
+    const old = { path: m.path, s: m.s, next: m.next, held: m.held, last: m.last }, ahead = this.reach(m) - m.s, put = (on: Mover | null) => { for (const c of m.held) this.owner[c] = on; };
+    put(null); Object.assign(m, { path, s, next: 0, held: [], last: new Map() }); while (m.next < path.cells.length && path.cells[m.next].s1 + 1 < s - m.half) m.next++;
+    const ok = this.reserve(m, s + ahead, true); if (ok && !tryOnly) return true; put(null); Object.assign(m, old); put(m); return ok;
+  }
+  /** Every place where these two could end up blocking each other, each needing taxiway the other one stands on. For each: the pieces both need next, and the last ones of that stretch. */
+  private locks(a: Mover, b: Mover, first: boolean): { i: number; j: number; i1: number; j1: number }[] {
+    const ca = a.path.cells, cb = b.path.cells, apart = (a.span + b.span) / 2 + WINGTIPS, at = b.path.index ??= index(cb), ja = Math.max(0, a.next - a.held.length), jb = Math.max(0, b.next - b.held.length), out: ReturnType<GroundTraffic['locks']> = [];
+    const hits: number[][] = ca.map(() => []), back: number[][] = cb.map(() => []); for (let i = ja; i < ca.length; i++) { const near = this.net.near[ca[i].id], gaps = this.net.gaps[ca[i].id]; for (let k = 0; k < near.length && gaps[k] < apart; k++) for (const j of at.get(near[k]) ?? []) if (j >= jb) { hits[i].push(j); back[j].push(i); } }
+    // The first piece still under the tail when the nose is on each piece.
+    const tails = (c: Path['cells'], half: number, from: number) => { let t = from; return c.map((v, i) => { while (t < i && c[t].s1 < v.s0 - 2 * half) t++; return Math.min(t, i); }); }, ta = tails(ca, a.half, ja), tb = tails(cb, b.half, jb), end = (h: number[][], i: number) => { while (h[i + 1]?.length) i++; return i; };
+    for (let i = ja; i < ca.length - 1; i++) for (const under of hits[i + 1]) for (let j = under; j < cb.length - 1 && tb[j] <= under; j++) {
+      if (!back[j + 1].some(v => v <= i && v >= ta[i])) continue; let free = true; for (let v = ta[i]; free && v <= i; v++) if (hits[v].some(h => h <= j && h >= tb[j])) free = false; if (!free) continue;
+      const i1 = end(hits, i + 1), j1 = end(back, j + 1); out.push({ i: i + 1, j: j + 1, i1, j1 }); if (first) return out; i = i1; break; } return out;
+  }
+  /** Could these two ever lock each other in? */
+  couldLock(a: Mover, b: Mover) { return this.locks(a, b, true).length > 0; }
+  /** Two aircraft that will meet nose to nose if they carry on as planned: in how many seconds, and on which piece. Neither gets through the stretch they share before the other one enters it. */
+  meet(a: Mover, b: Mover): { seconds: number; cell: number } | null {
+    const when = (m: Mover, s: number) => s <= m.s ? 0 : m.halted && s > m.pause + 1 ? Infinity : secondsBetween(m.path, m.s, s) + m.wait + (s > m.pause + 1 ? 15 : 0) + (s + m.half > m.stop ? 40 : 0);
+    let best: { seconds: number; cell: number } | null = null; for (const k of this.locks(a, b, false)) { const ca = a.path.cells, cb = b.path.cells, inA = when(a, ca[k.i].s0 - a.half), outA = when(a, ca[k.i1].s1 + a.half), inB = when(b, cb[k.j].s0 - b.half), outB = when(b, cb[k.j1].s1 + b.half), seconds = Math.max(inA, inB); if (seconds < Infinity && inA < outB && inB < outA && (!best || seconds < best.seconds)) best = { seconds, cell: ca[k.i].id }; } return best;
   }
   /** Reserves taxiway up to this point. With `all`, either the whole stretch or nothing. */
   reserve(m: Mover, upTo: number, all = false): boolean {
@@ -174,13 +229,13 @@ export class GroundTraffic {
   }
   /** Could it get through to this point now? Nothing is reserved. */
   roomTo(m: Mover, upTo: number) { const from = m.next, had = m.held.length, ok = this.reserve(m, upTo, true); if (ok) { for (const id of m.held.splice(had)) if (!m.held.includes(id)) this.owner[id] = null; m.next = from; } return ok; }
-  step(dt: number) { this.jam = this.movers.some(m => m.still > 120 && m.s + m.half < m.stop - 5 && m.held.length && !this.atGate(m)); for (const m of this.movers) if (!this.jam || !this.atGate(m)) this.move(m, dt); }
+  step(dt: number) { this.jam = this.patient && this.movers.some(m => m.still > 120 && m.pause === Infinity && m.s + m.half < m.stop - 5 && m.held.length && !this.atGate(m)); for (const m of this.movers) if (!this.jam || !this.atGate(m)) this.move(m, dt); }
   /** Someone has been held up for two minutes: nobody else is pushed back until they are moving again. */
   private jam = false; private atGate(m: Mover) { return m.path.cusp !== null && m.s < m.path.cusp && !m.held.length; }
   private move(m: Mover, dt: number) {
     const p = m.path, turnBack = p.cusp !== null && m.s < p.cusp; m.still = m.v < 0.2 ? m.still + dt : 0; if (m.wait > 0) { m.wait -= dt; return; }
     const brake = m.v > TAXI * 1.4 ? Math.max(BRAKE, m.brake) : BRAKE; this.reserve(m, m.s + m.half + m.v * m.v / 2 / brake + 25);
-    const free = m.next < p.cells.length ? p.cells[m.next].s0 - 4 : Infinity, end = Math.min(p.length - m.half, free - m.half, m.stop - m.half, turnBack ? p.cusp! : Infinity), room = end - m.s;
+    const free = m.next < p.cells.length ? p.cells[m.next].s0 - 4 : Infinity, end = Math.min(p.length - m.half, free - m.half, m.stop - m.half, m.pause, turnBack ? p.cusp! : Infinity), room = end - m.s;
     const i = clamp(m.s / STEP, 0, p.v.length - 1), k = Math.floor(i), top = p.v[k] + (p.v[Math.min(k + 1, p.v.length - 1)] - p.v[k]) * (i - k), want = room <= 0.05 ? 0 : Math.min(Math.max(top, 0.8), Math.sqrt(2 * brake * 0.85 * room) + 0.15, turnBack ? Math.sqrt(2 * 0.3 * Math.max(0, p.cusp! - m.s)) + 0.15 : Infinity);
     m.v = want >= m.v ? Math.min(want, m.v + 0.5 * dt) : room <= 0.05 ? 0 : Math.max(want, m.v - (m.v > TAXI * 1.4 ? m.brake : 1.6) * dt); m.s = Math.min(m.s + m.v * dt, Math.max(m.s, end));
     if (turnBack && m.s >= p.cusp! - 0.3) { m.s = p.cusp! + 0.01; m.v = 0; m.wait = 25; }

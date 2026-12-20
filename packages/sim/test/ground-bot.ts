@@ -1,0 +1,21 @@
+// Plays Ground. In relaxed mode it approves whatever may go. In realistic mode it plans: an aircraft leaves only if its route can lock with nobody who is under way, with another route or a short wait otherwise.
+import { Ground, GroundNet, makeTowerTraffic, type Airport, type Fleet, type Mover, type TowerFlight, type TowerRules, type TowerShiftData, type Via } from '../src';
+
+export interface GroundRun { s: Ground; /** The longest anyone under way stood still, in seconds. */ stuck: number; stuckWho: string; most: number }
+export function playGround(airport: Airport, net: GroundNet, rules: TowerRules, data: TowerShiftData, fleet: Fleet, airlines: Record<string, string>, seed: number, realistic: boolean, careful = realistic, limit = 4 * 3600, watch?: (s: Ground) => void): GroundRun {
+  const gates = net.gates(data.departures.map(d => d.runway)), s = new Ground(airport, net, rules, data, fleet, makeTowerTraffic(data, airport, fleet, rules, airlines, gates, seed), seed, realistic); let stuck = 0, stuckWho = '', most = 0; /** Who has been sent off, and past which taxiways. */ const under = new Map<string, Via[]>();
+  const choices = (f: TowerFlight): Via[][] => f.plan.arriving ? f.plan.runway === '24' ? [[], ['N7M'], ['N6M'], ['N8M'], ['N7M', 'NP2'], ['N8M', 'NP2']] : [[], ['SP2'], ['SP1']] : f.plan.runway === '25R' ? [[], ['NP1'], ['NP2'], ['N2'], ['N1'], ['NP1', 'N2']] : [[], ['SP1'], ['SP2'], ['S1'], ['S2']];
+  /** Would this route oppose anyone under way? */
+  const ahead = (f: TowerFlight, via: Via[]) => { const way = s.route(f, via); return way && { path: way.path, s: way.s, next: 0, held: [], half: f.a.perf.lengthM / 2, span: f.a.perf.spanM, stop: Infinity, pause: Infinity, wait: 0 } as unknown as Mover; };
+  const clash = (f: TowerFlight, via: Via[]) => { const me = ahead(f, via); return !me || s.flights.some(o => { const sent = under.get(o.a.callsign); if (o === f || !sent || o.reached) return false; const other = o.mover ?? ahead(o, sent); return !!other && s.traffic.couldLock(me, other); }); }; // a crew that has not answered yet counts too
+  while (!s.over && s.time < limit) {
+    s.step(); if (s.ticks % 4) continue; watch?.(s); most = Math.max(most, s.traffic.movers.length);
+    for (const f of s.flights) if (f.mover && ['taxi in', 'taxi out', 'crossing'].includes(f.stage) && !f.asks && !f.reached && f.mover.still > stuck) { stuck = f.mover.still; stuckWho = `${f.a.callsign} ${f.stage} at ${Math.round(s.time)} s`; }
+    for (const f of [...s.flights].sort((a, b) => Number(b.plan.arriving) - Number(a.plan.arriving) || a.since - b.since)) {
+      if (!f.asks || f.want || careful && (s.ticks / 4 + Math.round(f.plan.at)) % 4) continue; const id = f.a.callsign;
+      if (f.asks === 'taxi' && under.has(id)) { s.command(id, [{ taxi: [] }]); continue; } const via = careful ? choices(f).find(v => !clash(f, v)) : []; if (!via) continue;
+      if (!s.command(id, [f.asks === 'push' ? { push: via } : { taxi: via }])) under.set(id, via);
+    }
+  }
+  return { s, stuck, stuckWho, most };
+}

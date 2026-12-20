@@ -32,7 +32,7 @@ describe('typed commands', () => {
     ok('GIA412 H230', [{ heading: 231 }]); ok('GIA412 A30', [{ altitude: 3000 }]); ok('GIA412 S180', [{ speed: 180 }]); ok('GIA412 D IMU', [{ direct: 'IMU' }]);
     ok('GIA412 APP 25L', [{ approach: '25L' }]); ok('GIA412 HOLD IMU', [{ hold: 'IMU' }]); ok('GIA412 TWR', [{ tower: true }]); ok('GIA412 GA', [{ goAround: true }]); });
   it('chains commands, ignores case and accepts short forms', () => { ok('lni620 h230 a30 s180', [{ heading: 231 }, { altitude: 3000 }, { speed: 180 }], 'LNI620'); ok('412 h 90 app24', [{ heading: 91 }, { approach: '24' }]); ok('a3000 hold', [{ altitude: 3000 }, { hold: null }]); });
-  it('says what is wrong', () => { for (const [line, why] of [['', 'Type a command'], ['XYZ999 H230', 'not on the radar'], ['620 H230', 'More than one'], ['999 H230', 'numbered 999'], ['H400', 'not a heading'], ['H', 'needs a number'], ['D ABC', 'needs a fix'], ['APP 07L', 'runway in use'], ['FLY', 'not a command'], ['GIA412', 'What should'], ['TAXI T3', 'later phase']])
+  it('says what is wrong', () => { for (const [line, why] of [['', 'Type a command'], ['XYZ999 H230', 'not on the radar'], ['620 H230', 'More than one'], ['999 H230', 'numbered 999'], ['H400', 'not a heading'], ['H', 'needs a number'], ['D ABC', 'needs a fix'], ['APP 07L', 'runway in use'], ['FLY', 'not a command'], ['GIA412', 'What should'], ['TAXI T3', 'is for Ground']])
     expect((parseCommand(line, c) as { error: string }).error).toContain(why); });
 });
 describe('pilots', () => {

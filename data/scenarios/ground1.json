@@ -1,0 +1,16 @@
+{
+  "id": "G1", "name": "Push and taxi", "position": "Ground South", "ground": true,
+  "teaches": "Pushbacks and routes around Terminal 1",
+  "brief": [
+    "Eight aircraft come in from 25L and eight go out to it. Tower looks after the runway.",
+    "Approve each pushback when the taxilane behind the gate is free, then send the aircraft to S1 or S2.",
+    "The aprons have one lane. Two aircraft going opposite ways cannot pass each other there."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 1,
+  "arrivals": [
+    { "runway": "25L", "flights": 8, "perHour": 14, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }] }
+  ],
+  "departures": [
+    { "runway": "25L", "flights": 8, "perHour": 14, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }] }
+  ]
+}
