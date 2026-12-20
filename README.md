@@ -16,6 +16,8 @@ For entertainment only, not for navigation.
     npm run check    # type check
     npm run build    # writes dist/index.html, the whole game as one page
 
+Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
+
 ## Radar commands
 
 Select an aircraft, then use the gauges, the map or the command line. Several typed commands can share one line.
