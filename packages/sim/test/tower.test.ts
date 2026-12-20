@@ -83,6 +83,11 @@ describe('tower rules', () => {
     const s = open([plan('GIA1', 'A320', '25R', 60, false, '12'), plan('BTK2', 'A320', '24', 200, true)], false); s.step(); expect(s.find('GIA1')!.due).toBe(Infinity); stage(s, 'GIA1', 'holding'); const f = s.find('GIA1')!; expect(f.due).toBeCloseTo(s.time + 240, 0); expect(s.latePoints(f)).toBe(0);
     until(s, () => s.find('BTK2')); expect(s.find('BTK2')!.due).toBe(Infinity); s.command('BTK2', [{ land: true }]); stage(s, 'BTK2', 'landing'); expect(s.find('BTK2')!.due).toBeGreaterThan(s.time + 150); until(s, () => s.time >= f.due + 31); expect(s.latePoints(f)).toBe(3);
   });
+  it('pause the late clock of a departure while the rules block its take-off, and only then', () => {
+    const s = open([plan('GIA1', 'A320', '25R', 60, false, '12'), plan('BTK2', 'A320', '24', 260, true)], false); stage(s, 'GIA1', 'holding'); const f = s.find('GIA1')!, due = f.due; until(s, () => s.rule(f, { takeOff: true })); expect(f.due - due).toBeLessThan(1.5);
+    s.command('BTK2', [{ land: true }]); const t0 = s.time; until(s, () => !s.rule(f, { takeOff: true })); const blocked = s.time - t0; expect(blocked).toBeGreaterThan(60); expect(Math.abs(f.due - due - blocked)).toBeLessThan(2.5); expect(s.latePoints(f)).toBe(0);
+    until(s, () => s.find('BTK2')?.stage === 'holding'); const open2 = f.due; until(s, () => s.time > open2 + 31); expect(f.paused).toBe(false); expect(f.due).toBe(open2); expect(s.latePoints(f)).toBe(3); // the player could have cleared it all this time
+  });
   it('let the player take back a clearance that has not been used', () => { const s = pair(700, false); s.command('GIA1', [{ takeOff: true }, { holdPosition: true }]); const t0 = s.time; until(s, () => s.time > t0 + 20); expect(s.find('GIA1')!.stage).toBe('lined up'); expect(s.command('GIA1', [{ takeOff: true }])).toBeNull(); stage(s, 'GIA1', 'rolling'); });
 });
 

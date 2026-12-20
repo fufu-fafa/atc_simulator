@@ -20,7 +20,7 @@ export interface TowerPlan { at: number; callsign: string; spoken: string; type:
 export type Stage = 'final' | 'landing' | 'taxi in' | 'crossing' | 'around' | 'stand' | 'push' | 'taxi out' | 'holding' | 'lining up' | 'lined up' | 'rolling' | 'airborne';
 export type Told = 'land' | 'cross' | 'lineUp' | 'takeOff' | 'push' | 'taxi' | 'hold';
 export interface TowerFlight {
-  a: Aircraft; plan: TowerPlan; stage: Stage; mover?: Mover; /** Shift time by which it should be at its gate, or in the air. Infinity until it has landed, or has reached its runway. */ due: number;
+  a: Aircraft; plan: TowerPlan; stage: Stage; mover?: Mover; /** Shift time by which it should be at its gate, or in the air. Infinity until it has landed, or has reached its runway. */ due: number; /** Its late clock stands still: the rules block its take-off now. */ paused: boolean;
   /** What the player has cleared, from the moment it is sent, and what the crew already acts on. */ told: Set<Told>; acts: Set<Told>;
   /** Name of the holding point or crossing it uses. */ point: string; /** Shift time its stage began. */ since: number; messages: number; queue: { at: number; instructions: FieldInstruction[] }[];
   /** In a Ground shift: what it asks for, the route it has been told but not started, and whether it is in line for its runway. */ asks: 'push' | 'taxi' | null; want: Route | null; reached: boolean;
@@ -196,7 +196,7 @@ export class Tower extends Session<FieldInstruction> {
   }
   protected arrivals() {
     while (this.coming[0] && this.coming[0].start <= this.time) {
-      const c = this.coming.shift()!, p = c.plan, f: TowerFlight = { a: null!, plan: p, stage: 'final', due: Infinity, told: new Set(), acts: new Set(), point: '', since: this.time, messages: 0, queue: [], asks: null, want: null, reached: false };
+      const c = this.coming.shift()!, p = c.plan, f: TowerFlight = { a: null!, plan: p, stage: 'final', due: Infinity, paused: false, told: new Set(), acts: new Set(), point: '', since: this.time, messages: 0, queue: [], asks: null, want: null, reached: false };
       if (p.arriving) {
         f.a = this.onFinal(p); f.plan = { ...p, gate: this.freeGate(p) }; this.flights.push(f); this.checkIn(f); continue;
       }
@@ -290,9 +290,12 @@ export class Tower extends Session<FieldInstruction> {
       if (f.stage === 'final') { const along = this.out(f), eta = along / Math.max(60, a.groundSpeed) * 3600, why = !f.acts.has('land') && along < 1.5 ? 'no landing clearance' as const : along < 1 && a.phase !== 'flare' && this.busyFor(f) > Math.max(0, eta - 2) ? 'runway still occupied' as const : null; if (why) { goAround(a, this.airport, why); this.wentAround(f); } }
       if (f.stage === 'airborne' && a.altitude > 1500) { this.done(f, 'in the air'); this.radio('Tower', `${f.plan.spoken}, contact Jakarta Departure.`, a.callsign); this.flights = this.flights.filter(o => o !== f); }
       if (f.stage === 'around' && this.time - f.since > 75) this.again(f);
+      f.paused = this.blocked(f); if (f.paused) f.due++;
     }
     this.incursions(); if (!this.over && !this.coming.length && !this.flights.length) this.over = 'complete';
   }
+  /** Is it at its runway, but could not be cleared for take-off now without breaking a rule? Then waiting is not the player's fault. */
+  protected blocked(f: TowerFlight) { return !f.plan.arriving && f.due < Infinity && ['holding', 'lining up', 'lined up'].includes(f.stage) && !f.told.has('takeOff') && !!this.rule(f, { takeOff: true }); }
   /** Arrival takes a missed approach back and brings it round again, into the next gap that is long enough. */
   protected again(f: TowerFlight) {
     this.flights = this.flights.filter(o => o !== f); const p = f.plan, t = this.secondsOnFinal(p), others = [...this.flights.filter(o => o.stage === 'final' && o.plan.runway === p.runway).map(o => this.time + this.out(o) / 145 * 3600), ...this.coming.filter(c => c.plan.arriving && c.plan.runway === p.runway).map(c => c.plan.at)]; let at = this.time + t + 240;

@@ -54,7 +54,7 @@ Every flight has a strip with buttons for what you can say to it now. The same b
 - **Wake:** 90 seconds between take-offs, 120 behind a heavy and 180 behind an A380. Departures wait at two holding points (N1 and N2, or S1 and S2), so you can choose who goes first.
 - **Crossing 25R:** only while no one is taking off or cleared to.
 - **Relaxed mode:** a clearance that would break a rule is held back, and the strip says why. **Realistic mode:** it goes out, and breaking the rule costs 500 points. The third time, or a collision, ends the shift.
-- **Score:** as on the radar. Late means more than 2½ minutes over the normal taxi time to the gate, or more than 4 minutes from reaching the runway to passing 1,500 ft. The strip shows the time each flight is due.
+- **Score:** as on the radar. Late means more than 2½ minutes over the normal taxi time to the gate, or more than 4 minutes from reaching the runway to passing 1,500 ft. A departure's clock is paused while the rules block its take-off, so only time when you could have cleared it counts. The strip shows the time each flight is due, or that its clock is paused.
 
 ## Ground commands
 
