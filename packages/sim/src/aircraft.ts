@@ -7,7 +7,7 @@ export interface Performance {
   climbFpm: number; bankDeg: number; brakingMps2: number;
 }
 export interface Wind { surface: number[]; at10000: number[] }
-export type Phase = 'takeoff' | 'vectors' | 'localizer' | 'glide' | 'flare' | 'rollout' | 'stopped';
+export type Phase = 'takeoff' | 'vectors' | 'localizer' | 'glide' | 'flare' | 'rollout' | 'stopped' | 'taxi';
 
 /** A point to fly to. With a hold, the aircraft then circles it: right turns, one minute out. */
 export interface Direct { name: string; x: number; y: number; hold?: { inbound: number | null; leg: 'to' | 'out'; seconds: number } }
@@ -43,7 +43,7 @@ const finalSpeed = (along: number, p: Performance) => along > 10.7 ? 210 : along
 
 export function stepAircraft(a: Aircraft, airport: Airport, wind: Wind, dt: number, realistic = false): AircraftEvent[] {
   const ev: AircraftEvent[] = [], p = a.perf;
-  if (a.phase === 'stopped') return ev;
+  if (a.phase === 'stopped' || a.phase === 'taxi') return ev; // taxiing aircraft are moved by ground.ts
   const end: RunwayEnd | undefined = a.cleared.approach ? airport.ends[a.cleared.approach] : undefined;
   if (a.phase === 'takeoff') { takeOff(a, airport.ends[a.takeoff!.runway], dt, ev); return ev; }
   if (a.phase === 'rollout') { rollout(a, end!, dt, ev); return ev; }

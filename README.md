@@ -1,6 +1,9 @@
 # CGK ATC simulator
 
-Phase 2: you are Jakarta Arrival and, in shift 4, Jakarta Departure too. Guide airliners onto runways 24 and 25L, climb departures from 25R out through them, keep everyone apart, and finish the shift with a score. There are four shifts, each in a relaxed or a realistic mode.
+Phase 3, first part. There are two places to work, each in a relaxed or a realistic mode:
+
+- **Radar (shifts 1 to 4):** you are Jakarta Arrival and, in shift 4, Jakarta Departure too. Guide airliners onto runways 24 and 25L, climb departures from 25R out through them, and keep everyone apart.
+- **Tower (shifts T1 to T4):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves; ground control comes later.
 
 For entertainment only, not for navigation.
 
@@ -8,11 +11,11 @@ For entertainment only, not for navigation.
 
     npm install
     npm run dev      # opens a local version that reloads as you edit
-    npm test         # flight, commands, separation, traffic, and a bot that plays every shift
+    npm test         # flight, commands, separation, traffic, taxiing, and bots that play every shift
     npm run check    # type check
     npm run build    # writes dist/index.html, the whole game as one page
 
-## Commands
+## Radar commands
 
 Select an aircraft, then use the gauges, the map or the command line. Several typed commands can share one line.
 
@@ -30,7 +33,29 @@ Select an aircraft, then use the gauges, the map or the command line. Several ty
 
 The callsign can be left out for the selected aircraft, or shortened to its number. Space pauses, Enter sends, Escape clears.
 
-## Rules
+## Tower commands
+
+Every flight has a strip with buttons for what you can say to it now. The same buttons appear on the map beside the aircraft you select.
+
+| Action | Typed |
+| --- | --- |
+| Clear to land | `GIA412 LAND` |
+| Cross the runway | `GIA412 X25R` |
+| Line up and wait | `LNI620 LU` |
+| Clear for take-off | `LNI620 TO` |
+| Take back a clearance that has not been used | `LNI620 HOLD` |
+| Go around | `GIA412 GA` |
+
+## Tower rules
+
+- **Landing:** clear each one before 1.5 NM, and keep its runway free by 1 NM, or the crew goes around. Arrival brings it back a few minutes later.
+- **Take-off:** the next landing must be at least 3 NM away when the roll starts. On 25R that means landings on 24, since the two runways are only 500 m apart, and the last one there must have slowed to 60 kt.
+- **Wake:** 90 seconds between take-offs, 120 behind a heavy and 180 behind an A380. Departures wait at two holding points (N1 and N2, or S1 and S2), so you can choose who goes first.
+- **Crossing 25R:** only while no one is taking off or cleared to.
+- **Relaxed mode:** a clearance that would break a rule is held back, and the strip says why. **Realistic mode:** it goes out, and breaking the rule costs 500 points. The third time, or a collision, ends the shift.
+- **Score:** as on the radar. Late means more than 2½ minutes over the normal taxi time to the gate, or more than 4 minutes after being ready for take-off.
+
+## Radar rules
 
 - **Separation:** 3 NM or 1,000 ft, and the ICAO wake gaps behind heavier aircraft. 24 and 25L count as independent once both aircraft are on final. An amber dashed circle means a conflict within 60 seconds; a red square means separation is lost. The third loss ends the shift.
 - **Realistic mode:** aircraft pick up final only within 25 NM and the glide path within 10 NM, join at 30° or less, and need 2 NM level first. Relaxed mode has no range limit and allows 45°.
@@ -41,10 +66,10 @@ The callsign can be left out for the selected aircraft, or shortened to its numb
 
 ## Folders
 
-- `packages/sim`: the simulation. `shift.ts` runs a whole shift; `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
-- `packages/app`: the radar map, side view and controls, drawn on canvas.
+- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground.ts` the taxiing. An aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
+- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, `field.ts` the airport map, `desk.ts` the Tower strips and runway board.
 - `data`: airport, aircraft and scenario files.
-- `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files.
+- `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap.
 
 ## Where the data comes from
 
@@ -53,6 +78,9 @@ The callsign can be left out for the selected aircraft, or shortened to its numb
 | Runway ends, lengths, elevations | SkyVector, cross-checked with OurAirports | The two agree within 40 m |
 | Radio beacons, Halim runway | OurAirports | Public domain |
 | Coastline | Natural Earth 1:10m | Public domain, simplified |
+| Taxiways, aprons, terminals, gates, holding points | © OpenStreetMap contributors | Open Database Licence: keep the credit on the map, and share changes to `ground.json` under the same licence. 61 of 78 numbered gates are used; the rest have no usable line on the map |
+| Which airline uses which terminal | Game values | Approximate, since airlines move often |
+| Tower distances, times and crossings | Game plan and game values | In `tower.json` |
 | A320 speeds and rates | OpenAP kinematic set (LGPL) | Rounded; measured from real flights |
 | Turning points on each route | Invented | Replace with published arrival fixes from the AIP |
 | Other aircraft types | Game plan | Approximate; not yet checked against a published set |

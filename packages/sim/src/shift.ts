@@ -4,7 +4,7 @@ import { clearVisual, copyAircraft, goAround, stepAircraft, trueAirspeed, type A
 import type { Instruction } from './commands';
 import { bearing, distance, move, norm360, turn } from './geo';
 import { check, established, findAlerts, onGround, wakeGap, type Alert } from './rules';
-import { TICK } from './sim';
+import { FREE_MESSAGES, MAX_LOSSES, POINTS, Session, spokenRunway, TICK } from './session';
 import { random, tooBigFor, type Arrival, type Departure, type Fleet, type Plan, type ShiftData } from './traffic';
 
 export interface Flight {
@@ -18,33 +18,22 @@ export interface Flight {
   spacing?: { gap: number; need: number };
   queue: { at: number; instructions: Instruction[] }[];
 }
-export interface ShiftLine { time: number; from: 'Arrival' | 'Tower' | 'pilot' | 'note' | 'alert'; text: string; callsign?: string }
 /** A time the minimum was broken, for the summary. */
 export interface Loss { time: number; a: string; b: string; gap: number; need: number; vertical: number; cause: string | null }
-export type ScoreKind = 'landed' | 'departed' | 'tight' | 'delay' | 'commands' | 'goAround' | 'loss' | 'left';
-export interface PlayerEntry { tick: number; callsign: string; instructions: Instruction[] }
 
-const POINTS = { landed: 100, departed: 100, tight: 50, delayPer10s: -1, extraCommand: -5, goAround: -150, loss: -500, left: -150 };
-const FREE_MESSAGES = 6, MAX_LOSSES = 3, RUNWAY_SECONDS = 67, EDGE_NM = 65;
-const ft = (n: number) => `${n.toLocaleString('en-US')} feet`, spokenRunway = (r: string) => r.replace('L', ' left').replace('R', ' right');
+const RUNWAY_SECONDS = 67, EDGE_NM = 65, ft = (n: number) => `${n.toLocaleString('en-US')} feet`;
 
-export class Shift {
-  ticks = 0; flights: Flight[] = []; log: ShiftLine[] = []; alerts: Alert[] = []; losses: Loss[] = [];
-  over: 'complete' | 'losses' | null = null;
-  score: Record<ScoreKind, { count: number; points: number }> = { landed: z(), departed: z(), tight: z(), delay: z(), commands: z(), goAround: z(), loss: z(), left: z() };
-  /** Every player command with its tick: the same list on the same seed gives the same shift. */
-  playerLog: PlayerEntry[] = [];
+export class Shift extends Session<Instruction> {
+  flights: Flight[] = []; alerts: Alert[] = []; losses: Loss[] = [];
   private lastOff: { f: Flight; at: number } | null = null; private ready: Departure[];
   private coming: Arrival[]; private rnd: () => number; private open = new Map<string, { loss: Loss; clear: number }>(); private said = new Map<string, string>();
 
   constructor(readonly airport: Airport, readonly data: ShiftData, readonly fleet: Fleet, traffic: Arrival[], readonly seed: number, readonly realistic: boolean, departures: Departure[] = []) {
-    this.coming = [...traffic]; this.ready = [...departures]; this.rnd = random(seed * 104729 + 7);
+    super(); this.coming = [...traffic]; this.ready = [...departures]; this.rnd = random(seed * 104729 + 7);
   }
-  get time() { return this.ticks * TICK; }
   get waiting() { return this.coming.length; }
   /** Departures waiting at the runway, first in line first. */
   get queue() { return this.ready.filter(d => d.at <= this.time); }
-  get total() { return Math.round(Object.values(this.score).reduce((s, v) => s + v.points, 0)); }
   find(callsign: string | null) { return this.flights.find(f => f.a.callsign === callsign); }
   frame(f: Flight) { return approachFrame(this.airport.ends[f.a.cleared.approach ?? f.runway], f.a.pos); }
   magnetic(t: number) { return Math.round(norm360(t - this.airport.data.variationDeg)) || 360; }
@@ -232,8 +221,5 @@ export class Shift {
     if ('hold' in i) return i.hold ? `hold at ${this.airport.beacons[i.hold].name}` : 'hold at present position';
     return 'control' in i ? 'contact Jakarta Control' : 'tower' in i ? 'contact Tower' : 'go around';
   }
-  private add(k: ScoreKind, points: number) { this.score[k].count++; this.score[k].points += points; }
-  private write(from: ShiftLine['from'], text: string, callsign?: string) { this.log.push({ time: this.time, from, text, callsign }); }
 }
-const z = () => ({ count: 0, points: 0 });
 const say5 = (n: number) => String(Math.max(1, Math.round(n)));

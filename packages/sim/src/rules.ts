@@ -8,7 +8,7 @@ export const RADAR_NM = 3, VERTICAL_FT = 1000;
 const WAKE: Record<string, Record<string, number>> = { J: { H: 5, M: 7, L: 8 }, H: { H: 4, M: 5, L: 6 }, M: { L: 5 } };
 export const wakeGap = (ahead: string, behind: string) => Math.max(RADAR_NM, WAKE[ahead]?.[behind] ?? 0);
 
-export const onGround = (a: Aircraft) => a.phase === 'rollout' || a.phase === 'stopped' || a.phase === 'takeoff';
+export const onGround = (a: Aircraft) => a.phase === 'rollout' || a.phase === 'stopped' || a.phase === 'takeoff' || a.phase === 'taxi';
 /** The final it is established on, or has just gone around from. */
 const finalOf = (a: Aircraft) => ['localizer', 'glide', 'flare'].includes(a.phase) ? a.cleared.approach : a.missed?.runway ?? null;
 export const established = (a: Aircraft) => ['localizer', 'glide', 'flare'].includes(a.phase);

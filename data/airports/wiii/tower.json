@@ -1,0 +1,10 @@
+{
+  "note": "Terminals are approximate: airlines move often. The 3 NM rule, the seconds between take-offs and the allowances are game values. Crossings are the taxiways arrivals from 24 use to get over 25R.",
+  "terminals": { "T1": ["LNI", "CTV", "WON"], "T2": ["BTK", "AWQ"], "T3": ["GIA", "SIA", "CPA", "UAE", "QTR", "KLM", "SVA"] },
+  "finalNm": 12,
+  "takeOffNm": 3,
+  "slowKt": 60,
+  "afterSeconds": { "M": { "M": 90, "H": 90, "J": 90 }, "H": { "M": 120, "H": 90, "J": 90 }, "J": { "M": 180, "H": 120, "J": 90 } },
+  "crossings": { "24": ["N6M", "N7M", "N8M"] },
+  "allowance": { "landedS": 150, "readyS": 240 }
+}

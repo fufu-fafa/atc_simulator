@@ -1,0 +1,12 @@
+{
+  "id": "T1", "name": "Between the landings", "position": "Tower North",
+  "teaches": "Landings on 24, take-offs from 25R and the crossings between them",
+  "brief": [
+    "Ten aircraft land on 24 and ten leave from 25R. Clear each landing before 1.5 NM, or the crew goes around.",
+    "A take-off on 25R may start only while the next landing on 24 is 3 NM or more away and the last one has slowed down.",
+    "Every aircraft that lands on 24 has to cross 25R to reach its gate. Let them cross between take-offs."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 1,
+  "arrivals": [{ "runway": "24", "flights": 10, "perHour": 20, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }] }],
+  "departures": [{ "runway": "25R", "flights": 10, "perHour": 20, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }] }]
+}

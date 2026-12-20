@@ -1,11 +1,11 @@
 import { onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, type Aircraft, type Airport, type Alert, type Flight, type Point, type Shift } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
+import { airliner, drawRunway, placeLabels, type Label } from './shapes';
 
 export interface Trail { pos: Point; alt: number; along: number; time: number; heading: number }
 export interface View { shift: Shift; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null }
 /** What the player did on the map. */
 export interface ScopeEvents { select(id: string): void; heading(id: string, trueDeg: number, done: boolean): void; direct(fix: string): void; hold(fix: string): void; approach(runway: string): void; tower(id: string): void; moved(): void }
-interface Label { id: string; x: number; y: number; w: number; h: number; spot: number }
 const LABEL_W = 92, LABEL_H = 46, SPOTS = [[16, -54], [16, 12], [-108, -54], [-108, 12], [24, -22], [-116, -22], [-46, -66], [-46, 18], [40, -84], [40, 40], [-132, -84], [-132, 40]];
 type G = CanvasRenderingContext2D;
 
@@ -96,7 +96,7 @@ export class Scope {
     for (const s of seen) this.trail(g, c, s.trail, s.f.a.callsign === v.selected, close);
     if (picked) this.intent(g, c, picked, v.draftHeading);
     for (const s of seen) { const level = levelOf(shift.alerts, s.f.a.callsign); this.plane(g, c, s.f.a, s.pos, s.heading, s.f.a.callsign === v.selected, level, close); }
-    this.place(); for (const s of seen) this.label(g, c, s.f, s.alt, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
+    placeLabels(this.labels, this.planes, SPOTS, [LABEL_W, LABEL_H], this.w, this.h); for (const s of seen) this.label(g, c, s.f, s.alt, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
     this.bar(g, c);
   }
   private text(g: G, s: string, x: number, y: number, color: string, size = 13, align: CanvasTextAlign = 'left', bold = false) {
@@ -137,12 +137,7 @@ export class Scope {
   }
   private runway(g: G, c: Colors, [p, q]: Point[], ids: string[], widthM: number) {
     const [x0, y0] = this.at(p), [x1, y1] = this.at(q), len = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), real = widthM / NM_M * this.scale, W = Math.max(2.4, real);
-    g.save(); g.translate(x0, y0); g.rotate(ang); g.fillStyle = c.runway; g.fillRect(0, -W / 2, len, W);
-    if (real > 7) { g.fillStyle = c.mark; const m = this.scale / NM_M;
-      for (let d = 300 * m; d < len - 300 * m; d += 60 * m) g.fillRect(d, -0.6, 32 * m, 1.2);
-      for (const s of [6 * m, len - 36 * m]) for (let i = -4; i < 4; i++) g.fillRect(s, (i + 0.25) * W / 9, 30 * m, W / 18);
-      for (const s of [400 * m, len - 460 * m]) for (const k of [-0.28, 0.16]) g.fillRect(s, k * W, 60 * m, W * 0.12); }
-    g.restore();
+    drawRunway(g, c, x0, y0, len, ang, real, W, this.scale / NM_M);
     if (this.scale > 26 && ids.length) { const o = W / 2 + 16; this.text(g, ids[0], x0 - Math.cos(ang) * o, y0 - Math.sin(ang) * o + 5, c.ink, 14, 'center', true); this.text(g, ids[1], x1 + Math.cos(ang) * o, y1 + Math.sin(ang) * o + 5, c.ink, 14, 'center', true); }
     else if (ids[0] === '07L') { const [x, y] = this.at({ x: -0.6, y: 2 }); this.text(g, 'CGK', x, y - 8, c.ink, 14, 'center', true); }
   }
@@ -176,22 +171,6 @@ export class Scope {
     // Warnings differ in shape as well as colour: a dashed circle soon, a solid square now.
     if (level) { const R = L / 2 + 7; g.strokeStyle = level === 'red' ? c.red : c.amber; g.lineWidth = level === 'red' ? 3 : 2; g.beginPath(); if (level === 'red') g.rect(x - R, y - R, 2 * R, 2 * R); else { g.setLineDash([4, 3]); g.arc(x, y, R, 0, 7); } g.stroke(); g.setLineDash([]); }
   }
-  /** Give each label a spot that does not cover another aircraft or label, and keep it there while it stays clear. */
-  private place() {
-    for (const id of [...this.labels.keys()]) if (!this.planes.has(id)) this.labels.delete(id);
-    const done: Label[] = [];
-    for (const [id, [x, y]] of this.planes) {
-      const old = this.labels.get(id)?.spot ?? 0; let best: Label | null = null, low = Infinity;
-      for (const spot of [old, ...SPOTS.keys()]) {
-        const l: Label = { id, x: x + SPOTS[spot][0], y: y + SPOTS[spot][1], w: LABEL_W, h: LABEL_H, spot }; let cost = spot * 0.05 - (spot === old ? 1 : 0);
-        if (l.x < 4 || l.x + l.w > this.w || l.y < 4 || l.y + l.h > this.h - 4) cost += 20;
-        for (const o of done) if (l.x < o.x + o.w && o.x < l.x + l.w && l.y < o.y + o.h && o.y < l.y + l.h) cost += 10;
-        for (const [other, [px, py]] of this.planes) if (other !== id && px > l.x - 10 && px < l.x + l.w + 4 && py > l.y - 10 && py < l.y + l.h + 10) cost += 6;
-        if (cost < low) { low = cost; best = l; }
-      }
-      done.push(best!); this.labels.set(id, best!);
-    }
-  }
   private label(g: G, c: Colors, f: Flight, alt: number, picked: boolean, level: Alert['level'] | null) {
     const a = f.a, l = this.labels.get(a.callsign)!, [x, y] = this.planes.get(a.callsign)!, ground = onGround(a), color = level === 'red' ? c.red : level === 'amber' ? c.amber : picked ? c.mag : c.ink;
     const ex = clamp(x, l.x - 3, l.x + l.w), ey = clamp(y, l.y, l.y + l.h), d = Math.hypot(ex - x, ey - y); if (d > 10) { g.beginPath(); g.moveTo(x + (ex - x) * 9 / d, y + (ey - y) * 9 / d); g.lineTo(ex, ey); g.strokeStyle = alpha(c.ink, 0.5); g.lineWidth = 1; g.stroke(); }
@@ -207,9 +186,3 @@ export class Scope {
   }
 }
 const levelOf = (alerts: Alert[], id: string) => { const mine = alerts.filter(a => a.a === id || a.b === id); return mine.some(a => a.level === 'red') ? 'red' : mine.length ? 'amber' : null; };
-/** A generic twin-jet outline, nose up, one unit long. */
-function airliner(g: G) {
-  g.beginPath(); g.moveTo(0, -0.5); g.bezierCurveTo(0.06, -0.47, 0.065, -0.38, 0.065, -0.3); g.lineTo(0.065, -0.16); g.lineTo(0.47, 0.12); g.lineTo(0.47, 0.2); g.lineTo(0.065, 0.11);
-  g.lineTo(0.05, 0.31); g.lineTo(0.19, 0.42); g.lineTo(0.19, 0.49); g.lineTo(0, 0.45);
-  g.lineTo(-0.19, 0.49); g.lineTo(-0.19, 0.42); g.lineTo(-0.05, 0.31); g.lineTo(-0.065, 0.11); g.lineTo(-0.47, 0.2); g.lineTo(-0.47, 0.12); g.lineTo(-0.065, -0.16); g.lineTo(-0.065, -0.3); g.bezierCurveTo(-0.065, -0.38, -0.06, -0.47, 0, -0.5); g.closePath();
-}

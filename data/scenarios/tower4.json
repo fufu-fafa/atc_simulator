@@ -1,0 +1,18 @@
+{
+  "id": "T4", "name": "Both towers", "position": "Tower North and South",
+  "teaches": "All three runways at once",
+  "brief": [
+    "Run 24, 25R and 25L together, about 65 movements an hour.",
+    "The two sides do not affect each other, so the hard part is keeping an eye on both.",
+    "An A380 lands on 25L and taxis across the airport to Terminal 3."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 4,
+  "arrivals": [
+    { "runway": "24", "flights": 11, "perHour": 20, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "A333", "weight": 1, "airlines": ["GIA", "CPA", "SVA"] }] },
+    { "runway": "25L", "flights": 7, "perHour": 13, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }], "include": [{ "type": "A388", "airline": "UAE" }] }
+  ],
+  "departures": [
+    { "runway": "25R", "flights": 11, "perHour": 20, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "B77W", "weight": 1, "airlines": ["GIA", "KLM", "QTR"] }] },
+    { "runway": "25L", "flights": 7, "perHour": 13, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }] }
+  ]
+}

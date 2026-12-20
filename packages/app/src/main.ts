@@ -1,7 +1,9 @@
-import { loadAirport, makeDepartures, makeTraffic, norm360, onGround, parseCommand, Shift, TICK, type ArrivalData, type Flight, type Fleet, type Instruction, type PlayerEntry, type ScoreKind, type ShiftData } from '../../sim/src';
+import { GroundNet, loadAirport, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseTower, Shift, TICK, Tower, type ArrivalData, type Flight, type Fleet, type GroundData, type Instruction, type PlayerEntry, type ScoreKind, type ShiftData, type TowerInstruction, type TowerRules, type TowerShiftData } from '../../sim/src';
 import airportData from '../../../data/airports/wiii/airport.json';
 import arrivalData from '../../../data/airports/wiii/arrivals.json';
 import coast from '../../../data/airports/wiii/coast.json';
+import groundData from '../../../data/airports/wiii/ground.json';
+import towerRules from '../../../data/airports/wiii/tower.json';
 import airlines from '../../../data/aircraft/airlines.json';
 import a320 from '../../../data/aircraft/a320.json';
 import b738 from '../../../data/aircraft/b738.json';
@@ -13,23 +15,29 @@ import shift1 from '../../../data/scenarios/shift1.json';
 import shift2 from '../../../data/scenarios/shift2.json';
 import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
+import tower1 from '../../../data/scenarios/tower1.json';
+import tower2 from '../../../data/scenarios/tower2.json';
+import tower3 from '../../../data/scenarios/tower3.json';
+import tower4 from '../../../data/scenarios/tower4.json';
 import { watchColors } from './colors';
+import { BOARD_ROW, Desk } from './desk';
 import { Finals, ROW } from './finals';
 import { headingDial, tape } from './instruments';
 import { Profile } from './profile';
 import { Scope, type Trail } from './scope';
 import { play, sound } from './sound';
 
-interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry[]; speed?: number }
+interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | TowerInstruction>[]; speed?: number }
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4] as unknown as ShiftData[];
+const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
 const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16], fixes = airportData.beacons.map(b => b.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`cgk-${k}`, v); } catch { /* private window: nothing is kept */ } } };
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });
 
-let shift!: Shift, selected: string | null = null, draft = noDraft(), trails = new Map<string, Trail[]>(), speed = 0, owed = 0, written = 0, realistic = store.get('mode') === 'realistic', said: string[] = [], recall = 0, warned = new Set<string>();
-const picked = () => shift.find(selected);
+/** The radar shift, and the Tower shift when that is being played instead. */
+let shift!: Shift, tower: Tower | null = null, selected: string | null = null, draft = noDraft(), trails = new Map<string, Trail[]>(), speed = 0, owed = 0, written = 0, realistic = store.get('mode') === 'realistic', said: string[] = [], recall = 0, warned = new Set<string>();
+const picked = () => shift.find(selected), now = (): Shift | Tower => tower ?? shift;
 const scope = new Scope($<HTMLCanvasElement>('scope'), airport, coast, colors, {
   select, moved: () => showFollow(),
   heading: (id, deg) => { if (selected !== id) select(id); if (!locked()) choose('heading', Math.round(shift.magnetic(deg) / 5) * 5 || 360); },
@@ -39,25 +47,30 @@ const scope = new Scope($<HTMLCanvasElement>('scope'), airport, coast, colors, {
   tower: id => { select(id); handOff(); },
 });
 const profile = new Profile($<HTMLCanvasElement>('profile'), airport, colors), finals = new Finals($<HTMLCanvasElement>('finals'), airport, colors);
+const desk = new Desk(airport, net, colors, { select, moved: () => showFollow(), tell: (id, say) => { select(id); tell(id, [say]); } });
 
 function sweep() {
   for (const f of shift.flights) { const a = f.a, list = trails.get(a.callsign) ?? []; list.push({ pos: { ...a.pos }, alt: a.altitude, along: shift.frame(f).along, time: shift.time, heading: a.heading }); trails.set(a.callsign, list); }
   for (const id of trails.keys()) if (!shift.find(id)) trails.delete(id);
 }
-function step() { const n = shift.flights.length; shift.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
+function step() { if (tower) { tower.step(); return; } const n = shift.flights.length; shift.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
+const makeTower = (data: TowerShiftData, seed: number) => new Tower(airport, net, towerRules as TowerRules, data, fleet, makeTowerTraffic(data, airport, fleet, towerRules as TowerRules, airlines, net.gates(data.departures.map(d => d.runway)), seed), seed, realistic);
+/** Everything on screen that belongs to the shift before. */
+function clear(name: string) { selected = null; draft = noDraft(); trails = new Map(); warned.clear(); owed = written = 0; $('log').replaceChildren(); $('strips').replaceChildren(); $('say').textContent = ''; $('shift-name').textContent = `${name}, ${realistic ? 'realistic' : 'relaxed'}`; }
 function start(id: string, seed: number) {
-  const data = SHIFTS.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures; shift = new Shift(airport, data, fleet, arrivals, seed, realistic, makeDepartures(data, arrivals, airlines, seed));
+  const runways = TOWERS.find(s => s.id === id); document.body.classList.toggle('tower', !!runways); $('position').textContent = runways ? 'CGK tower' : 'CGK approach radar'; $('whole').textContent = runways ? 'Whole airport' : 'Whole area'; $<HTMLInputElement>('line').placeholder = runways ? 'Type a command: LAND, X25R, LU, TO' : 'Type a command: H230 A30 S180';
+  if (runways) { tower = makeTower(runways, seed); clear(runways.name); desk.start(tower); showFollow(); document.body.style.setProperty('--finals', `${tower.runways.length * BOARD_ROW}px`); step(); select(tower.flights[0]?.a.callsign ?? null); return; }
+  tower = null; const data = SHIFTS.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures; shift = new Shift(airport, data, fleet, arrivals, seed, realistic, makeDepartures(data, arrivals, airlines, seed));
   $('col-to').textContent = out ? 'To' : 'Rwy'; $('col-due').textContent = out ? 'Due' : 'Land by';
-  selected = null; draft = noDraft(); trails = new Map(); warned.clear(); owed = written = 0; $('log').replaceChildren(); $('strips').replaceChildren(); $('say').textContent = ''; scope.reset(); showFollow();
-  $('shift-name').textContent = `${data.name}, ${realistic ? 'realistic' : 'relaxed'}`; document.body.style.setProperty('--finals', `${(data.runways.length + (out ? 1 : 0)) * ROW + 4}px`);
+  clear(data.name); scope.reset(); showFollow(); document.body.style.setProperty('--finals', `${(data.runways.length + (out ? 1 : 0)) * ROW + 4}px`);
   $('approaches').innerHTML = data.runways.map(r => `<button data-r="${r}">Clear ${r}</button>`).join('');
   for (const b of $('approaches').children as Iterable<HTMLElement>) b.addEventListener('click', () => { draft.approach = draft.approach === b.dataset.r ? null : b.dataset.r!; panel(); });
   step(); select(shift.flights[0]?.a.callsign ?? null);
 }
 function setSpeed(v: number) { speed = v; for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number((b as HTMLElement).dataset.v) === v)); }
-function select(id: string | null) { if (id !== selected) { selected = id; draft = noDraft(); } panel(); }
+function select(id: string | null) { if (id !== selected) { selected = id; draft = noDraft(); } if (!tower) panel(); }
 /** Sends a message and shows why if it cannot go out. */
-function tell(id: string, list: Instruction[]) { const no = shift.command(id, list); $('say').textContent = no ?? ''; panel(); return !no; }
+function tell(id: string, list: (Instruction | TowerInstruction)[]) { const no = tower ? tower.command(id, list as TowerInstruction[]) : shift.command(id, list as Instruction[]); $('say').textContent = no ?? ''; if (!tower) panel(); return !no; }
 
 // The three gauges, in screen order: speed, heading, altitude, as on an airliner's main display. Heading is magnetic.
 const locked = (f = picked()) => !f || f.tower || f.a.phase === 'flare' || onGround(f.a) || !!f.gone || !!shift.over;
@@ -98,7 +111,7 @@ function drafted(): Instruction[] {
   if (d.heading !== null) c.push({ heading: norm360(d.heading + airport.data.variationDeg) }); if (d.direct) c.push({ direct: d.direct }); if (d.hold !== undefined) c.push({ hold: d.hold });
   if (d.altitude !== null) c.push({ altitude: d.altitude }); if (d.speed !== null) c.push({ speed: d.speed }); if (d.approach) c.push({ approach: d.approach }); return c;
 }
-function send() { const c = drafted(); if (selected && c.length && tell(selected, c)) { draft = noDraft(); panel(); } }
+function send() { if (tower) { const a = desk.usual(tower, selected); if (a && selected) tell(selected, [a.say]); return; } const c = drafted(); if (selected && c.length && tell(selected, c)) { draft = noDraft(); panel(); } }
 $('send').addEventListener('click', send);
 $('hold').addEventListener('click', () => { draft = draft.hold === undefined ? { ...draft, heading: null, direct: null, approach: null, hold: null } : { ...draft, hold: undefined }; panel(); });
 /** Arrivals go to Tower, departures to Control. */
@@ -107,7 +120,7 @@ $('tower').addEventListener('click', handOff);
 $('exit').addEventListener('click', () => { const x = picked()?.exit; if (x) { draft = { ...draft, heading: null, hold: undefined, direct: draft.direct === x ? null : x }; panel(); } });
 $('around').addEventListener('click', () => { if (selected) tell(selected, [{ goAround: true }]); });
 
-const PHASE = { vectors: 'On headings', localizer: 'On final, level', takeoff: 'Taking off', glide: 'On the glide path', flare: 'Landing', rollout: 'Landed, braking', stopped: 'Leaving the runway' };
+const PHASE = { vectors: 'On headings', localizer: 'On final, level', takeoff: 'Taking off', glide: 'On the glide path', flare: 'Landing', rollout: 'Landed, braking', stopped: 'Leaving the runway', taxi: 'Taxiing' };
 const state = (f: Flight) => f.a.missed && f.a.phase === 'vectors' ? 'Going around' : f.exit && f.asked && !shift.notReady(f) ? 'Ready for Control' : f.asked && !f.exit && !f.tower && f.a.phase !== 'vectors' ? 'Ready for Tower' : f.tower && !onGround(f.a) ? 'With Tower' : f.a.phase === 'vectors' && f.a.cleared.direct ? f.a.cleared.direct.hold ? 'Holding' : `Direct ${f.a.cleared.direct.name}` : f.a.phase === 'vectors' && f.a.cleared.approach ? `${f.a.cleared.visual ? 'Visual' : 'Cleared'} ${f.a.cleared.approach}` : f.sighted && f.a.phase === 'vectors' ? 'Runway in sight' : PHASE[f.a.phase];
 const setText = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function panel() {
@@ -141,8 +154,8 @@ function strips() {
 }
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function writeLog() {
-  const el = $('log'); if (written === shift.log.length) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  for (; written < shift.log.length; written++) { const l = shift.log[written], li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'); li.className = l.from; t.textContent = clock(l.time); s.textContent = l.from === 'Tower' ? `Tower: ${l.text}` : l.text; li.append(t, s); el.append(li); if (/^Jakarta (Arrival|Departure)/.test(l.text)) play.checkIn(); }
+  const el = $('log'), log = now().log; if (written === log.length) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  for (; written < log.length; written++) { const l = log[written], li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'); li.className = l.from; t.textContent = clock(l.time); s.textContent = l.from === 'Tower' && !tower ? `Tower: ${l.text}` : l.text; li.append(t, s); el.append(li); if (/^Jakarta (Arrival|Departure)|^Soekarno Tower|request to cross/.test(l.text)) play.checkIn(); if (tower && l.from === 'alert') play.red(); }
   if (stick) el.scrollTop = el.scrollHeight;
 }
 function warnings() {
@@ -153,16 +166,17 @@ function warnings() {
 // Command line: Enter sends, the up arrow brings back earlier lines, Escape clears.
 $('command').addEventListener('submit', e => {
   e.preventDefault(); const box = $<HTMLInputElement>('line'), text = box.value.trim(); if (!text) { send(); return; }
+  if (tower) { const t = parseTower(text, { callsigns: tower.flights.map(f => f.a.callsign), selected }); if ('error' in t) { $('say').textContent = t.error; return; } select(t.callsign); if (tell(t.callsign, t.instructions)) { said.push(text); recall = said.length; box.value = ''; } return; }
   const p = parseCommand(text, { callsigns: shift.flights.map(f => f.a.callsign), selected, fixes, runways: shift.data.runways, variationDeg: airport.data.variationDeg });
   if ('error' in p) { $('say').textContent = p.error; return; } select(p.callsign); if (tell(p.callsign, p.instructions)) { said.push(text); recall = said.length; box.value = ''; }
 });
 $('line').addEventListener('keydown', e => {
-  const box = $<HTMLInputElement>('line'); if (e.key === 'Escape') { box.value = ''; $('say').textContent = ''; draft = noDraft(); box.blur(); panel(); }
+  const box = $<HTMLInputElement>('line'); if (e.key === 'Escape') { box.value = ''; $('say').textContent = ''; draft = noDraft(); box.blur(); if (!tower) panel(); }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); recall = Math.min(said.length, Math.max(0, recall + (e.key === 'ArrowUp' ? -1 : 1))); box.value = said[recall] ?? ''; }
 });
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return; const t = e.target as HTMLElement; if (t.closest?.('input')) return;
-  if (e.key === ' ' && !t.closest?.('button')) { e.preventDefault(); setSpeed(speed ? 0 : 2); } else if (e.key === 'Escape') { draft = noDraft(); panel(); } else if (e.key === 'Enter' && !t.closest?.('button')) send(); else if (/^[a-z0-9]$/i.test(e.key)) $('line').focus();
+  if (e.key === ' ' && !t.closest?.('button')) { e.preventDefault(); setSpeed(speed ? 0 : 2); } else if (e.key === 'Escape') { draft = noDraft(); if (!tower) panel(); } else if (e.key === 'Enter' && !t.closest?.('button')) send(); else if (/^[a-z0-9]$/i.test(e.key)) $('line').focus();
 });
 
 // Shift menu and summary.
@@ -170,58 +184,65 @@ const bestKey = (id: string) => `best-${id}-${realistic ? 'realistic' : 'relaxed
 let resume = 0;
 function openMenu() {
   resume = speed; setSpeed(0); for (const [id, v] of [['relaxed', false], ['realistic', true]] as const) $(id).setAttribute('aria-pressed', String(realistic === v));
-  $('mode-text').textContent = realistic ? 'Aircraft pick up the ILS only within 25 NM and the glide path within 10 NM. Turn them onto final at 30° or less, and fly 2 NM level first. Runway 24 is visual in both modes.' : 'The ILS works at any distance, and crews can turn onto final at up to 45°. Runway 24 is visual in both modes.';
-  $('shifts').innerHTML = SHIFTS.map(s => { const best = store.get(bestKey(s.id)); return `<li><h3>${s.id}. ${s.name}</h3><p class="teach">${s.teaches}</p><ul>${s.brief.map(b => `<li>${b}</li>`).join('')}</ul><div><button data-id="${s.id}">Start shift ${s.id}</button><span>${best === null ? 'Not finished yet' : `Best score ${Number(best).toLocaleString('en-US')}`}</span></div></li>`; }).join('');
-  for (const b of $('shifts').querySelectorAll('button')) b.addEventListener('click', () => { const s = SHIFTS.find(s => s.id === b.dataset.id)!; $<HTMLDialogElement>('menu').close(); start(s.id, s.seed); setSpeed(2); });
-  $('back').hidden = !shift || shift.ticks < 2 || !!shift.over; const m = $<HTMLDialogElement>('menu'); if (!m.open) m.showModal();
+  $('mode-text').textContent = realistic ? 'Aircraft pick up the ILS only within 25 NM and the glide path within 10 NM. Turn them onto final at 30° or less, and fly 2 NM level first. Runway 24 is visual in both modes. In the tower, every clearance goes out, and one that breaks a rule costs 500 points.' : 'The ILS works at any distance, and crews can turn onto final at up to 45°. Runway 24 is visual in both modes. In the tower, a clearance that would break a rule is held back, and the strip says why.';
+  for (const [box, list] of [['radar-shifts', SHIFTS], ['tower-shifts', TOWERS]] as const) {
+    $(box).innerHTML = list.map(s => { const best = store.get(bestKey(s.id)); return `<li><h4>${s.id}. ${s.name}</h4><p class="teach">${s.teaches}</p><ul>${s.brief.map(b => `<li>${b}</li>`).join('')}</ul><div><button data-id="${s.id}">Start shift ${s.id}</button><span>${best === null ? 'Not finished yet' : `Best score ${Number(best).toLocaleString('en-US')}`}</span></div></li>`; }).join('');
+    for (const b of $(box).querySelectorAll('button')) b.addEventListener('click', () => { const s = list.find(s => s.id === b.dataset.id)!; $<HTMLDialogElement>('menu').close(); start(s.id, s.seed); setSpeed(2); });
+  }
+  $('back').hidden = !now() || now().ticks < 2 || !!now().over; const m = $<HTMLDialogElement>('menu'); if (!m.open) m.showModal();
 }
 for (const [id, v] of [['relaxed', false], ['realistic', true]] as const) $(id).addEventListener('click', () => { realistic = v; store.set('mode', id); const r = resume; openMenu(); resume = r; });
 $('open-menu').addEventListener('click', openMenu); $('back').addEventListener('click', () => $<HTMLDialogElement>('menu').close());
-$('menu').addEventListener('close', () => { if (shift.ticks > 1 && !shift.over && !speed) setSpeed(resume); });
+$('menu').addEventListener('close', () => { if (now().ticks > 1 && !now().over && !speed) setSpeed(resume); });
 $('menu').addEventListener('cancel', e => { if ($('back').hidden) e.preventDefault(); });
 const LINES: [ScoreKind, string][] = [['landed', 'Landings'], ['departed', 'Departures handed to Control'], ['tight', 'Gaps close to the minimum'], ['delay', 'Late flights'], ['commands', 'Messages beyond six per flight'], ['goAround', 'Go-arounds'], ['left', 'Flights that left your airspace'], ['loss', 'Separation lost']];
 function finish() {
-  const complete = shift.over === 'complete', key = `best-${shift.data.id}-${shift.realistic ? 'realistic' : 'relaxed'}`, old = store.get(key), record = complete && (old === null || shift.total > Number(old)); if (record) store.set(key, String(shift.total));
-  setSpeed(0); $('end-title').textContent = complete ? `${shift.data.name} finished` : 'Shift ended after three conflicts';
-  $('end-score').textContent = `${shift.total.toLocaleString('en-US').replace('-', '−')} points${record ? old === null ? ', your first finish' : ', a new best' : ''}`;
-  $('end-lines').innerHTML = LINES.filter(([k]) => shift.score[k].count || k === 'landed').map(([k, label]) => `<tr><th scope="row">${label}</th><td>${shift.score[k].count}</td><td>${shift.score[k].points > 0 ? '+' : ''}${shift.score[k].points.toLocaleString('en-US').replace('-', '−')}</td></tr>`).join('');
-  $('end-losses').replaceChildren(...shift.losses.map(l => { const li = document.createElement('li'); li.textContent = `${clock(l.time)}: ${l.a} and ${l.b} came within ${l.gap.toFixed(1)} NM and ${(Math.round(l.vertical / 100) * 100).toLocaleString('en-US')} ft. They needed ${l.need} NM or 1,000 ft.${l.cause ? ` Last message before it: ${l.cause}.` : ''}`; return li; })); $('end-why').hidden = !shift.losses.length;
+  const s = now(), complete = s.over === 'complete', key = `best-${s.data.id}-${s.realistic ? 'realistic' : 'relaxed'}`, old = store.get(key), record = complete && (old === null || s.total > Number(old)); if (record) store.set(key, String(s.total));
+  setSpeed(0); $('end-title').textContent = complete ? `${s.data.name} finished` : s.over === 'collision' ? 'Shift ended: two aircraft collided' : 'Shift ended after three conflicts'; $('end-why').querySelector('h3')!.textContent = tower ? 'Where a runway rule was broken' : 'Where separation was lost';
+  $('end-score').textContent = `${s.total.toLocaleString('en-US').replace('-', '−')} points${record ? old === null ? ', your first finish' : ', a new best' : ''}`;
+  $('end-lines').innerHTML = LINES.filter(([k]) => s.score[k].count || k === 'landed').map(([k, label]) => `<tr><th scope="row">${tower && k === 'departed' ? 'Departures' : tower && k === 'loss' ? 'Runway rules broken' : label}</th><td>${s.score[k].count}</td><td>${s.score[k].points > 0 ? '+' : ''}${s.score[k].points.toLocaleString('en-US').replace('-', '−')}</td></tr>`).join('');
+  const losses = tower ? tower.losses.map(l => `${clock(l.time)}: ${l.text}`) : shift.losses.map(l => `${clock(l.time)}: ${l.a} and ${l.b} came within ${l.gap.toFixed(1)} NM and ${(Math.round(l.vertical / 100) * 100).toLocaleString('en-US')} ft. They needed ${l.need} NM or 1,000 ft.${l.cause ? ` Last message before it: ${l.cause}.` : ''}`);
+  $('end-losses').replaceChildren(...losses.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); $('end-why').hidden = !losses.length;
   $<HTMLDialogElement>('end').showModal();
 }
-const again = (seed: number) => { realistic = shift.realistic; $<HTMLDialogElement>('end').close(); start(shift.data.id, seed); setSpeed(2); };
-$('same').addEventListener('click', () => again(shift.seed)); $('fresh').addEventListener('click', () => again(shift.seed + 1)); $('other').addEventListener('click', () => { $<HTMLDialogElement>('end').close(); openMenu(); }); $('end').addEventListener('cancel', e => e.preventDefault());
+const again = (seed: number) => { realistic = now().realistic; $<HTMLDialogElement>('end').close(); start(now().data.id, seed); setSpeed(2); };
+$('same').addEventListener('click', () => again(now().seed)); $('fresh').addEventListener('click', () => again(now().seed + 1)); $('other').addEventListener('click', () => { $<HTMLDialogElement>('end').close(); openMenu(); }); $('end').addEventListener('cancel', e => e.preventDefault());
 
 $('speeds').innerHTML = SPEEDS.map(v => `<button data-v="${v}">${v ? `${v}×` : 'Pause'}</button>`).join('');
 for (const b of $('speeds').children) b.addEventListener('click', () => setSpeed(Number((b as HTMLElement).dataset.v)));
-const showFollow = () => $('follow').setAttribute('aria-pressed', String(scope.follow));
-$('follow').addEventListener('click', () => { if (scope.follow || !picked()) scope.home(); else scope.follow = true; showFollow(); });
-$('whole').addEventListener('click', () => { scope.home(); showFollow(); });
-$('in').addEventListener('click', () => { scope.manualZoom(1.5); }); $('out').addEventListener('click', () => { scope.manualZoom(1 / 1.5); });
+const map = () => tower ? desk.field : scope, showFollow = () => $('follow').setAttribute('aria-pressed', String(map().follow));
+$('follow').addEventListener('click', () => { const m = map(); if (m.follow || !now().find(selected)) m.home(); else m.follow = true; showFollow(); });
+$('whole').addEventListener('click', () => { map().home(); showFollow(); });
+$('in').addEventListener('click', () => { map().manualZoom(1.5); }); $('out').addEventListener('click', () => { map().manualZoom(1 / 1.5); });
 const showSound = () => { $('sound').textContent = sound.on ? 'Sound on' : 'Sound off'; }; sound.on = store.get('sound') !== 'off'; showSound();
 $('sound').addEventListener('click', () => { sound.on = !sound.on; store.set('sound', sound.on ? 'on' : 'off'); showSound(); });
 
 let last = 0;
 function frame(t: number) {
   const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; owed += dt * speed;
-  while (owed >= TICK && !shift.over) { owed -= TICK; step(); }
-  if (selected && !picked()) select(null);
-  const trail = trails.get(selected ?? '') ?? [], wind = shift.data.wind.surface;
-  scope.draw({ shift, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg) }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
-  panel(); strips(); writeLog(); warnings();
-  setText('clock', `${clock(shift.time)}, wind ${wind[0]}° at ${wind[1]} kt`); setText('score', `${shift.total.toLocaleString('en-US').replace('-', '−')} points`); setText('progress', `${shift.score.landed.count} of ${shift.data.flights} landed${shift.data.departures ? `, ${shift.score.departed.count} of ${shift.data.departures.flights} departed` : ''}${shift.losses.length ? `, ${shift.losses.length} of 3 conflicts` : ''}`);
-  if (shift.over && !document.querySelector('dialog[open]')) finish();
+  while (owed >= TICK && !now().over) { owed -= TICK; step(); }
+  if (selected && !now().find(selected)) { select(null); if (map().follow) { map().home(); showFollow(); } }
+  const s = now(), wind = s.data.wind.surface, hits = `${s.losses.length ? `, ${s.losses.length} of 3 ${tower ? 'rules broken' : 'conflicts'}` : ''}`;
+  if (tower) desk.draw(tower, selected, dt);
+  else {
+    const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg) }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
+    panel(); strips(); warnings();
+  }
+  writeLog(); setText('clock', `${clock(s.time)}, wind ${wind[0]}° at ${wind[1]} kt`); setText('score', `${s.total.toLocaleString('en-US').replace('-', '−')} points`);
+  setText('progress', `${s.score.landed.count} of ${tower ? tower.planned.arrivals : shift.data.flights} landed${tower || shift.data.departures ? `, ${s.score.departed.count} of ${tower ? tower.planned.departures : shift.data.departures!.flights} departed` : ''}${hits}`);
+  if (s.over && !document.querySelector('dialog[open]')) finish();
   requestAnimationFrame(frame);
 }
 /** A new version of the page reloads it. Replaying the player's log puts the same shift back. */
 function boot(d: Saved) {
-  const known = SHIFTS.find(s => s.id === d.shift); if (d.realistic !== undefined) realistic = d.realistic;
+  const known = [...SHIFTS, ...TOWERS].find(s => s.id === d.shift); if (d.realistic !== undefined) realistic = d.realistic;
   start(known?.id ?? '1', d.seed ?? known?.seed ?? SHIFTS[0].seed); setSpeed(0);
-  for (let p = 0; known && shift.ticks < Math.min(d.ticks ?? 0, 60000) && !shift.over;) { while (d.player?.[p]?.tick === shift.ticks) { const c = d.player[p++]; shift.command(c.callsign, c.instructions); } step(); }
+  for (let p = 0; known && now().ticks < Math.min(d.ticks ?? 0, 60000) && !now().over;) { while (d.player?.[p]?.tick === now().ticks) { const c = d.player[p++]; tower ? tower.command(c.callsign, c.instructions as TowerInstruction[]) : shift.command(c.callsign, c.instructions as Instruction[]); } step(); }
   if (known && (d.ticks ?? 0) > 2) setSpeed(d.speed ?? 0); else openMenu();
 }
 // For trying things out on the dev server; the built game leaves this out.
-if (import.meta.env.DEV) Object.assign(window, { game: { boot, shift: () => shift, run: (seconds: number) => { for (let i = 0; i < seconds / TICK && !shift.over; i++) step(); } } });
+if (import.meta.env.DEV) Object.assign(window, { game: { boot, shift: () => now(), run: (seconds: number) => { for (let i = 0; i < seconds / TICK && !now().over; i++) step(); } } });
 const hot = (window as any).claude?.hot;
-hot?.snapshot?.((): Saved => ({ shift: shift.data.id, realistic: shift.realistic, seed: shift.seed, ticks: shift.ticks, player: shift.playerLog, speed }));
+hot?.snapshot?.((): Saved => { const s = now(); return { shift: s.data.id, realistic: s.realistic, seed: s.seed, ticks: s.ticks, player: s.playerLog, speed }; });
 const begin = (d: Saved) => { boot(d); requestAnimationFrame(frame); };
 if (hot?.ready) hot.ready(begin); else begin(hot?.data ?? {});

@@ -1,0 +1,12 @@
+{
+  "id": "T2", "name": "One runway for both", "position": "Tower South",
+  "teaches": "Landings and take-offs sharing 25L",
+  "brief": [
+    "Ten aircraft land on 25L and ten leave from it, so every take-off has to fit between two landings.",
+    "Line the next departure up behind a landing, then clear it for take-off as soon as the runway is free.",
+    "After a heavy aircraft takes off, a smaller one waits two minutes. Choose between S1 and S2 who goes first."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 2,
+  "arrivals": [{ "runway": "25L", "flights": 10, "perHour": 17, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }, { "type": "AT76", "weight": 1, "airlines": ["WON"] }] }],
+  "departures": [{ "runway": "25L", "flights": 10, "perHour": 17, "mix": [{ "type": "A320", "weight": 3, "airlines": ["CTV"] }, { "type": "B738", "weight": 4, "airlines": ["LNI"] }, { "type": "A333", "weight": 1.5, "airlines": ["LNI"] }] }]
+}

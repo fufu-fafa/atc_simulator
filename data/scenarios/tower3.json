@@ -1,0 +1,12 @@
+{
+  "id": "T3", "name": "Rush hour", "position": "Tower North",
+  "teaches": "A full 24 and 25R, with heavy aircraft",
+  "brief": [
+    "Sixteen landings on 24 and sixteen take-offs from 25R, about 42 movements an hour.",
+    "Gaps between landings are short. Line up early and let several aircraft cross together.",
+    "Heavy aircraft need more room behind them. A queue at the crossings can block the exits of runway 24."
+  ],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 3,
+  "arrivals": [{ "runway": "24", "flights": 16, "perHour": 21, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "A333", "weight": 1.5, "airlines": ["GIA", "CPA", "SVA"] }] }],
+  "departures": [{ "runway": "25R", "flights": 16, "perHour": 21, "mix": [{ "type": "A320", "weight": 3, "airlines": ["BTK", "AWQ", "GIA"] }, { "type": "B738", "weight": 3, "airlines": ["GIA", "BTK"] }, { "type": "B77W", "weight": 1, "airlines": ["GIA", "KLM", "QTR"] }, { "type": "A333", "weight": 1, "airlines": ["GIA", "SIA"] }] }]
+}

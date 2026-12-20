@@ -2,6 +2,7 @@ import { approachFrame, type Airport } from './airport';
 import { bearing, move, norm360, turn } from './geo';
 import { stepAircraft, trueAirspeed, type Aircraft, type Performance, type Wind } from './aircraft';
 import { ScriptedController, type Step } from './controller';
+import { TICK } from './session';
 
 /** Headings inside the simulation are degrees true. Screens and radio use magnetic. */
 export type Command = { heading: number } | { altitude: number } | { speed: number } | { approach: string };
@@ -10,7 +11,6 @@ export interface Scenario {
   entries: { id: string; beacon: string; rangeNm: number; altitudeFt: number; ias: number; steps: Step[] }[];
 }
 export interface LogLine { time: number; from: 'Arrival' | 'Tower' | 'pilot' | 'note'; text: string }
-export const TICK = 0.25;
 
 const mulberry32 = (a: number) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const say = (n: number) => n.toLocaleString('en-US');
