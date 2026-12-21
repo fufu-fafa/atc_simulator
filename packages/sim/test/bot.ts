@@ -6,6 +6,8 @@ import { approachFrame, bearing, centre, check, clearVisual, copyAircraft, dista
 
 /** MARGIN: extra miles kept between planned paths. TOWER_NM: when to hand over to Tower. REPLY: seconds a crew usually takes to act. MOVING_FT: height wanted between two aircraft while one of them climbs or descends, since a crew may act a few seconds earlier or later. */
 const MARGIN = 0.7, TOWER_NM = 8, REPLY = 4, EVERY = 2, MOVING_FT = 1150;
+/** A departure's path goes on this long after it could be handed to Control: Control refuses it while a conflict warning, up to 60 seconds ahead, involves it, so others must stay clear of where it goes meanwhile. */
+const HANDOFF_S = 75;
 type Fix = [number, number];
 interface World { airport: Airport; data: ShiftData; realistic: boolean; storms: Cell[]; entries: { x: number; y: number; altitudeFt: number }[] }
 /** What an aircraft will be told, and when. Copies can be flown ahead. */
@@ -104,19 +106,19 @@ function fly(f: Flight, script: Script, at: number, w: World): Path | null {
       // Round every storm with room to spare, and never heading for one from close by: the crew would turn away.
       if (w.storms.length && !onGround(a) && (stormAt(w.storms, t, a.pos, t > at + 40 ? 1 : 0) || stormAt(w.storms, t + 30, move(a.pos, a.track, a.groundSpeed / 120), 0.3))) return null;
       if (t > at + 150 && w.entries.some(e => Math.abs(e.altitudeFt - a.altitude) < 950 && distance(e, a.pos) < 7)) path.nearEntry = true; // the next arrival could appear right here
-      if (f.exit && left === Infinity && Math.hypot(a.pos.x, a.pos.y) > h.nm + 0.5 && a.altitude >= h.altitudeFt && Math.abs(turn(a.track, bearing(a.pos, airport.beacons[f.exit]))) < 28) left = t + 12;
+      if (f.exit && left === Infinity && Math.hypot(a.pos.x, a.pos.y) > h.nm + 0.5 && a.altitude >= h.altitudeFt && Math.abs(turn(a.track, bearing(a.pos, airport.beacons[f.exit]))) < 28) left = t + HANDOFF_S;
     }
     if (ev.includes('go-around') || ev.includes('missed-localizer')) return null; if (ev.includes('touchdown') || t >= left) return path;
   }
   return null;
 }
-/** The first time two paths come too close, or Infinity. finalNm: the gap wanted between landings, to let departures go. */
-function meet(p: Path, q: Path, airport: Airport, finalNm: number): number {
+/** The first time two paths come too close, or Infinity. finalNm: the gap wanted between landings on each runway, to let departures go. */
+function meet(p: Path, q: Path, airport: Airport, finalNm: (runway: string) => number): number {
   const from = Math.max(p.t0, q.t0), to = Math.min(p.t0 + p.at.length * EVERY, q.t0 + q.at.length * EVERY);
   for (let t = from; t < to; t += EVERY) {
     const a = p.at[(t - p.t0) / EVERY], b = q.at[(t - q.t0) / EVERY]; if (Math.abs(a.pos.x - b.pos.x) > 9 || Math.abs(a.pos.y - b.pos.y) > 9) continue;
     const c = check(a, b, airport); if (!c) continue; const inLine = established(a) && established(b) && a.cleared.approach === b.cleared.approach;
-    if (inLine ? c.gap < Math.max(c.need + MARGIN, finalNm) : c.gap < c.need + MARGIN && c.vertical < (Math.abs(a.vs) > 500 || Math.abs(b.vs) > 500 ? MOVING_FT : 950)) return t;
+    if (inLine ? c.gap < Math.max(c.need + MARGIN, finalNm(a.cleared.approach!)) : c.gap < c.need + MARGIN && c.vertical < (Math.abs(a.vs) > 500 || Math.abs(b.vs) > 500 ? MOVING_FT : 950)) return t;
   }
   return Infinity;
 }
@@ -124,7 +126,9 @@ function meet(p: Path, q: Path, airport: Airport, finalNm: number): number {
 export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traffic: Arrival[], seed: number, realistic: boolean, departures: Departure[] = []) {
   const s = new Shift(airport, data, fleet, traffic, seed, realistic, departures), plans = new Map<string, Plan>(), stuck: string[] = [], count = { moved: 0, again: 0 };
   const w: World = { airport, data, realistic, storms: s.storms, entries: airport.arrivals!.entries.filter(e => data.entries[e.id]).map(e => ({ ...move({ x: 0, y: 0 }, bearing({ x: 0, y: 0 }, airport.beacons[e.beacon]), e.rangeNm), altitudeFt: e.altitudeFt })) };
-  const gaps = data.departures ? [5.5, 4.3, 0] : [0];
+  // Gaps to leave between landings, widest first: on a runway with take-offs between its landings, room for one; on one linked to a take-off runway, room for those.
+  const d = data.departures, outs = d ? new Set([d.runway, ...Object.values(d.byAirline ?? {})]) : new Set<string>(), links = new Set([...outs].map(r => airport.arrivals!.departures.linked[r]?.runway));
+  const wide = (k: number) => (r: string) => outs.has(r) ? [8, 7, 0][k] : links.has(r) ? [5.5, 4.3, 0][k] : 0, gaps = d ? [0, 1, 2].map(wide) : [() => 0];
   const free = (f: Flight) => !onGround(f.a) && f.a.phase === 'vectors' && !f.a.cleared.approach && !f.queue.some(q => q.instructions.some(i => 'approach' in i || 'control' in i));
   const take = (f: Flight, o: Option, solved: boolean) => plans.set(f.a.callsign, { ...o, solved, tried: s.time });
 
@@ -157,7 +161,7 @@ export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traff
     if (was && distance(was.pos, f.a.pos) < 0.25 && Math.abs(was.altitude - f.a.altitude) < 250) return;
     const path = fly(f, p.script, s.time, w); count.again++;
     if (path) p.path = path;
-    if (free(f) && (!path || [...plans].some(([k, q]) => { const g = s.find(k); return k !== f.a.callsign && g && !onGround(g.a) && meet(path, q.path, airport, 0) < Infinity; }))) solve(f);
+    if (free(f) && (!path || [...plans].some(([k, q]) => { const g = s.find(k); return k !== f.a.callsign && g && !onGround(g.a) && meet(path, q.path, airport, () => 0) < Infinity; }))) solve(f);
   }
 
   while (!s.over && s.time < 3 * 3600) {

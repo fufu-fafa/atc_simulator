@@ -31,13 +31,15 @@ const ASK_S = 100, TURN_S = 25, REFUSE_S = 40, LOOK_S = 220, SPARE_S = 45;
 const CLOSE_NM = 1, CLOSE_END_S = 15;
 const RUNWAY_SECONDS = 67, ROLL_SECONDS = 40, LINE_UP_SECONDS = 60, EDGE_NM = 65, ft = (n: number) => `${n.toLocaleString('en-US')} feet`;
 
-/** Seconds between a take-off and the next one. */
+/** Seconds between a take-off and the next one from the same runway. */
 const wakeSeconds = (f: Flight) => f.a.perf.wake === 'J' ? 180 : f.a.perf.wake === 'H' ? 120 : 90;
+/** Seconds between take-offs from two different runways: far enough apart that no wake reaches the other, but the first should be about 3 NM ahead before the second climbs out beside it. Twice that when the second climbs faster, or it would catch up; and behind a heavy or an A380 as on one runway, since the radar wants the wake gap between any two in trail. */
+const OTHER_RUNWAY_SECONDS = 60, OTHER_RUNWAY_FASTER_SECONDS = 120;
 
 export class Shift extends Session<Instruction> {
   flights: Flight[] = []; alerts: Alert[] = []; losses: Loss[] = [];
   /** The storms of this shift, for its whole length. */ readonly storms: Cell[];
-  private lastOff: { f: Flight; at: number } | null = null; private ready: Departure[];
+  /** The last take-off from each runway. */ private lastOff = new Map<string, { f: Flight; at: number }>(); private ready: Departure[];
   /** On runways that also take landings: who Tower has told to line up, and when. */ private lined = new Map<string, { d: Departure; at: number }>();
   private coming: Arrival[]; private rnd: () => number; private open = new Map<string, { loss: Loss; clear: number }>(); private said = new Map<string, string>();
   /** Go-arounds, flights that left, storms entered: moments that cost points, other than losses. */ private events: Moment[] = [];
@@ -78,7 +80,7 @@ export class Shift extends Session<Instruction> {
   step() {
     if (this.over) return;
     while (this.coming[0] && this.coming[0].at <= this.time) this.spawn(this.coming.shift()!);
-    if (this.ready.length && this.ticks % 4 === 0) { this.lineUp(); const d = this.queue.find(d => !this.holds(d)); if (d) { this.ready.splice(this.ready.indexOf(d), 1); this.lined.delete(d.runway); this.takeOff(d); } }
+    if (this.ready.length && this.ticks % 4 === 0) { this.lineUp(); const d = this.queue.find(d => this.firstFor(d) && !this.holds(d)); if (d) { this.ready.splice(this.ready.indexOf(d), 1); this.lined.delete(d.runway); this.takeOff(d); } }
     for (const f of this.flights) {
       while (f.queue[0] && f.queue[0].at <= this.time) this.apply(f, f.queue.shift()!.instructions);
       for (const e of stepAircraft(f.a, this.airport, this.data.wind, TICK, this.realistic)) this.onEvent(f, e);
@@ -97,20 +99,30 @@ export class Shift extends Session<Instruction> {
 
   /** Why Tower cannot let any departure go yet, or null when it can. With take-offs from two runways, the reason is the first one's. */
   blocked(): string | null {
-    const list = this.queue; if (!list.length) return 'No one is waiting';
+    const list = this.queue.filter(d => this.firstFor(d)); if (!list.length) return 'No one is waiting';
     const why = list.map(d => this.holds(d)); return why.some(w => !w) ? null : why[0];
   }
+  /** Who goes next from this runway. */
+  nextFrom(runway: string) { return this.ready.find(d => d.runway === runway)?.callsign ?? null; }
+  /** Is it first in line for its runway? Those behind it wait, whatever their type. */
+  private firstFor(d: Departure) { return this.ready.find(o => o.runway === d.runway) === d; }
   /** Does this runway take landings in this shift? Then a departure first lines up, and only while no landing is due. */
   private mixed(runway: string) { return this.data.runways.includes(runway); }
   /** Who is lined up on this runway, or on their way onto it. */
   linedUp(runway: string): string | null { return this.lined.get(runway)?.d.callsign ?? null; }
-  /** Tower lines up the first departure for each runway that takes landings, once it is nearly ready and no landing still in the air will need the runway before it has gone. */
+  /** Tower lines up the first departure for a runway that takes landings, one at a time, once it is nearly ready and no landing still in the air will need the runway before it has gone. */
   private lineUp() {
     for (const d of this.ready) {
-      const rw = d.runway; if (!this.mixed(rw) || this.lined.has(rw) || this.ready.find(o => o.runway === rw) !== d || d.at - LINE_UP_SECONDS > this.time) continue;
-      if (this.landingWithin(rw, Math.max(0, this.offFrom(rw) - this.time))) continue; // behind a landing that is already down is fine
+      const rw = d.runway; if (this.lined.size) return; // one at a time, since each makes the others wait
+      if (!this.mixed(rw) || this.ready.find(o => o.runway === rw) !== d || d.at - LINE_UP_SECONDS > this.time) continue;
+      if (this.landingWithin(rw, Math.max(0, this.offFrom(rw) - this.time, this.trailClear(d)))) continue; // behind a landing that is already down is fine
       this.lined.set(rw, { d, at: this.time }); this.write('Tower', `${d.spoken}, runway ${spokenRunway(rw)}, line up and wait.`, d.callsign);
     }
+  }
+  /** Seconds until the take-off before, from the same runway, is far enough ahead of this one, at the speed it has now: a slow climber takes a while. */
+  private trailClear(d: Departure) {
+    const last = this.lastOff.get(d.runway); if (!last || last.f.gone) return 0; const need = wakeGap(last.f.a.perf.wake, this.fleet[d.type].wake) + 1, now = distance(last.f.a.pos, this.airport.ends[d.runway].threshold);
+    return Math.max(0, need - now) / Math.max(120, last.f.a.groundSpeed) * 3600;
   }
   /** Landings that keep a take-off from this runway waiting: on the runway itself, and on the one linked to it. */
   private landingsFor(runway: string) { const { linked, sameNm } = this.airport.arrivals!.departures, link = linked[runway]; return [{ runway, nm: sameNm }, ...link ? [link] : []]; }
@@ -121,11 +133,15 @@ export class Shift extends Session<Instruction> {
     const nm = this.airport.arrivals!.departures.sameNm, end = this.airport.ends[runway];
     return this.flights.find(f => !f.exit && f.touchdown === null && !onGround(f.a) && (f.a.cleared.approach ?? f.runway) === runway && (established(f.a) ? this.frame(f).along : distance(f.a.pos, end.threshold)) - f.a.groundSpeed / 3600 * seconds < nm) ?? null;
   }
-  /** Why Tower cannot let this departure go yet, or null when it can. Take-offs from every runway keep the same time apart, so two never climb out side by side. */
+  /** When the take-offs before let this one go: wake on its own runway, a head start on another. */
+  private spacing(d: Departure) { let until = -Infinity, by: Flight | null = null; for (const [rw, l] of this.lastOff) { const t = l.at + (rw === d.runway || l.f.a.perf.wake !== 'M' ? wakeSeconds(l.f) : this.fleet[d.type].climbFpm > l.f.a.perf.climbFpm * 1.2 ? OTHER_RUNWAY_FASTER_SECONDS : OTHER_RUNWAY_SECONDS); if (!l.f.gone && t > until) { until = t; by = l.f; } } return { until, by }; }
+  /** Why Tower cannot let this departure go yet, or null when it can. */
   private holds(d: Departure): string | null {
-    const end = this.airport.ends[d.runway], last = this.lastOff;
-    if (last && !last.f.gone) { const wait = wakeSeconds(last.f); if (this.time - last.at < wait || distance(last.f.a.pos, end.threshold) < wakeGap(last.f.a.perf.wake, this.fleet[d.type].wake) + 1) return `${last.f.a.callsign} has just left`; }
+    const end = this.airport.ends[d.runway], last = this.lastOff.get(d.runway), gap = this.spacing(d);
+    if (this.time < gap.until) return `${gap.by!.a.callsign} has just left`; if (last && !last.f.gone && distance(last.f.a.pos, end.threshold) < wakeGap(last.f.a.perf.wake, this.fleet[d.type].wake) + 1) return `${last.f.a.callsign} has just left`;
     const down = this.onRunway(d.runway); if (down) return `${down.a.callsign} is still on ${d.runway}`;
+    // One lined up where landings come goes first: a take-off from the other runway would make it wait there, in the way of the next landing.
+    for (const [rw, l] of this.lined) if (rw !== d.runway) return `${l.d.callsign} is lined up on ${rw}`;
     if (this.mixed(d.runway)) { const l = this.lined.get(d.runway); if (!l || l.d !== d) { const coming = this.landingWithin(d.runway, Math.max(0, this.offFrom(d.runway) - this.time)); return coming ? `${coming.a.callsign} is landing on ${d.runway}` : `${d.callsign} is waiting to line up`; } if (this.time - l.at < LINE_UP_SECONDS) return `${d.callsign} is lining up`; }
     const coming = this.landingWithin(d.runway, 0); if (coming) return `${coming.a.callsign} is landing on ${d.runway}`;
     for (const l of this.landingsFor(d.runway)) {
@@ -139,8 +155,8 @@ export class Shift extends Session<Instruction> {
   get nextOff(): number { return Math.min(Infinity, ...[...new Set(this.ready.map(d => d.runway))].map(r => this.offFrom(r))); }
   /** The soonest the next take-off from this runway could start, Infinity if no one is to leave from it. */
   offFrom(runway: string): number {
-    const d = this.ready.find(d => d.runway === runway), last = this.lastOff; if (!d) return Infinity;
-    let at = Math.max(this.time, d.at); if (last && !last.f.gone) at = Math.max(at, last.at + wakeSeconds(last.f));
+    const d = this.ready.find(d => d.runway === runway); if (!d) return Infinity;
+    let at = Math.max(this.time, d.at, this.spacing(d).until);
     if (this.mixed(runway)) { const l = this.lined.get(runway); at = Math.max(at, (l ? l.at : this.time) + LINE_UP_SECONDS); }
     const down = this.onRunway(runway); if (down) at = Math.max(at, down.touchdown! + RUNWAY_SECONDS);
     for (const l of this.landingsFor(runway)) { const next = this.line(l.runway).find(f => !onGround(f.a)), along = next ? this.frame(next).along : Infinity; if (along < l.nm) at = Math.max(at, this.time + Math.max(0, along) / Math.max(60, next!.a.groundSpeed) * 3600 + (l.runway === runway ? RUNWAY_SECONDS : 0)); }
@@ -150,7 +166,7 @@ export class Shift extends Session<Instruction> {
     const { departures } = this.airport.arrivals!, end = this.airport.ends[d.runway], exit = departures.exits.find(e => e.id === d.exit)!, perf = this.fleet[d.type];
     const a: Aircraft = { callsign: d.callsign, perf, pos: move(end.threshold, end.course, 0.05), altitude: end.elevationFt, ias: 0, heading: end.course, bank: 0, vs: 0, groundSpeed: 0, track: end.course, phase: 'takeoff', takeoff: { runway: d.runway, seconds: 90 }, cleared: { heading: end.course, altitude: departures.climbFt, speed: perf.maxBelow10000Kt, approach: null } };
     const f: Flight = { a, plan: d, due: d.at + exit.minutes * 60, exit: exit.beacon, runway: d.runway, tower: false, asked: false, sighted: false, messages: 0, touchdown: null, queue: [] };
-    this.flights.push(f); this.lastOff = { f, at: this.time }; this.write('Tower', `${d.spoken}, runway ${spokenRunway(d.runway)}, cleared for take-off.`, d.callsign);
+    this.flights.push(f); this.lastOff.set(d.runway, { f, at: this.time }); this.write('Tower', `${d.spoken}, runway ${spokenRunway(d.runway)}, cleared for take-off.`, d.callsign);
   }
   /** Why a departure cannot go to Control yet, or null when it can. */
   notReady(f: Flight): string | null {

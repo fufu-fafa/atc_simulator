@@ -33,7 +33,9 @@ export function check(a: Aircraft, b: Aircraft, airport: Airport): Check | null 
     const need = wakeGap(ahead.perf.wake, behind.perf.wake); return { gap, need, vertical, broken: gap < need - 0.05 };
   }
   const trails = (ahead: Aircraft, behind: Aircraft) => Math.abs(turn(ahead.track, behind.track)) < 45 && Math.abs(turn(behind.track, bearing(behind.pos, ahead.pos))) < 30;
-  const need = trails(a, b) ? wakeGap(a.perf.wake, b.perf.wake) : trails(b, a) ? wakeGap(b.perf.wake, a.perf.wake) : RADAR_NM;
+  // Bound for two independent finals, one of them still joining: 3 NM or 1,000 ft until both are on them, but no wake gap, since the runways are too far apart for wake to cross.
+  const ra = fa ?? a.cleared.approach, rb = fb ?? b.cleared.approach, apart = !!ra && !!rb && ra !== rb && !!airport.arrivals?.independent.some(p => p.includes(ra) && p.includes(rb));
+  const need = apart ? RADAR_NM : trails(a, b) ? wakeGap(a.perf.wake, b.perf.wake) : trails(b, a) ? wakeGap(b.perf.wake, a.perf.wake) : RADAR_NM;
   return { gap, need, vertical, broken: gap < need - 0.05 && vertical < VERTICAL_FT - 50 }; // crews level off within 50 ft
 }
 

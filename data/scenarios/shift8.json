@@ -1,0 +1,108 @@
+{
+  "id": "8",
+  "name": "Mudik peak",
+  "teaches": "Everything together, at the busiest hour of the year",
+  "brief": [
+    "The Lebaran homecoming rush: thirty arrivals and twenty-six departures in about 45 minutes, on all three runways as CGK really uses them.",
+    "24 takes landings only. 25R takes take-offs only, and Tower lets one go only when the next landing on 24 is at least 4 NM out. 25L takes both: Tower lines a departure up only when no landing will need it first, and lets it go once the next landing is 4 NM out and the last one has left.",
+    "Arrivals from the north land on 24, the rest on 25L. Lion, Citilink and Wings Air leave from 25L, next to Terminal 1; everyone else from 25R. Take-offs from one runway stay 90 seconds apart, and a minute apart from the other runway's, more behind a slower climber or a heavy.",
+    "Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": [
+    "24",
+    "25L"
+  ],
+  "wind": {
+    "surface": [
+      250,
+      8
+    ],
+    "at10000": [
+      265,
+      18
+    ]
+  },
+  "perHour": 40,
+  "flights": 30,
+  "seed": 8,
+  "entries": {
+    "east": 2,
+    "south": 2,
+    "north": 6
+  },
+  "mix": [
+    {
+      "type": "A320",
+      "weight": 2,
+      "airlines": [
+        "CTV"
+      ]
+    },
+    {
+      "type": "A320",
+      "weight": 4,
+      "airlines": [
+        "GIA",
+        "BTK",
+        "AWQ"
+      ]
+    },
+    {
+      "type": "B738",
+      "weight": 2,
+      "airlines": [
+        "LNI"
+      ]
+    },
+    {
+      "type": "B738",
+      "weight": 4,
+      "airlines": [
+        "GIA",
+        "BTK"
+      ]
+    },
+    {
+      "type": "AT76",
+      "weight": 1,
+      "airlines": [
+        "WON"
+      ]
+    },
+    {
+      "type": "A333",
+      "weight": 1,
+      "airlines": [
+        "GIA",
+        "SVA"
+      ]
+    },
+    {
+      "type": "B77W",
+      "weight": 1,
+      "airlines": [
+        "GIA",
+        "UAE",
+        "QTR"
+      ]
+    }
+  ],
+  "extraMinutes": 3,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "departures": {
+    "runway": "25R",
+    "byAirline": {
+      "LNI": "25L",
+      "CTV": "25L",
+      "WON": "25L"
+    },
+    "perHour": 35,
+    "flights": 26,
+    "exits": {
+      "west": 4,
+      "east": 3,
+      "south": 2
+    }
+  }
+}

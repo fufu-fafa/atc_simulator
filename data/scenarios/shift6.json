@@ -5,7 +5,7 @@
   "brief": [
     "Fog: crews see the runway only at the last moment, so 24, which has no ILS, is closed. Land twelve aircraft on 25R and 25L, and climb ten departures out from the same two runways.",
     "Tower lines a departure up only when no landing will need its runway first, and lets it go once the next landing is at least 4 NM out and the last one has left the runway. Leave 7 NM or more between landings on each runway.",
-    "Arrivals from the north land on 25R, the rest on 25L. Lion, Citilink and Wings Air leave from 25L, next to Terminal 1; everyone else from 25R. Take-offs from both runways stay 90 seconds apart, and their climb-outs cross.",
+    "Arrivals from the north land on 25R, the rest on 25L. Lion, Citilink and Wings Air leave from 25L, next to Terminal 1; everyone else from 25R. Take-offs from one runway stay 90 seconds apart, and a minute apart from the other runway's, more behind a slower climber or a heavy. Their climb-outs cross.",
     "The two finals are independent once both aircraft are on them, as 24 and 25L were."
   ],
   "runways": ["25R", "25L"],
