@@ -31,7 +31,7 @@ describe('storms', () => {
         const now = cells.filter(c => strength(c, t) > 0); seen += now.length; for (const a of now) for (const b of now) if (a.id < b.id) { const m = centre(a, t), n = centre(b, t); expect(distance(m, n) - reach(a, t, bearing(m, n)) - reach(b, t, bearing(n, m))).toBeGreaterThan(4); }
       } } expect(seen).toBeGreaterThan(40 * 60 * 2);
   });
-  it('give every arrival more time', () => { const { f } = start([]); expect(f.due).toBe((21 * 280 / 250 + 5) * 60); });
+  it('give every arrival more time', () => { const { f } = start([]); expect(f.due).toBe((21 * 280 / 250 + shift5.extraMinutes) * 60); });
 });
 describe('crews near a storm', () => {
   it('ask for a heading in time, and it takes them round', () => {

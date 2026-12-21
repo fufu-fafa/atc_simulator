@@ -5,7 +5,8 @@
   "brief": [
     "Land sixteen aircraft on 24 and 25L, many of them heavy.",
     "Leave 4 to 8 NM behind heavies. The strip under the map shows each gap and the gap needed.",
-    "The A380 can only use 25L."
+    "The A380 can only use 25L.",
+    "Each flight gets twelve messages before they cost points, and 2 minutes more to land. Late flights lose 1 point every 20 seconds."
   ],
   "runways": [
     "24",
@@ -32,6 +33,9 @@
   "include": [
     "A388"
   ],
+  "extraMinutes": 2,
+  "freeMessages": 12,
+  "lateSeconds": 20,
   "mix": [
     {
       "type": "A320",

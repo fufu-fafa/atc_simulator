@@ -51,15 +51,19 @@ describe('landing deadline', () => {
     for (let i = 0; i < 200 && f.touchdown === null; i++) { s.ticks = Math.round((due + after) / TICK) - 1; s.step(); }
     expect(f.touchdown).not.toBeNull(); expect(s.latePoints(f)).toBe(points); expect(-s.score.delay.points).toBeCloseTo(points); run(s, 30); expect(s.latePoints(f)).toBe(points); });
 });
-describe('storm shift allowances', () => {
-  const storm = () => start([one()], shifts[4]);
-  it('gives each flight twelve free messages, then costs 5 for each one more', () => {
-    const s = storm(); for (let i = 0; i < 12; i++) expect(s.command('GIA412', [{ speed: 250 }])).toBeNull(); expect(s.score.commands.points).toBe(0);
-    s.command('GIA412', [{ speed: 250 }]); s.command('GIA412', [{ speed: 250 }]); expect(s.score.commands).toEqual({ count: 2, points: -10 });
-    const other = start(); for (let i = 0; i < 7; i++) other.command('GIA412', [{ speed: 250 }]); expect(other.score.commands.points).toBe(-5); });
-  it('gives every arrival 5 minutes more, and takes 1 point for every 20 seconds late', () => {
-    const s = storm(), f = s.flights[0]; expect(f.due - start().flights[0].due).toBeCloseTo(300, 5);
-    for (const [after, points] of [[19, 0], [20.5, 1], [65, 3], [125, 6]]) { f.touchdown = f.due + after; expect(s.latePoints(f)).toBe(points); } });
+describe('allowances in shifts 3 and 5', () => {
+  for (const data of [shifts[2], shifts[4]]) {
+    const begin = () => start([one()], data);
+    it(`shift ${data.id} gives each flight twelve free messages, then costs 5 for each one more`, () => {
+      const s = begin(); for (let i = 0; i < 12; i++) expect(s.command('GIA412', [{ speed: 250 }])).toBeNull(); expect(s.score.commands.points).toBe(0);
+      s.command('GIA412', [{ speed: 250 }]); s.command('GIA412', [{ speed: 250 }]); expect(s.score.commands).toEqual({ count: 2, points: -10 }); });
+    it(`shift ${data.id} gives every arrival its extra minutes, and takes 1 point for every 20 seconds late`, () => {
+      const s = begin(), f = s.flights[0]; expect(data.extraMinutes).toBeGreaterThan(0); expect(f.due - start().flights[0].due).toBeCloseTo(data.extraMinutes! * 60, 5);
+      for (const [after, points] of [[19, 0], [20.5, 1], [65, 3], [125, 6]]) { f.touchdown = f.due + after; expect(s.latePoints(f)).toBe(points); } });
+  }
+  it('other shifts keep six free messages and 1 point every 10 seconds', () => {
+    const s = start(), f = s.flights[0]; for (let i = 0; i < 7; i++) s.command('GIA412', [{ speed: 250 }]); expect(s.score.commands.points).toBe(-5);
+    f.touchdown = f.due + 65; expect(s.latePoints(f)).toBe(6); });
 });
 describe('separation', () => {
   it('uses the wake table, or 3 NM', () => { expect(['JH', 'JM', 'HH', 'HM', 'MM', 'MH', 'ML'].map(p => wakeGap(p[0], p[1]))).toEqual([5, 7, 4, 5, 3, 3, 5]); });
