@@ -13,7 +13,7 @@ export interface ArrivalData {
   entries: { id: string; beacon: string; rangeNm: number; altitudeFt: number; ias: number; minutes: number }[];
   approaches: Record<string, { kind: string; maxWake: string; missedTurnDeg: number; sightNm?: number }>;
   /** Where departures leave. They may go to Control once far and high enough, flying towards their exit. */
-  departures: { exits: { id: string; beacon: string; minutes: number }[]; climbFt: number; handoff: { nm: number; altitudeFt: number }; /** Take-offs from this runway wait while a landing on the other is this close. */ linked: Record<string, { runway: string; nm: number }> };
+  departures: { exits: { id: string; beacon: string; minutes: number }[]; climbFt: number; handoff: { nm: number; altitudeFt: number }; /** Take-offs from this runway wait while a landing on the other is this close. */ linked: Record<string, { runway: string; nm: number }>; /** Take-offs wait while a landing on their own runway is this close. */ sameNm: number };
   independent: string[][]; ilsRange: { localizerNm: number; glideNm: number };
   terrain: { name: string; lat: number; lon: number; radiusNm: number; minimumFt: number }[];
 }

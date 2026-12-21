@@ -8,23 +8,26 @@ import type { Flight, Shift } from './shift';
 import { openGates, Tower, type TowerFlight, type TowerPlan, type TowerRules } from './tower';
 import type { Departure, Plan } from './traffic';
 
-/** EARLY: departures reach the runway this many seconds before they are ready, so the first in line has time to line up. SPARE: seconds kept between a crossing and the next take-off. A take-off rolls from where it lined up, about 100 m from where the shift starts it. Once it is fast, from HOLD seconds on, that difference fades away over BLEND seconds. */
-const EARLY = 110, SPARE = 20, HOLD = 15, BLEND = 20;
+/** EARLY: departures reach the runway this many seconds before they are ready, so the first in line has time to line up. EARLY_MIXED: the same for a runway that also takes landings, whose arrivals leave it onto the departures' taxiways and hold them up. SPARE: seconds kept between a crossing and the next take-off. A take-off rolls from where it lined up, about 100 m from where the shift starts it. Once it is fast, from HOLD seconds on, that difference fades away over BLEND seconds. */
+const EARLY = 110, EARLY_MIXED = 300, SPARE = 20, HOLD = 15, BLEND = 20;
 const planOf = (p: Plan, runway: string, arriving: boolean, rules: TowerRules): TowerPlan => ({ at: p.at, callsign: p.callsign, spoken: p.spoken, type: p.type, runway, arriving, gate: '', terminal: Object.keys(rules.terminals).find(t => rules.terminals[t].includes(p.callsign.slice(0, 3))) ?? 'T3' });
+
+/** A departure, with how many seconds early it should reach the runway. */
+type RadarPlan = TowerPlan & { early: number };
 
 export class RadarGround extends Tower {
   private noticed = new Set<string>(); private offs = new Map<string, { by: Point; at: number }>();
   /** Take-offs so far, and how many of them were lined up in time. */ readonly count = { off: 0, linedUp: 0 };
   constructor(readonly shift: Shift, net: GroundNet, rules: TowerRules, departures: Departure[]) {
     const { data, airport, fleet, seed } = shift;
-    super(airport, net, rules, { id: data.id, name: data.name, position: '', teaches: '', brief: [], wind: data.wind, seed, arrivals: [], departures: [] }, fleet, departures.map(d => planOf(d, d.runway, false, rules)), seed, false);
+    super(airport, net, rules, { id: data.id, name: data.name, position: '', teaches: '', brief: [], wind: data.wind, seed, arrivals: [], departures: [] }, fleet, departures.map((d): RadarPlan => ({ ...planOf(d, d.runway, false, rules), early: data.runways.includes(d.runway) ? EARLY_MIXED : EARLY })), seed, false);
   }
   protected override radio() { /* nobody hears it */ }
   protected override done() { /* the shift keeps the score */ }
   /** Departures start at a gate and take the full runway, which is where the shift starts their take-off. */
   protected override planDeparture(p: TowerPlan) {
     const list = openGates(this.net.gates([p.runway]), this.parked, p.type, p.terminal, this.fleet), gate = list[Math.floor(this.rnd() * list.length)]?.id, path = gate && this.net.depart(p.runway, gate, this.net.entries(p.runway)[0].way, this.fleet[p.type].lengthM / 2); if (!path) return;
-    this.coming.push({ start: p.at - secondsBetween(path, 0, path.strips[0].hold) - EARLY, plan: { ...p, gate }, path, point: path.names.at(-1)! }); this.parked.push({ callsign: p.callsign, type: p.type, gate, until: Infinity });
+    this.coming.push({ start: p.at - secondsBetween(path, 0, path.strips[0].hold) - (p as RadarPlan).early, plan: { ...p, gate }, path, point: path.names.at(-1)! }); this.parked.push({ callsign: p.callsign, type: p.type, gate, until: Infinity });
   }
 
   /** Call this after every step of the shift. */
@@ -44,11 +47,16 @@ export class RadarGround extends Tower {
     this.traffic.remove(f.mover!); this.flights = this.flights.filter(o => o !== f);
   }
   protected override taxi() {
-    // The first one at the runway lines up as soon as the one before has gone.
-    const out = this.flights.filter(f => !f.plan.arriving); if (!out.some(f => f.stage === 'lining up' || f.stage === 'lined up')) { const next = out.filter(f => f.stage === 'holding').sort((a, b) => a.since - b.since)[0]; if (next && !this.rolling(next)) next.acts.add('lineUp'); }
+    // On each runway, the first one there lines up as soon as the one before has gone.
+    for (const rw of new Set(this.flights.filter(f => !f.plan.arriving).map(f => f.plan.runway))) {
+      const out = this.flights.filter(f => !f.plan.arriving && f.plan.runway === rw); if (out.some(f => f.stage === 'lining up' || f.stage === 'lined up')) continue;
+      const next = out.filter(f => f.stage === 'holding').sort((a, b) => a.since - b.since)[0]; if (next && !this.rolling(next) && this.clearToLineUp(next)) next.acts.add('lineUp');
+    }
     for (const f of this.flights) if (f.plan.arriving && f.stage === 'holding') { if (this.mayCross(f)) f.acts.add('cross'); else f.acts.delete('cross'); }
     super.taxi();
   }
+  /** On a runway that also takes landings, Tower in the shift says who lines up. */
+  private clearToLineUp(f: TowerFlight) { return !this.shift || !this.shift.data.runways.includes(f.plan.runway) || this.shift.linedUp(f.plan.runway) === f.plan.callsign; }
   /** Is a take-off still near the start of the runway? */
   private rolling(f: TowerFlight) { return !!this.shift?.flights.some(o => o.exit && o.runway === f.plan.runway && onGround(o.a) && this.beyond(o, f.plan.runway) < 500); }
   private beyond(o: Flight, runway: string) { return -approachFrame(this.airport.ends[runway], o.a.pos).along * NM_M; }

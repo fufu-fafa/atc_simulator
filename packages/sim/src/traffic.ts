@@ -7,7 +7,8 @@ export interface ShiftData {
   entries: Record<string, number>; mix: { type: string; weight: number; airlines: string[] }[]; include?: string[];
   storms?: StormSpec; /** Added to the normal time of every arrival, for the way round the storms. */ extraMinutes?: number;
   /** Messages to each flight before more of them cost points; six if left out. */ freeMessages?: number; /** Seconds late for each point lost; 10 if left out. */ lateSeconds?: number;
-  departures?: { runway: string; perHour: number; flights: number; exits: Record<string, number> };
+  /** byAirline: the runway for that airline's departures, where it is not `runway`: the one nearer its terminal. */
+  departures?: { runway: string; byAirline?: Record<string, string>; perHour: number; flights: number; exits: Record<string, number> };
 }
 export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }
 export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number }
@@ -26,13 +27,15 @@ export function makeTraffic(shift: ShiftData, airport: Airport, fleet: Fleet, ai
   const rnd = random(seed * 7919 + 13), pick = <T>(list: T[], weight: (v: T) => number) => { let r = rnd() * list.reduce((s, v) => s + weight(v), 0); return list.find(v => (r -= weight(v)) < 0) ?? list[list.length - 1]; };
   const out: Arrival[] = [], last: Record<string, number> = {}, numbers = new Set<number>(), must = new Map<number, string>();
   for (const t of shift.include ?? []) { let i; do i = 2 + Math.floor(rnd() * (shift.flights - 4)); while (must.has(i)); must.set(i, t); }
+  // Arrivals from the north go to the northern runway in use, the rest to the southern one.
+  const byNorth = [...shift.runways].sort((p, q) => airport.ends[q].threshold.y - airport.ends[p].threshold.y), north = byNorth[0], south = byNorth[byNorth.length - 1];
   let at = 0;
   for (let i = 0; i < shift.flights; i++) {
     const free = airport.arrivals!.entries.filter(e => shift.entries[e.id] && at - (last[e.id] ?? -Infinity) >= SAME_ENTRY_S);
     if (!free.length) { at += 10; i--; continue; }
     const entry = pick(free, e => shift.entries[e.id]), forced = must.get(i), kind = forced ? { type: forced, airlines: ['UAE'] } : pick(shift.mix, m => m.weight), perf = fleet[kind.type];
     const airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
-    const wanted = entry.id === 'north' ? '24' : '25L', fits = shift.runways.filter(r => !tooBigFor(airport, r, perf.wake));
+    const wanted = entry.id === 'north' ? north : south, fits = shift.runways.filter(r => !tooBigFor(airport, r, perf.wake));
     out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, entry: entry.id, altitudeFt: entry.altitudeFt, ias: Math.min(entry.ias, perf.maxKt), runway: fits.includes(wanted) ? wanted : fits[0] });
     last[entry.id] = at; at += 3600 / shift.perHour * (0.65 + 0.7 * rnd());
   }
@@ -46,7 +49,7 @@ export function makeDepartures(shift: ShiftData, arrivals: Arrival[], airlines: 
   const numbers = new Set(arrivals.map(a => Number(a.callsign.slice(3)))), out: Departure[] = []; let at = 20;
   for (let i = 0; i < d.flights; i++) {
     const kind = pick(shift.mix.map(m => [m, m.weight])), airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
-    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: d.runway, exit: pick(Object.entries(d.exits)) });
+    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: d.byAirline?.[airline] ?? d.runway, exit: pick(Object.entries(d.exits)) });
     at += 3600 / d.perHour * (0.65 + 0.7 * rnd());
   }
   return out;

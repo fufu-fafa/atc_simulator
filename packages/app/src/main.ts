@@ -16,6 +16,7 @@ import shift2 from '../../../data/scenarios/shift2.json';
 import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
 import shift5 from '../../../data/scenarios/shift5.json';
+import shift6 from '../../../data/scenarios/shift6.json';
 import tower1 from '../../../data/scenarios/tower1.json';
 import tower2 from '../../../data/scenarios/tower2.json';
 import tower3 from '../../../data/scenarios/tower3.json';
@@ -34,7 +35,7 @@ import { play, sound } from './sound';
 interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | FieldInstruction>[]; speed?: number }
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
+const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5, shift6] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
 const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16], fixes = airportData.beacons.map(b => b.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`cgk-${k}`, v); } catch { /* private window: nothing is kept */ } } };
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });

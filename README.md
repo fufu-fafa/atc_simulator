@@ -2,7 +2,7 @@
 
 Phase 3. There are three places to work, each in a relaxed or a realistic mode:
 
-- **Radar (shifts 1 to 5):** you are Jakarta Arrival and, in shift 4, Jakarta Departure too. Guide airliners onto runways 24 and 25L, climb departures from 25R out through them, steer around storms, and keep everyone apart.
+- **Radar (shifts 1 to 6):** you are Jakarta Arrival and, in shifts 4 and 6, Jakarta Departure too. Guide airliners onto runways 24, 25L and 25R, climb departures out through them, steer around storms, and keep everyone apart.
 - **Tower (shifts T1 to T4):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves.
 - **Ground (shifts G1 to G3):** you are Soekarno Ground. Approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself.
 
@@ -84,6 +84,7 @@ Every flight has a strip with buttons, as in the tower. You build every route yo
 - **Realistic mode:** aircraft pick up final only within 25 NM and the glide path within 10 NM, join at 30° or less, and need 2 NM level first. Relaxed mode has no range limit and allows 45°.
 - **Runway 24 is visual:** it has no ILS, in either mode. The crew must be within 10 NM and see the runway before you clear it; they report it in sight. They then choose their own turn onto final, speed and descent. They refuse if they are too high, and a new heading or altitude cancels the approach. On their own side of 24 they keep clear of 25L traffic by eye.
 - **Departures (shift 4):** Tower clears each take-off from 25R by itself, once the next landing on 24 is at least 4 NM out, the aircraft before has 90 seconds and enough distance (120 seconds behind a heavy), and no arrival is in the climb-out. The strip under the map shows who is waiting and why. Departures climb to 5,000 ft straight ahead until you steer them. Control takes them beyond 25 NM, at 10,000 ft or more, flying within 30° of their exit and with no conflict.
+- **Low visibility (shift 6):** 24 is closed, so arrivals land on 25R (from the north) and 25L (the rest), and departures leave from the same two runways: Lion, Citilink and Wings Air from 25L, next to Terminal 1, everyone else from 25R. 25R and 25L are independent once both aircraft are on final. On each runway Tower lines a departure up a minute before it goes, but only when no landing still in the air will need the runway first, and clears it once the next landing is at least 4 NM out and the last one has been down for 67 seconds. Take-offs from both runways stay 90 seconds apart (more behind a heavy). A landing that finds a departure still on its runway at 1 NM goes around.
 - **Storms (shift 5):** cells drift with the wind, grow and fade. The hatched part is where crews will not go, and the dashed outline shows the cell ten minutes from now. A crew asks for a heading about 100 seconds before a storm, refuses one that leads into a storm within 40 seconds, and turns away by itself at 25 seconds, which costs 50 points and cancels its approach. Storms stay at least 10 NM from the airport, and never cover the last 15 NM of a final or the places where arrivals appear, and every arrival gets 10 minutes more.
 - **Go-arounds:** too high at 4 NM, unstable, runway occupied at 1 NM, no Tower clearance by 1.5 NM, or on your instruction.
 - **Score:** landing or departure +100, a gap within 0.5 NM of the minimum up to +50, every 10 seconds after the flight's "Land by" or "Due" time −1 (every 20 seconds in shifts 3 and 5, and shift 3 gives every arrival 2 minutes more), each message beyond six per flight (twelve in shifts 3 and 5) −5, go-around −150, flight leaving the airspace −150, storm dealt with too late −50, separation lost −500.
@@ -109,6 +110,7 @@ Every flight has a strip with buttons, as in the tower. You build every route yo
 | Turning points on each route | Invented | Replace with published arrival fixes from the AIP |
 | Other aircraft types | Game plan | Approximate; not yet checked against a published set |
 | Minimum altitudes over terrain | Simplified for the game | Two circles, around Mt Pangrango and Mt Salak |
-| Departure exits, climb and handoff limits, the 4 NM link between 25R and 24 | Game values, using the real beacons | Replace the exits with published departure routes from the AIP |
+| Departure exits, climb and handoff limits, the 4 NM link between 25R and 24, the 4 NM a landing on the same runway must be out | Game values, using the real beacons | Replace the exits with published departure routes from the AIP |
+| 25R approach | Game plan: ILS, as on 25L; missed approach straight ahead | Check against the AIP |
 | 45 NM entry points, missed approach turns | Invented | Replace from the AIP |
 | Runway 24 approach | Game plan: no ILS on 24 | Flown visually; the 10 NM sighting distance is a game value |
