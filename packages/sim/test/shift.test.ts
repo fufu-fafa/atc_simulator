@@ -12,10 +12,11 @@ import shift1 from '../../../data/scenarios/shift1.json';
 import shift2 from '../../../data/scenarios/shift2.json';
 import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
+import shift5 from '../../../data/scenarios/shift5.json';
 import { playShift } from './bot';
 import { approachFrame, check, distance, findAlerts, fromFrame, loadAirport, makeDepartures, makeTraffic, parseCommand, Shift, stepAircraft, TICK, turn, wakeGap, type Aircraft, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData } from '../src';
 
-const airport = loadAirport(airportData, arrivals), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4] as unknown as ShiftData[], calm = { surface: [0, 0], at10000: [0, 0] };
+const airport = loadAirport(airportData, arrivals), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4, shift5] as unknown as ShiftData[], calm = { surface: [0, 0], at10000: [0, 0] };
 const traffic = (s: ShiftData, seed = s.seed) => makeTraffic(s, airport, fleet, airlines, seed);
 /** An aircraft on or near a final: NM out, NM to the side, degrees off course. */
 const at = (callsign: string, type: string, runway: string, along: number, lateral = 0, over: Partial<Aircraft> = {}, off = 0): Aircraft => { const e = airport.ends[runway], h = e.course + off; return { callsign, perf: fleet[type], pos: fromFrame(e, along, lateral), altitude: 3000, ias: 180, heading: h, bank: 0, vs: 0, groundSpeed: 188, track: h, phase: 'localizer', cleared: { heading: h, altitude: 3000, speed: 180, approach: runway }, ...over }; };
@@ -49,6 +50,16 @@ describe('landing deadline', () => {
     Object.assign(f.a, at('GIA412', 'A320', '25L', 0.02, 0, { phase: 'flare', altitude: 35, ias: 135, groundSpeed: 137, vs: -200 }));
     for (let i = 0; i < 200 && f.touchdown === null; i++) { s.ticks = Math.round((due + after) / TICK) - 1; s.step(); }
     expect(f.touchdown).not.toBeNull(); expect(s.latePoints(f)).toBe(points); expect(-s.score.delay.points).toBeCloseTo(points); run(s, 30); expect(s.latePoints(f)).toBe(points); });
+});
+describe('storm shift allowances', () => {
+  const storm = () => start([one()], shifts[4]);
+  it('gives each flight twelve free messages, then costs 5 for each one more', () => {
+    const s = storm(); for (let i = 0; i < 12; i++) expect(s.command('GIA412', [{ speed: 250 }])).toBeNull(); expect(s.score.commands.points).toBe(0);
+    s.command('GIA412', [{ speed: 250 }]); s.command('GIA412', [{ speed: 250 }]); expect(s.score.commands).toEqual({ count: 2, points: -10 });
+    const other = start(); for (let i = 0; i < 7; i++) other.command('GIA412', [{ speed: 250 }]); expect(other.score.commands.points).toBe(-5); });
+  it('gives every arrival 5 minutes more, and takes 1 point for every 20 seconds late', () => {
+    const s = storm(), f = s.flights[0]; expect(f.due - start().flights[0].due).toBeCloseTo(300, 5);
+    for (const [after, points] of [[19, 0], [20.5, 1], [65, 3], [125, 6]]) { f.touchdown = f.due + after; expect(s.latePoints(f)).toBe(points); } });
 });
 describe('separation', () => {
   it('uses the wake table, or 3 NM', () => { expect(['JH', 'JM', 'HH', 'HM', 'MM', 'MH', 'ML'].map(p => wakeGap(p[0], p[1]))).toEqual([5, 7, 4, 5, 3, 3, 5]); });
@@ -115,9 +126,9 @@ describe('whole shifts', () => {
     expect(stuck).toEqual([]); expect(s.losses).toEqual([]); expect(s.over).toBe('complete'); expect(s.score.landed.count).toBe(data.flights); expect(s.score.departed.count).toBe(data.departures?.flights ?? 0); expect(s.score.left.count).toBe(0); expect(s.score.goAround.count).toBe(0); expect(s.total).toBeGreaterThan(0);
   }, 60000);
   // Traffic that needs give and take: aircraft must slow down, take a detour or move over for each other.
-  for (const [n, seed, realistic] of [[1, 15, true], [3, 13, true], [4, 1, false], [4, 9, false], [4, 12, false]] as const) it(`shift ${n} can be finished without a conflict on harder traffic, number ${seed}`, () => {
+  for (const [n, seed, realistic] of [[1, 15, true], [3, 13, true], [4, 1, false], [4, 9, false], [4, 12, false], [5, 6, true], [5, 12, true], [5, 13, false]] as const) it(`shift ${n} can be finished without a conflict on harder traffic, number ${seed}`, () => {
     const data = shifts[n - 1], { s, stuck } = playShift(airport, data, fleet, traffic(data, seed), seed, realistic, leaving(data, seed));
     expect(stuck).toEqual([]); expect(s.losses).toEqual([]); expect(s.over).toBe('complete'); expect(s.score.landed.count).toBe(data.flights); expect(s.score.departed.count).toBe(data.departures?.flights ?? 0); expect(s.score.goAround.count).toBe(0);
   }, 60000);
-  for (const data of [shifts[1], shifts[3]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.total).toBe(s.total); }, 60000);
+  for (const data of [shifts[1], shifts[3], shifts[4]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.total).toBe(s.total); }, 60000);
 });

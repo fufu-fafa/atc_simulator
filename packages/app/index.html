@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
 <style>
-:root{color-scheme:light dark;--sea:light-dark(#a9d4e4,#0f2d3a);--land:light-dark(#f5edd3,#2b3a37);--coast:light-dark(#4d87a0,#5f8f9a);--ink:light-dark(#10253a,#eaf2ee);--soft:light-dark(#4a5f70,#a9bdbf);--mag:light-dark(#ad0049,#ff7fae);--paper:light-dark(#fffdf6,#14242b);--line:light-dark(#d8d0b8,#33484d);--runway:light-dark(#2a2f37,#e3e9e9);--mark:light-dark(#ffffff,#1c2a30);--onmag:light-dark(#ffffff,#2a0614);--amber:light-dark(#8a5200,#ffc247);--red:light-dark(#c4001d,#ff6f61)}
+:root{color-scheme:light dark;--sea:light-dark(#a9d4e4,#0f2d3a);--land:light-dark(#f5edd3,#2b3a37);--coast:light-dark(#4d87a0,#5f8f9a);--ink:light-dark(#10253a,#eaf2ee);--soft:light-dark(#4a5f70,#a9bdbf);--mag:light-dark(#ad0049,#ff7fae);--paper:light-dark(#fffdf6,#14242b);--line:light-dark(#d8d0b8,#33484d);--runway:light-dark(#2a2f37,#e3e9e9);--mark:light-dark(#ffffff,#1c2a30);--onmag:light-dark(#ffffff,#2a0614);--amber:light-dark(#8a5200,#ffc247);--red:light-dark(#c4001d,#ff6f61);--storm:light-dark(#4a3f8f,#b7aef5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -52,7 +52,7 @@ main{grid-area:map;position:relative;overflow:hidden}
 <canvas id="profile" class="radar-only" role="img" aria-label="Side view of the selected aircraft with the 3 degree glide path"></canvas>
 <style>
 aside{grid-area:side;background:var(--paper);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
-.flight{padding:10px 16px 0;display:flex;align-items:baseline;gap:10px}.flight h2{font-size:19px;line-height:1.2}.flight p{color:var(--soft);font-size:14px}
+.flight{padding:10px 16px 0;display:flex;align-items:baseline;gap:10px}.flight h2{font-size:19px;line-height:1.2}.flight p{color:var(--soft);font-size:14px}#round{margin:-6px 0 -6px auto;min-height:34px;font-size:14px;padding:0 10px;white-space:nowrap}
 /* Instruments stay dark in both themes, like the real ones. */
 #rows{display:grid;grid-template-columns:70px minmax(0,1fr) 70px;gap:8px;padding:6px 16px;--white:#f2f5f3;--bug:#ff7fae}
 .inst{display:flex;flex-direction:column;gap:4px;align-items:center}.inst button{width:100%;padding:0;font-size:19px}
@@ -96,7 +96,7 @@ header{padding:6px 12px;gap:6px 10px}h1{font-size:16px}#shift-name{display:none}
 @media(max-width:480px){#in,#out{display:none}}
 </style>
 <aside>
-  <div class="flight"><h2 id="callsign"></h2><p id="status"></p></div>
+  <div class="flight"><h2 id="callsign"></h2><p id="status"></p><button id="round" class="radar-only due" hidden></button></div>
   <div id="rows" class="radar-only"></div>
   <div class="acts radar-only">
     <div><span id="approaches"></span><button id="exit" aria-pressed="false" hidden></button><button id="hold" aria-pressed="false">Hold here</button></div>
@@ -117,7 +117,7 @@ header{padding:6px 12px;gap:6px 10px}h1{font-size:16px}#shift-name{display:none}
   <h3 class="group-title">Radar: Arrival and Departure</h3><ol id="radar-shifts" class="shifts"></ol>
   <h3 class="group-title">Tower: the runways</h3><ol id="tower-shifts" class="shifts"></ol>
   <h3 class="group-title">Ground: the taxiways</h3><ol id="ground-shifts" class="shifts"></ol>
-  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the list.</dd><dt>Radar</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Tower</dt><dd>Press the buttons on a strip, or on the map next to the aircraft you selected. Aircraft taxi by themselves and stop at every runway until you clear them.</dd><dt>Ground</dt><dd>Build every route yourself: press the next taxiway on the map or in the list, one after another, up to the ringed gate or holding point, then press Taxi. Back undoes one step. Do it before the pushback to choose which way the aircraft will face.</dd><dt>Type</dt><dd>Radar: GIA412 H230 A30 S180 means heading 230, 3,000 ft, 180 kt. Also D DKI, HOLD, APP 25L, TWR, CTL and GA. Tower: LAND, X25R, LU, TO, HOLD and GA. Ground: PUSH, TAXI NC4 NP2 N1 naming every taxiway, HOLD and GO.</dd><dt>On time</dt><dd>Each flight shows the time it is due. After that it costs 1 point for every 10 seconds.</dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent. In the tower and on the ground, Enter gives the selected aircraft its next clearance.</dd></dl>
+  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the list.</dd><dt>Radar</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Storms</dt><dd>Crews ask for a heading about 100 seconds before a storm: press the button beside the callsign to give it, or choose your own. They turn away by themselves if you are too late, which costs 50 points. The dashed outline is the storm ten minutes from now.</dd><dt>Tower</dt><dd>Press the buttons on a strip, or on the map next to the aircraft you selected. Aircraft taxi by themselves and stop at every runway until you clear them.</dd><dt>Ground</dt><dd>Build every route yourself: press the next taxiway on the map or in the list, one after another, up to the ringed gate or holding point, then press Taxi. Back undoes one step. Do it before the pushback to choose which way the aircraft will face.</dd><dt>Type</dt><dd>Radar: GIA412 H230 A30 S180 means heading 230, 3,000 ft, 180 kt. Also D DKI, HOLD, APP 25L, TWR, CTL and GA. Tower: LAND, X25R, LU, TO, HOLD and GA. Ground: PUSH, TAXI NC4 NP2 N1 naming every taxiway, HOLD and GO.</dd><dt>On time</dt><dd>Each flight shows the time it is due. After that it costs 1 point for every 10 seconds, or every 20 seconds in the storm shift.</dd><dt>Messages</dt><dd>Each flight gets six messages, or twelve in the storm shift. Every one after that costs 5 points.</dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent. In the tower and on the ground, Enter gives the selected aircraft its next clearance.</dd></dl>
   <button id="back">Back to the shift</button>
 </dialog>
 <dialog id="end" aria-labelledby="end-title">

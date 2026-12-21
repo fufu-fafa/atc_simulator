@@ -1,5 +1,5 @@
 // Canvas needs resolved colours, so read the page's colour variables through a hidden element.
-const names = ['sea', 'land', 'coast', 'ink', 'soft', 'mag', 'paper', 'line', 'runway', 'mark', 'amber', 'red'] as const;
+const names = ['sea', 'land', 'coast', 'ink', 'soft', 'mag', 'paper', 'line', 'runway', 'mark', 'amber', 'red', 'storm'] as const;
 export type Colors = Record<typeof names[number], string>;
 export function watchColors(): { now: Colors } {
   const probe = document.createElement('i'); probe.hidden = true; document.body.append(probe);

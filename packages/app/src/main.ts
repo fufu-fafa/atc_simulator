@@ -15,6 +15,7 @@ import shift1 from '../../../data/scenarios/shift1.json';
 import shift2 from '../../../data/scenarios/shift2.json';
 import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
+import shift5 from '../../../data/scenarios/shift5.json';
 import tower1 from '../../../data/scenarios/tower1.json';
 import tower2 from '../../../data/scenarios/tower2.json';
 import tower3 from '../../../data/scenarios/tower3.json';
@@ -33,7 +34,7 @@ import { play, sound } from './sound';
 interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | FieldInstruction>[]; speed?: number }
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
+const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
 const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16], fixes = airportData.beacons.map(b => b.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`cgk-${k}`, v); } catch { /* private window: nothing is kept */ } } };
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });
@@ -116,6 +117,8 @@ function drafted(): Instruction[] {
 }
 function send() { if (tower) { const a = desk.usual(tower, selected); if (a && selected && tell(selected, [a])) desk.forget(); return; } const c = drafted(); if (selected && c.length && tell(selected, c)) { draft = noDraft(); panel(); } }
 $('send').addEventListener('click', send);
+/** The way round a storm that the crew asks for. */
+$('round').addEventListener('click', () => { const f = picked(); if (f?.storm && tell(f.a.callsign, [{ heading: f.storm.heading }])) { draft = { ...draft, heading: null, direct: null, hold: undefined }; panel(); } });
 $('hold').addEventListener('click', () => { draft = draft.hold === undefined ? { ...draft, heading: null, direct: null, approach: null, hold: null } : { ...draft, hold: undefined }; panel(); });
 /** Arrivals go to Tower, departures to Control. */
 function handOff() { const f = picked(); if (f) tell(f.a.callsign, [f.exit ? { control: true } : { tower: true }]); }
@@ -124,11 +127,14 @@ $('exit').addEventListener('click', () => { const x = picked()?.exit; if (x) { d
 $('around').addEventListener('click', () => { if (selected) tell(selected, [{ goAround: true }]); });
 
 const PHASE = { vectors: 'On headings', localizer: 'On final, level', takeoff: 'Taking off', glide: 'On the glide path', flare: 'Landing', rollout: 'Landed, braking', stopped: 'Leaving the runway', taxi: 'Taxiing' };
-const state = (f: Flight) => f.a.missed && f.a.phase === 'vectors' ? 'Going around' : f.exit && f.asked && !shift.notReady(f) ? 'Ready for Control' : f.asked && !f.exit && !f.tower && f.a.phase !== 'vectors' ? 'Ready for Tower' : f.tower && !onGround(f.a) ? 'With Tower' : f.a.phase === 'vectors' && f.a.cleared.direct ? f.a.cleared.direct.hold ? 'Holding' : `Direct ${f.a.cleared.direct.name}` : f.a.phase === 'vectors' && f.a.cleared.approach ? `${f.a.cleared.visual ? 'Visual' : 'Cleared'} ${f.a.cleared.approach}` : f.sighted && f.a.phase === 'vectors' ? 'Runway in sight' : PHASE[f.a.phase];
+/** The heading a crew asks for, as it is spoken. */
+const asks = (f: Flight) => f.storm ? String(shift.magnetic(f.storm.heading)).padStart(3, '0') : null;
+const state = (f: Flight) => f.storm ? `Storm, asks ${asks(f)}` : f.strayed ? 'Avoiding storm' : f.a.missed && f.a.phase === 'vectors' ? 'Going around' : f.exit && f.asked && !shift.notReady(f) ? 'Ready for Control' : f.asked && !f.exit && !f.tower && f.a.phase !== 'vectors' ? 'Ready for Tower' : f.tower && !onGround(f.a) ? 'With Tower' : f.a.phase === 'vectors' && f.a.cleared.direct ? f.a.cleared.direct.hold ? 'Holding' : `Direct ${f.a.cleared.direct.name}` : f.a.phase === 'vectors' && f.a.cleared.approach ? `${f.a.cleared.visual ? 'Visual' : 'Cleared'} ${f.a.cleared.approach}` : f.sighted && f.a.phase === 'vectors' ? 'Runway in sight' : PHASE[f.a.phase];
 const setText = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function panel() {
   const f = picked(), off = locked(f);
-  setText('callsign', f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected'); setText('status', f ? state(f) : 'Tap one on the map');
+  setText('callsign', f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected'); setText('status', f ? f.storm ? `Storm in ${f.storm.seconds} s` : state(f) : 'Tap one on the map');
+  $('round').hidden = !f?.storm || off; if (f?.storm) setText('round', `Turn to ${asks(f)}`);
   for (const r of rows) {
     const svg = $(`gauge-${r.key}`), o = $(`set-${r.key}`), d = draft[r.key], steer = r.key === 'heading' ? draft.direct ? airport.beacons[draft.direct].name : draft.hold !== undefined ? 'HOLD' : '' : '', auto = f && d === null ? steer || r.auto(f) : '', v = f ? d ?? r.cleared(f) : 0, text = !f ? '–' : auto || r.show(v), fresh = d !== null || !!steer;
     setText(`now-${r.key}`, f ? r.now(f) : '–'); setText(`set-${r.key}`, `→ ${text}`); o.classList.toggle('new', fresh);
@@ -151,14 +157,14 @@ function strips() {
     const id = f.a.callsign; let b = have.get(id); have.delete(id);
     if (!b) { b = document.createElement('button'); b.dataset.id = id; b.append(...['b', 'span', 'span', 'span', 'span'].map(t => document.createElement(t))); b.addEventListener('click', () => select(id)); box.append(b); }
     const mine = shift.alerts.filter(a => a.a === id || a.b === id), late = shift.latePoints(f), level = mine.some(a => a.level === 'red') ? 'red' : mine.length ? 'amber' : '', cells = [`${level === 'red' ? '■ ' : level ? '! ' : ''}${id}`, f.a.perf.type + (f.a.perf.wake === 'M' ? '' : ` ${f.a.perf.wake}`), f.exit ?? f.a.cleared.approach ?? `${f.runway}?`, late ? `−${late} pts` : clock(f.due), state(f)];
-    cells.forEach((t, i) => { if (b.children[i].textContent !== t) b.children[i].textContent = t; }); b.children[3].className = late ? 'late' : ''; b.setAttribute('aria-label', `${cells[0]}, ${cells[1]}, ${f.exit ? `departing to ${airport.beacons[f.exit].name}` : `runway ${cells[2]}`}, ${late ? `late, ${late} points lost` : `${f.exit ? 'to Control' : 'land'} by ${cells[3]}`}, ${cells[4]}`); b.setAttribute('aria-pressed', String(id === selected)); b.className = level || (['Ready for Tower', 'Ready for Control', 'Runway in sight'].includes(cells[4]) ? 'due' : '');
+    cells.forEach((t, i) => { if (b.children[i].textContent !== t) b.children[i].textContent = t; }); b.children[3].className = late ? 'late' : ''; b.setAttribute('aria-label', `${cells[0]}, ${cells[1]}, ${f.exit ? `departing to ${airport.beacons[f.exit].name}` : `runway ${cells[2]}`}, ${late ? `late, ${late} points lost` : `${f.exit ? 'to Control' : 'land'} by ${cells[3]}`}, ${cells[4]}`); b.setAttribute('aria-pressed', String(id === selected)); b.className = level || (f.storm || f.strayed || ['Ready for Tower', 'Ready for Control', 'Runway in sight'].includes(cells[4]) ? 'due' : '');
   }
   for (const b of have.values()) b.remove(); $('none').hidden = shift.flights.length > 0; $('columns').hidden = !shift.flights.length;
 }
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function writeLog() {
   const el = $('log'), log = now().log; if (written === log.length) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  for (; written < log.length; written++) { const l = log[written], li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'); li.className = l.from; t.textContent = clock(l.time); s.textContent = l.from === 'Tower' && !tower ? `Tower: ${l.text}` : l.text; li.append(t, s); el.append(li); if (/^Jakarta (Arrival|Departure)|^Soekarno (Tower|Ground)|request to cross|ready to taxi/.test(l.text)) play.checkIn(); if (tower && l.from === 'alert') play.red(); }
+  for (; written < log.length; written++) { const l = log[written], li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'); li.className = l.from; t.textContent = clock(l.time); s.textContent = l.from === 'Tower' && !tower ? `Tower: ${l.text}` : l.text; li.append(t, s); el.append(li); if (/^Jakarta (Arrival|Departure)|^Soekarno (Tower|Ground)|request to cross|ready to taxi|miles ahead, request/.test(l.text)) play.checkIn(); if (l.from === 'pilot' && l.text.startsWith('Storm just ahead')) play.amber(); if (tower && l.from === 'alert') play.red(); }
   if (stick) el.scrollTop = el.scrollHeight;
 }
 function warnings() {
@@ -198,12 +204,12 @@ for (const [id, v] of [['relaxed', false], ['realistic', true]] as const) $(id).
 $('open-menu').addEventListener('click', openMenu); $('back').addEventListener('click', () => $<HTMLDialogElement>('menu').close());
 $('menu').addEventListener('close', () => { if (now().ticks > 1 && !now().over && !speed) setSpeed(resume); });
 $('menu').addEventListener('cancel', e => { if ($('back').hidden) e.preventDefault(); });
-const LINES: [ScoreKind, string][] = [['landed', 'Landings'], ['departed', 'Departures handed to Control'], ['tight', 'Gaps close to the minimum'], ['delay', 'Late flights'], ['commands', 'Messages beyond six per flight'], ['goAround', 'Go-arounds'], ['left', 'Flights that left your airspace'], ['loss', 'Separation lost']];
+const LINES: [ScoreKind, string][] = [['landed', 'Landings'], ['departed', 'Departures handed to Control'], ['tight', 'Gaps close to the minimum'], ['delay', 'Late flights'], ['commands', 'Messages beyond the free ones'], ['goAround', 'Go-arounds'], ['left', 'Flights that left your airspace'], ['storm', 'Storms dealt with too late'], ['loss', 'Separation lost']];
 function finish() {
   const s = now(), complete = s.over === 'complete', key = `best-${s.data.id}-${s.realistic ? 'realistic' : 'relaxed'}`, old = store.get(key), record = complete && (old === null || s.total > Number(old)); if (record) store.set(key, String(s.total));
   setSpeed(0); $('end-title').textContent = complete ? `${s.data.name} finished` : s.over === 'collision' ? 'Shift ended: two aircraft collided' : 'Shift ended after three conflicts'; $('end-why').querySelector('h3')!.textContent = tower ? tower.ground ? 'Where aircraft met nose to nose' : 'Where a runway rule was broken' : 'Where separation was lost';
   $('end-score').textContent = `${s.total.toLocaleString('en-US').replace('-', '−')} points${record ? old === null ? ', your first finish' : ', a new best' : ''}`;
-  $('end-lines').innerHTML = LINES.filter(([k]) => s.score[k].count || k === 'landed').map(([k, label]) => `<tr><th scope="row">${tower?.ground && k === 'landed' ? 'Arrivals at their gate' : tower?.ground && k === 'departed' ? 'Departures at their runway' : tower?.ground && k === 'loss' ? 'Nose to nose' : tower && k === 'departed' ? 'Departures' : tower && k === 'loss' ? 'Runway rules broken' : label}</th><td>${s.score[k].count}</td><td>${s.score[k].points > 0 ? '+' : ''}${s.score[k].points.toLocaleString('en-US').replace('-', '−')}</td></tr>`).join('');
+  $('end-lines').innerHTML = LINES.filter(([k]) => s.score[k].count || k === 'landed').map(([k, label]) => `<tr><th scope="row">${tower?.ground && k === 'landed' ? 'Arrivals at their gate' : tower?.ground && k === 'departed' ? 'Departures at their runway' : tower?.ground && k === 'loss' ? 'Nose to nose' : tower && k === 'departed' ? 'Departures' : tower && k === 'loss' ? 'Runway rules broken' : k === 'commands' ? `Messages beyond ${tower ? 6 : shift.freeMessages} per flight` : label}</th><td>${s.score[k].count}</td><td>${s.score[k].points > 0 ? '+' : ''}${s.score[k].points.toLocaleString('en-US').replace('-', '−')}</td></tr>`).join('');
   const losses = tower ? tower.losses.map(l => `${clock(l.time)}: ${l.text}`) : shift.losses.map(l => `${clock(l.time)}: ${l.a} and ${l.b} came within ${l.gap.toFixed(1)} NM and ${(Math.round(l.vertical / 100) * 100).toLocaleString('en-US')} ft. They needed ${l.need} NM or 1,000 ft.${l.cause ? ` Last message before it: ${l.cause}.` : ''}`);
   $('end-losses').replaceChildren(...losses.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); $('end-why').hidden = !losses.length;
   $<HTMLDialogElement>('end').showModal();

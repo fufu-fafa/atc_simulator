@@ -4,6 +4,7 @@ import { clearVisual, copyAircraft, goAround, stepAircraft, trueAirspeed, type A
 import type { Instruction } from './commands';
 import { bearing, distance, move, norm360, turn } from './geo';
 import { check, established, findAlerts, onGround, wakeGap, type Alert } from './rules';
+import { makeStorms, stormAt, type Cell } from './storm';
 import { FREE_MESSAGES, MAX_LOSSES, POINTS, Session, spokenRunway, TICK } from './session';
 import { random, tooBigFor, type Arrival, type Departure, type Fleet, type Plan, type ShiftData } from './traffic';
 
@@ -17,10 +18,14 @@ export interface Flight {
   /** Set when the aircraft ahead crossed the threshold with this one next in line. */
   spacing?: { gap: number; need: number };
   queue: { at: number; instructions: Instruction[] }[];
+  /** A storm on its way: the heading the crew asks for, and the seconds until it would be inside. */
+  storm?: { cell: number; heading: number; seconds: number } | null; /** When it last asked about a storm, or turned away from one by itself. */ stormAt?: number; /** It turned away by itself, and waits for a heading. */ strayed?: boolean; /** Storms it has lost points for. */ fined?: Set<number>;
 }
 /** A time the minimum was broken, for the summary. */
 export interface Loss { time: number; a: string; b: string; gap: number; need: number; vertical: number; cause: string | null }
 
+/** Seconds before a storm: when the crew asks for a way round, when they turn away by themselves, and how close an instruction may bring them. LOOK_S: how long a way round has to stay clear. */
+const ASK_S = 100, TURN_S = 25, REFUSE_S = 40, LOOK_S = 220, SPARE_S = 45;
 const RUNWAY_SECONDS = 67, EDGE_NM = 65, ft = (n: number) => `${n.toLocaleString('en-US')} feet`;
 
 /** Seconds between a take-off and the next one. */
@@ -28,11 +33,12 @@ const wakeSeconds = (f: Flight) => f.a.perf.wake === 'J' ? 180 : f.a.perf.wake =
 
 export class Shift extends Session<Instruction> {
   flights: Flight[] = []; alerts: Alert[] = []; losses: Loss[] = [];
+  /** The storms of this shift, for its whole length. */ readonly storms: Cell[];
   private lastOff: { f: Flight; at: number } | null = null; private ready: Departure[];
   private coming: Arrival[]; private rnd: () => number; private open = new Map<string, { loss: Loss; clear: number }>(); private said = new Map<string, string>();
 
   constructor(readonly airport: Airport, readonly data: ShiftData, readonly fleet: Fleet, traffic: Arrival[], readonly seed: number, readonly realistic: boolean, departures: Departure[] = []) {
-    super(); this.coming = [...traffic]; this.ready = [...departures]; this.rnd = random(seed * 104729 + 7);
+    super(); this.coming = [...traffic]; this.ready = [...departures]; this.rnd = random(seed * 104729 + 7); this.storms = makeStorms(data, airport, seed);
   }
   get waiting() { return this.coming.length; }
   /** Departures waiting at the runway, first in line first. */
@@ -40,8 +46,10 @@ export class Shift extends Session<Instruction> {
   find(callsign: string | null) { return this.flights.find(f => f.a.callsign === callsign); }
   frame(f: Flight) { return approachFrame(this.airport.ends[f.a.cleared.approach ?? f.runway], f.a.pos); }
   magnetic(t: number) { return Math.round(norm360(t - this.airport.data.variationDeg)) || 360; }
-  /** Points lost so far, one for every full 10 seconds after the due time, or that landing now would lose. */
-  latePoints(f: Flight) { return Math.max(0, Math.floor(((f.touchdown ?? this.time) - f.due) / 10)) * -POINTS.delayPer10s; }
+  /** Messages each flight gets before more of them cost points. */
+  get freeMessages() { return this.data.freeMessages ?? FREE_MESSAGES; }
+  /** Points lost so far, one for every full 10 seconds (or the shift's own step) after the due time, or that landing now would lose. */
+  latePoints(f: Flight) { return Math.max(0, Math.floor(((f.touchdown ?? this.time) - f.due) / (this.data.lateSeconds ?? 10))) * -POINTS.delayPer10s; }
   /** Aircraft in line for one runway, nearest first. */
   line(runway: string) { return this.flights.filter(f => established(f.a) && f.a.cleared.approach === runway).sort((p, q) => this.frame(p).along - this.frame(q).along); }
 
@@ -53,7 +61,7 @@ export class Shift extends Session<Instruction> {
     if (f.tower && !instructions.every(i => 'goAround' in i)) return `${callsign} is with Tower now. Only a go-around (GA) will reach it.`;
     if (!instructions.length) return 'Nothing to send.';
     this.playerLog.push({ tick: this.ticks, callsign, instructions }); f.messages++;
-    if (f.messages > FREE_MESSAGES) this.add('commands', POINTS.extraCommand);
+    if (f.messages > this.freeMessages) this.add('commands', POINTS.extraCommand);
     const text = instructions.map(i => this.phrase(f, i)).join(', ');
     this.write('Arrival', `${f.plan.spoken}, ${text}.`, callsign); this.said.set(callsign, text);
     // Crews answer and start to act after 2 to 6 seconds, in the order they were told.
@@ -76,7 +84,7 @@ export class Shift extends Session<Instruction> {
   private spawn(p: Arrival) {
     const e = this.airport.arrivals!.entries.find(e => e.id === p.entry)!, b = this.airport.beacons[e.beacon], home = { x: 0, y: 0 }, heading = bearing(b, home);
     const a: Aircraft = { callsign: p.callsign, perf: this.fleet[p.type], pos: move(home, bearing(home, b), e.rangeNm), altitude: p.altitudeFt, ias: p.ias, heading, bank: 0, vs: 0, groundSpeed: trueAirspeed(p.ias, p.altitudeFt), track: heading, phase: 'vectors', cleared: { heading, altitude: p.altitudeFt, speed: p.ias, approach: null } };
-    this.flights.push({ a, plan: p, due: this.time + e.minutes * 60 * (280 / p.ias), runway: p.runway, tower: false, asked: false, sighted: false, messages: 0, touchdown: null, queue: [] });
+    this.flights.push({ a, plan: p, due: this.time + (e.minutes * 280 / p.ias + (this.data.extraMinutes ?? 0)) * 60, runway: p.runway, tower: false, asked: false, sighted: false, messages: 0, touchdown: null, queue: [] });
     const size = { H: ' heavy', J: ' super' }[a.perf.wake] ?? '';
     this.write('pilot', `Jakarta Arrival, ${p.spoken}${size}, ${this.level(p.altitudeFt)}, inbound from ${b.name}.`, p.callsign);
   }
@@ -133,9 +141,11 @@ export class Shift extends Session<Instruction> {
     if ('control' in i) { if (!f.exit) return 'Control, we are landing here'; const why = this.notReady(f); if (why) return `Control, ${why}`; }
     if ('tower' in i) { if (!established(a)) return 'Tower, we are not on final yet'; if (this.frame(f).along > 15) return 'Tower, we are still more than 15 miles out'; }
     if ('goAround' in i && !established(a)) return 'to go around, we are not on final';
+    if (this.intoStorm(f, i)) return `${'approach' in i ? `visual approach runway ${spokenRunway(i.approach)}` : 'direct' in i ? `direct ${this.airport.beacons[i.direct].name}` : 'heading' in i ? `heading ${this.spoken(i.heading)}` : 'to hold here'}, that leads into a storm`;
     return null;
   }
   private act(f: Flight, i: Instruction): string {
+    if ('heading' in i || 'direct' in i || 'hold' in i || 'approach' in i) f.strayed = false; // it has a way to go again
     const a = f.a, c = a.cleared, offFinal = () => { const was = c.approach && (a.phase !== 'vectors' || c.visual); if (was) { a.phase = 'vectors'; c.approach = c.visual = null; return ', approach cancelled'; } return ''; };
     if ('heading' in i) { c.heading = norm360(i.heading); c.direct = null; return offFinal(); }
     if ('altitude' in i) { c.altitude = i.altitude; return a.phase === 'glide' || a.phase === 'vectors' && c.visual ? (c.heading = a.heading, offFinal()) : ''; }
@@ -157,11 +167,53 @@ export class Shift extends Session<Instruction> {
     return this.airport.terrain.find(t => altitude < t.minimumFt && [0, 30, 60, 90].some(s => distance(move(a.pos, a.track, a.groundSpeed / 3600 * s), t) < t.radiusNm));
   }
 
+  // Storms.
+  private spoken(heading: number) { return String(this.magnetic(heading)).padStart(3, '0'); }
+  /** Flies a copy ahead: the first storm it would enter, and when. `spare`: NM to stay away from them, once it has had SPARE_S to get that far. `early`: the same until then. */
+  private fliesInto(a: Aircraft, seconds: number, spare = 0, early = 0): { cell: Cell; seconds: number } | null {
+    const c = copyAircraft(a), far = a.groundSpeed / 3600 * seconds * 1.2 + spare + 1, near = this.storms.filter(s => [0, seconds].some(t => stormAt([s], this.time + t, a.pos, far))); if (!near.length) return null;
+    for (let t = 0; t <= seconds; t++) { const cell = stormAt(near, this.time + t, c.pos, t < SPARE_S ? early : spare); if (cell) return { cell, seconds: t }; stepAircraft(c, this.airport, this.data.wind, 1, this.realistic); if (onGround(c)) return null; } return null;
+  }
+  /** Would this instruction take it straight into a storm? Whoever is in one already may go anywhere. */
+  private intoStorm(f: Flight, i: Instruction): boolean {
+    if (!this.storms.length || stormAt(this.storms, this.time, f.a.pos)) return false; const c = copyAircraft(f.a);
+    if ('heading' in i) this.steer(c, norm360(i.heading)); else if ('direct' in i) { this.steer(c, c.heading); const b = this.airport.beacons[i.direct]; c.cleared.direct = { name: b.name, x: b.x, y: b.y }; }
+    else if ('hold' in i) { this.steer(c, c.heading); const b = i.hold ? this.airport.beacons[i.hold] : c.pos; c.cleared.direct = { name: '', x: b.x, y: b.y, hold: { inbound: null, leg: 'to', seconds: 0 } }; }
+    else if ('approach' in i && this.isVisual(i.approach) && !established(c)) { if (clearVisual(c, this.airport, i.approach, this.data.visibilityNm)) return false; } else return false;
+    return !!this.fliesInto(c, 'approach' in i ? 150 : REFUSE_S);
+  }
+  /** Turns it away, off its final or visual approach if it was on one. */
+  private steer(a: Aircraft, heading: number) { if (a.cleared.visual || a.phase !== 'vectors') a.cleared.approach = a.cleared.visual = null; a.phase = 'vectors'; a.cleared.heading = heading; a.cleared.direct = null; }
+  /** The smallest turn that keeps it clear of every storm and of high ground, in steps of 5°. If there is none, the one that stays clear for longest. */
+  private wayRound(a: Aircraft): number {
+    const base = Math.round(this.magnetic(a.heading) / 5) * 5; let best = a.heading, longest = -1;
+    for (const early of [0.5, 0]) for (let k = 1; k <= 36; k++) for (const side of [1, -1]) {
+      const heading = norm360(base + side * k * 5 + this.airport.data.variationDeg), c = copyAircraft(a); this.steer(c, heading); c.cleared.approach = null; const hit = this.fliesInto(c, LOOK_S, 1, early);
+      if (!hit && !this.airport.terrain.some(t => a.cleared.altitude < t.minimumFt && [60, 120, 180].some(s => distance(move(a.pos, heading, a.groundSpeed / 3600 * s), t) < t.radiusNm))) return heading; if (hit && hit.seconds > longest) { longest = hit.seconds; best = heading; }
+    } return best;
+  }
+  /** Each storm costs a flight points only once. */
+  private fine(f: Flight, s: Cell) { f.fined ??= new Set(); if (f.fined.has(s.id)) return false; f.fined.add(s.id); this.add('storm', POINTS.storm); return true; }
+  /** The crew looks at its weather radar every second. */
+  private lookForStorms(f: Flight) {
+    const a = f.a, id = a.callsign, say = f.plan.spoken; if (!this.storms.length || onGround(a) || a.phase === 'flare' || a.takeoff) return;
+    const inside = stormAt(this.storms, this.time, a.pos); if (inside) { if (this.fine(f, inside)) this.write('alert', `${id} has flown into a storm.`, id); f.storm = null; return; }
+    const ahead = this.fliesInto(a, ASK_S), since = this.time - (f.stormAt ?? -Infinity);
+    if (!ahead) { f.storm = null; if (f.strayed && since > 20 && !this.fliesInto({ ...copyAircraft(a), cleared: { ...a.cleared, heading: bearing(a.pos, f.exit ? this.airport.beacons[f.exit] : { x: 0, y: 0 }) } }, 120)) { f.strayed = false; this.write('pilot', `Clear of the storm, ${say}, request a heading.`, id); } return; }
+    if (f.queue.length && ahead.seconds > TURN_S / 2) return; // an answer is on its way
+    if (ahead.seconds <= TURN_S && !(f.strayed && since < 20)) {
+      const heading = this.wayRound(a), was = a.cleared.approach; this.write('pilot', `Storm just ahead, turning ${turn(a.heading, heading) > 0 ? 'right' : 'left'} heading ${this.spoken(heading)}${was ? ', approach cancelled' : ''}, ${say}.`, id);
+      this.steer(a, heading); a.cleared.approach = null; f.tower = f.asked = false; f.strayed = true; f.stormAt = this.time; f.storm = null; this.fine(f, ahead.cell); return;
+    }
+    const fresh = !f.storm || f.storm.cell !== ahead.cell.id, heading = fresh || this.time % 5 === 0 ? this.wayRound(a) : f.storm!.heading; f.storm = { cell: ahead.cell.id, heading, seconds: ahead.seconds };
+    if (fresh && since > 30) { f.stormAt = this.time; this.write('pilot', `${say}, storm ${say5(ahead.seconds * a.groundSpeed / 3600)} miles ahead, request heading ${this.spoken(heading)}.`, id); }
+  }
+
   private onEvent(f: Flight, e: AircraftEvent) {
     const a = f.a, say = f.plan.spoken, id = a.callsign;
     if (e === 'localizer') this.write('pilot', `Established on final runway ${spokenRunway(a.cleared.approach!)}, ${say}.`, id);
     if (e === 'missed-localizer') this.write('pilot', `We crossed final at too steep an angle to turn on, ${say}. Request a heading back.`, id);
-    if (e === 'over-fix') this.write('pilot', `Over the fix, continuing heading ${String(this.magnetic(a.heading)).padStart(3, '0')}, ${say}.`, id);
+    if (e === 'over-fix') this.write('pilot', `Over the fix, continuing heading ${this.spoken(a.heading)}, ${say}.`, id);
     if (e === 'airborne') this.write('pilot', `Jakarta Departure, ${say}, airborne, climbing to ${this.level(a.cleared.altitude)}, for ${this.airport.beacons[f.exit!].name}.`, id);
     if (e === 'go-around') this.wentAround(f);
     if (e === 'touchdown') {
@@ -179,6 +231,7 @@ export class Shift extends Session<Instruction> {
 
   private everySecond() {
     for (const f of this.flights) {
+      this.lookForStorms(f);
       const a = f.a; if (f.exit && !f.asked && !onGround(a) && !this.notReady(f)) { f.asked = true; this.write('pilot', `${f.plan.spoken}, passing ${this.level(Math.round(a.altitude / 100) * 100)}, ready for Control.`, a.callsign); }
       if (!established(a)) { this.avoidTerrain(f); this.lookForRunway(f); continue; }
       const along = this.frame(f).along, runway = a.cleared.approach!;
@@ -221,7 +274,7 @@ export class Shift extends Session<Instruction> {
   private level(v: number) { return v > this.airport.data.transitionAltitudeFt ? `flight level ${Math.round(v / 100)}` : ft(v); }
   private phrase(f: Flight, i: Instruction): string {
     const a = f.a;
-    if ('heading' in i) { const t = turn(a.heading, i.heading); return `${Math.abs(t) < 2 ? 'fly' : t > 0 ? 'turn right' : 'turn left'} heading ${String(this.magnetic(i.heading)).padStart(3, '0')}`; }
+    if ('heading' in i) { const t = turn(a.heading, i.heading); return `${Math.abs(t) < 2 ? 'fly' : t > 0 ? 'turn right' : 'turn left'} heading ${this.spoken(i.heading)}`; }
     if ('altitude' in i) return `${Math.abs(i.altitude - a.altitude) < 100 ? 'maintain' : i.altitude < a.altitude ? 'descend to' : 'climb to'} ${this.level(i.altitude)}`;
     if ('speed' in i) return `speed ${i.speed} knots`;
     if ('approach' in i) return `cleared ${this.airport.arrivals!.approaches[i.approach]?.kind ?? 'ILS'} approach runway ${spokenRunway(i.approach)}`;

@@ -14,16 +14,17 @@ import shift1 from '../../../data/scenarios/shift1.json';
 import shift2 from '../../../data/scenarios/shift2.json';
 import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
+import shift5 from '../../../data/scenarios/shift5.json';
 import { playShift } from './bot';
 import { GroundNet, loadAirport, approachFrame, makeDepartures, makeTraffic, NM_M, onGround, RadarGround, Shift, type Fleet, type GroundData, type Point, type TowerRules, type ShiftData } from '../src';
 
-const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4] as unknown as ShiftData[];
+const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4, shift5] as unknown as ShiftData[];
 const R = Math.PI / 180;
 /** Nose, tail and wingtips, and points between them, in metres. */
 const outline = (pos: Point, heading: number, type: string) => { const { lengthM, spanM } = fleet[type], s = Math.sin(heading * R), c = Math.cos(heading * R), p: number[][] = []; for (let k = -1; k <= 1.01; k += 0.2) { const L = lengthM / 2 * k, W = spanM / 2 * k, back = Math.abs(k) * lengthM / 8; p.push([pos.x * NM_M + s * L, pos.y * NM_M + c * L], [pos.x * NM_M + c * W - s * back, pos.y * NM_M - s * W - c * back]); } return p; };
 
 describe('ground traffic in a radar shift', () => {
-  for (const [n, seed] of [[1, 1], [2, 2], [3, 3], [4, 5], [4, 12]] as const) it(`follows shift ${n}, traffic ${seed}, to the gates without touching anyone or changing the shift`, () => {
+  for (const [n, seed] of [[1, 1], [2, 2], [3, 3], [4, 5], [4, 12], [5, 5]] as const) it(`follows shift ${n}, traffic ${seed}, to the gates without touching anyone or changing the shift`, () => {
     const data = shifts[n - 1], list = makeTraffic(data, airport, fleet, airlines, seed), out = makeDepartures(data, list, airlines, seed), { s: played } = playShift(airport, data, fleet, list, seed, false, out);
     const s = new Shift(airport, data, fleet, list, seed, false, out), g = new RadarGround(s, net, rules, out), log = [...played.playerLog], gates = new Set<string>(), landed = new Set<string>(), was = new Map<string, Point>(); let near = Infinity, nearWho = '', leap = 0, leapWho = '', back = 0, late = 0;
     const look = () => {

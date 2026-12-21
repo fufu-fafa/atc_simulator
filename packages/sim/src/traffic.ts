@@ -1,9 +1,12 @@
 import type { Airport } from './airport';
 import type { Performance, Wind } from './aircraft';
+import type { StormSpec } from './storm';
 
 export interface ShiftData {
   id: string; name: string; teaches: string; brief: string[]; runways: string[]; wind: Wind; /** How far crews can see, when the weather is poor. */ visibilityNm?: number; perHour: number; flights: number; seed: number;
   entries: Record<string, number>; mix: { type: string; weight: number; airlines: string[] }[]; include?: string[];
+  storms?: StormSpec; /** Added to the normal time of every arrival, for the way round the storms. */ extraMinutes?: number;
+  /** Messages to each flight before more of them cost points; six if left out. */ freeMessages?: number; /** Seconds late for each point lost; 10 if left out. */ lateSeconds?: number;
   departures?: { runway: string; perHour: number; flights: number; exits: Record<string, number> };
 }
 export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }

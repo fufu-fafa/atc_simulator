@@ -1,4 +1,4 @@
-import { onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, type Aircraft, type Airport, type Alert, type Flight, type GroundData, type Point, type RadarGround, type Shift } from '../../sim/src';
+import { centre, onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, reach, strength, trend, type Aircraft, type Cell, type Airport, type Alert, type Flight, type GroundData, type Point, type RadarGround, type Shift } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { airliner, drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
@@ -88,8 +88,9 @@ export class Scope {
     g.fillStyle = c.sea; g.fillRect(0, 0, w, h);
     g.beginPath(); for (const r of this.coast) { r.forEach((p, i) => { const [x, y] = this.at(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); }
     g.fillStyle = c.land; g.fill(); g.strokeStyle = c.coast; g.lineWidth = 1.2; g.stroke();
-    const [ax, ay] = this.at({ x: 0, y: 0 }), reach = GROUND_NM * this.scale, inView = ax > -reach && ax < w + reach && ay > -reach && ay < h + reach, detail = inView ? clamp((this.scale - GROUND_FROM) / (GROUND_FULL - GROUND_FROM), 0, 1) : 0;
+    const [ax, ay] = this.at({ x: 0, y: 0 }), size = GROUND_NM * this.scale, inView = ax > -size && ax < w + size && ay > -size && ay < h + size, detail = inView ? clamp((this.scale - GROUND_FROM) / (GROUND_FULL - GROUND_FROM), 0, 1) : 0;
     if (detail) { g.save(); g.globalAlpha = detail; drawGround(g, c, this.ground, this.lines, p => this.at({ x: p.x / NM_M, y: p.y / NM_M }), this.scale / NM_M); g.restore(); }
+    for (const s of shift.storms) this.storm(g, c, s, shift.time);
     this.rings(g, c); this.terrain(g, c); for (const r of this.runways) this.final(g, c, r, this.airport.arrivals?.approaches[r]?.kind === 'ILS'); this.beacons(g, c); this.gates(g, c, picked?.exit);
     for (const r of this.airport.data.runways) this.runway(g, c, r.ends.map(e => this.airport.proj.toXY(e.lat, e.lon)), r.ends.map(e => e.id), r.widthM);
     for (const n of this.airport.data.neighbours) { const p = n.ends.map(e => this.airport.proj.toXY(e.lat, e.lon)); this.runway(g, c, p, this.scale > 40 ? n.ends.map(e => e.id) : [], n.widthM); }
@@ -99,6 +100,7 @@ export class Scope {
     this.planes = new Map(seen.map(s => [s.f.a.callsign, this.at(s.pos)]));
     for (const a of shift.alerts) this.pair(g, c, a);
     for (const s of seen) this.trail(g, c, s.trail, s.f.a.callsign === v.selected, close);
+    for (const f of shift.flights) if (f.storm) this.way(g, c, f, String(shift.magnetic(f.storm.heading)).padStart(3, '0'));
     if (picked) this.intent(g, c, picked, v.draftHeading);
     for (const s of seen) { const level = levelOf(shift.alerts, s.f.a.callsign); this.plane(g, c, s.f.a, s.pos, s.heading, s.f.a.callsign === v.selected, level, close); }
     placeLabels(this.labels, this.planes, SPOTS, [LABEL_W, LABEL_H], this.w, this.h); for (const s of seen) this.label(g, c, s.f, s.alt, s.gate, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
@@ -113,6 +115,19 @@ export class Scope {
     g.lineWidth = 1; const [x, y] = this.at({ x: 0, y: 0 });
     for (let r = step; r <= 60; r += step) { g.strokeStyle = alpha(c.ink, 0.16); g.beginPath(); g.arc(x, y, r * this.scale, 0, 7); g.stroke();
       if (r % 10 === 0) { const [lx, ly] = this.at(move({ x: 0, y: 0 }, 200, r)); g.font = `13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = alpha(c.ink, 0.6); g.fillText(`${r} NM`, lx, ly + 4); } }
+  }
+  /** A storm cell: hatched where crews will not go, with the rain around it, and dashed where it will be in ten minutes. */
+  private storm(g: G, c: Colors, s: Cell, t: number) {
+    const outline = (at: number, grow = 1) => { const m = centre(s, at); g.beginPath(); for (let a = 0; a < 360; a += 10) g.lineTo(...this.at(move(m, a, reach(s, at, a) * grow))); g.closePath(); }, now = strength(s, t), [x, y] = this.at(centre(s, t)), R = s.radiusNm * now * this.scale * 1.5, later = t + 600;
+    if (strength(s, later) > 0.1) { outline(later); g.setLineDash([5, 6]); g.strokeStyle = alpha(c.storm, 0.75); g.lineWidth = 1.3; g.stroke(); g.setLineDash([]); const [x1, y1] = this.at(centre(s, later)); if (now > 0.05) { const a = Math.atan2(y1 - y, x1 - x); g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.moveTo(x1 - 8 * Math.cos(a - 0.5), y1 - 8 * Math.sin(a - 0.5)); g.lineTo(x1, y1); g.lineTo(x1 - 8 * Math.cos(a + 0.5), y1 - 8 * Math.sin(a + 0.5)); g.stroke(); } else this.text(g, 'building', x1, y1 + 4, c.storm, 12, 'center'); }
+    if (now < 0.05 || x < -R || y < -R || x > this.w + R || y > this.h + R) return;
+    outline(t, 1.3); g.fillStyle = alpha(c.storm, 0.14); g.fill(); outline(t); g.fillStyle = alpha(c.storm, 0.26); g.fill();
+    g.save(); g.clip(); g.beginPath(); for (let d = -2 * R; d < 2 * R; d += 9) { g.moveTo(x + d - R, y + R); g.lineTo(x + d + R, y - R); } g.strokeStyle = alpha(c.storm, 0.45); g.lineWidth = 1; g.stroke(); g.restore(); outline(t); g.strokeStyle = c.storm; g.lineWidth = 1.6; g.stroke();
+    if (R > 42) this.text(g, `Storm, ${trend(s, t)}`, x, y + 4, c.ink, 12, 'center');
+  }
+  /** The heading a crew asks for, to get round a storm. */
+  private way(g: G, c: Colors, f: Flight, words: string) {
+    const [x, y] = this.planes.get(f.a.callsign)!, s = Math.sin(f.storm!.heading * RAD), k = Math.cos(f.storm!.heading * RAD), L = 62; g.beginPath(); g.moveTo(x + s * 14, y - k * 14); g.lineTo(x + s * L, y - k * L); g.strokeStyle = c.amber; g.lineWidth = 2; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]); this.text(g, `${words}?`, x + s * (L + 18), y - k * (L + 18) + 5, c.amber, 13, 'center', true);
   }
   private terrain(g: G, c: Colors) {
     if (this.scale > 70) return;
