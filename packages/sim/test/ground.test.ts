@@ -94,6 +94,7 @@ describe('aircraft that meet', () => {
   it('let each other pass in relaxed mode', () => { const { s } = careless(false); expect(s.over).toBe('complete'); expect(s.losses).toEqual([]); expect(s.meetings).toEqual([]); });
   it('warn first and need a tug in realistic mode', () => {
     let warned = 0, jams = 0; for (const seed of [1, 2, 3, 4, 5, 6]) { const first = new Map<string, { amber?: number; red?: number }>(), { s } = playGround(airport, net, rules, shifts[1], fleet, airlines, seed, true, false, 7200, s => { for (const m of s.meetings) { const k = [m.a, m.b].sort().join(' '), v = first.get(k) ?? {}; v[m.level] ??= s.time; first.set(k, v); } });
+      const lost = s.moments.filter(m => m.kind === 'loss'); expect(lost.length).toBe(Math.min(5, s.losses.length)); for (const m of lost) { expect(m.b).not.toBeNull(); expect(m.what).toMatch(/met nose to nose$/); } for (const m of s.moments.filter(m => m.kind === 'close')) expect(lost.some(l => [l.a, l.b].sort().join() === [m.a, m.b].sort().join() && l.time > m.time - 60)).toBe(false);
       for (const l of s.losses) { jams++; const [a, b] = l.text.split(' met ')[0].split(' and '), v = first.get([a, b].sort().join(' ')); expect(v?.red, l.text).toBeGreaterThan(0); expect(l.time - v!.red!).toBeGreaterThan(55); if (v?.amber !== undefined && v.amber < v.red!) warned++; } expect(s.score.loss.points).toBe(0 - 500 * s.losses.length); expect(s.score.landed.count + s.score.departed.count).toBeGreaterThanOrEqual(s.over === 'complete' ? s.planned.arrivals + s.planned.departures - s.losses.length : 0); }
     expect(jams).toBeGreaterThan(3); expect(warned / jams).toBeGreaterThan(0.9);
   }, 60000);
@@ -108,6 +109,6 @@ describe('ground shifts', () => {
     }
   }, 120000);
   it('replay exactly from the same seed and commands', () => {
-    const a = playGround(airport, net, rules, shifts[1], fleet, airlines, 4, false).s, b = playGround(airport, net, rules, shifts[1], fleet, airlines, 4, false, false, 0).s, log = [...a.playerLog]; while (!b.over && b.ticks <= a.ticks) { while (log[0]?.tick === b.ticks) { const c = log.shift()!; expect(b.command(c.callsign, c.instructions)).toBeNull(); } b.step(); } expect(b.log).toEqual(a.log); expect(b.total).toBe(a.total);
+    const a = playGround(airport, net, rules, shifts[1], fleet, airlines, 4, false).s, b = playGround(airport, net, rules, shifts[1], fleet, airlines, 4, false, false, 0).s, log = [...a.playerLog]; while (!b.over && b.ticks <= a.ticks) { while (log[0]?.tick === b.ticks) { const c = log.shift()!; expect(b.command(c.callsign, c.instructions)).toBeNull(); } b.step(); } expect(b.log).toEqual(a.log); expect(b.total).toBe(a.total); expect(b.moments).toEqual(a.moments);
   });
 });

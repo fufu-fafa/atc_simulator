@@ -5,7 +5,7 @@ import type { FieldInstruction, TowerInstruction } from './commands';
 import { clamp, distance, norm360, turn, NM_M, type Point } from './geo';
 import { GroundNet, GroundTraffic, secondsBetween, type Mover, type Path, type Strip, type Route } from './ground';
 import { onGround, wakeGap } from './rules';
-import { FREE_MESSAGES, MAX_LOSSES, POINTS, Session, spokenRunway, TICK, type ShiftLine } from './session';
+import { FREE_MESSAGES, MAX_LOSSES, minutes, pickMoments, POINTS, Session, spokenRunway, TICK, type Moment, type ShiftLine } from './session';
 import { random, tooBigFor, type Fleet } from './traffic';
 
 type Mix = { type: string; weight: number; airlines: string[] }[];
@@ -29,6 +29,8 @@ export interface TowerLoss { time: number; text: string }
 
 const KT = 0.514444, REPLY = 6, LINE_UP_S = 6, /** Already cleared for take-off, crews start to roll this far before the end of the line-up. */ ROLLING_M = 25;
 const inNm = (p: Point): Point => ({ x: p.x / NM_M, y: p.y / NM_M });
+/** A take-off counts as a close call when the next landing is less than this many NM outside the rule. */
+const CLOSE_NM = 1;
 const WAKE_NAME: Record<string, string> = { H: 'heavy ', J: 'super ' };
 
 export interface Gate { id: string; terminal: string; end: Point }
@@ -62,6 +64,7 @@ export class Tower extends Session<FieldInstruction> {
   protected coming: { start: number; plan: TowerPlan; path?: Path; point?: string }[] = [];
   /** Is the player Ground? Then Tower's side of things runs without them. */ get ground() { return false; }
   protected rnd: () => number; protected lastOff = new Map<string, { f: TowerFlight; at: number }>(); protected seen = new Set<string>(); protected finalSeconds = new Map<string, number>();
+  /** For the replay: what cost points, the take-offs that came close to the next landing, and the last thing said to each flight. */ protected events: Moment[] = []; protected closeCalls: Moment[] = []; private said = new Map<string, string>();
 
   constructor(readonly airport: Airport, readonly net: GroundNet, readonly rules: TowerRules, readonly data: TowerShiftData, readonly fleet: Fleet, plans: TowerPlan[], readonly seed: number, readonly realistic: boolean) {
     super(); this.traffic = new GroundTraffic(net); this.traffic.strict = !(this.ground && realistic); this.traffic.patient = !this.ground; this.rnd = random(seed * 104729 + 11); const queued: Record<string, number> = {};
@@ -104,8 +107,15 @@ export class Tower extends Session<FieldInstruction> {
     const f = this.find(callsign); if (!f) return `${callsign} is not with you.`; if (this.over) return 'The shift is over.'; if (!instructions.length) return 'Nothing to send.';
     for (const i of instructions) { const no = this.cannot(f, i, instructions) ?? (this.realistic ? null : this.rule(f, i)); if (no) return no; }
     this.playerLog.push({ tick: this.ticks, callsign, instructions }); f.messages++; if (f.messages > FREE_MESSAGES) this.add('commands', POINTS.extraCommand);
-    this.send(f, instructions); return null;
+    this.send(f, instructions); const l = this.log.at(-1); if (l?.callsign === callsign) this.said.set(callsign, l.text.slice(l.text.indexOf(', ') + 2).replace(/\.$/, '')); return null;
   }
+  /** The moments for the replay at the end: what cost points, worst first, then the closest calls. */
+  get moments() { return pickMoments(this.events, [...this.closeCalls, ...this.stillClose()]); }
+  /** Close calls still going on. */
+  protected stillClose(): Moment[] { return []; }
+  /** The last message to any of these flights, as it was said. */
+  protected lastSaid(...ids: string[]) { const last = this.playerLog.filter(p => ids.includes(p.callsign)).at(-1); return last ? `${last.callsign}: ${this.said.get(last.callsign)}` : null; }
+  protected moment(m: Partial<Moment> & Pick<Moment, 'kind' | 'a' | 'what' | 'points'>, list = this.events) { list.push({ time: this.time, b: null, gap: null, need: null, vertical: null, detail: null, cause: this.lastSaid(...[m.a, m.b].filter((v): v is string => !!v)), margin: null, ...m }); }
   /** Puts it on the radio. The crew acts after 2 to 6 seconds. */
   protected send(f: TowerFlight, instructions: FieldInstruction[]) {
     for (const i of instructions) { if ('holdPosition' in i) f.told.clear(); for (const k of ['land', 'cross', 'lineUp', 'takeOff'] as const) if (k in i) f.told.add(k); if ('takeOff' in i) f.told.add('lineUp'); }
@@ -268,7 +278,8 @@ export class Tower extends Session<FieldInstruction> {
   protected roll(f: TowerFlight) {
     const a = f.a, rw = f.plan.runway, broken = this.takeOffRule(f, 0, 3, 0.2); // a little less than the rule, since crews take a moment longer or shorter
     const careful = !this.realistic || this.ground; if (broken && careful) { f.told.delete('takeOff'); f.acts.delete('takeOff'); this.radio('pilot', `${f.plan.spoken}, holding position, ${broken.replace(/\.$/, '')}.`, a.callsign); return; }
-    if (broken) this.lose(`${a.callsign} started its take-off too early: ${broken}`, `off ${a.callsign}`);
+    if (broken) this.lose(`${a.callsign} started its take-off too early: ${broken}`, `off ${a.callsign}`, [a.callsign, ...(broken.match(/\b[A-Z]{3}\d+\b/g) ?? [])], `${a.callsign} started its take-off too early`);
+    else if (!this.ground) this.closeTakeOff(f);
     const v = f.mover!.v / KT; this.traffic.remove(f.mover!); f.mover = undefined; f.stage = 'rolling'; f.since = this.time; this.lastOff.set(rw, { f, at: this.time }); a.phase = 'takeoff'; a.groundSpeed = a.ias = v; a.heading = a.track = this.airport.ends[rw].course; a.takeoff = { runway: rw, seconds: 90 }; a.cleared.heading = a.heading;
   }
 
@@ -281,9 +292,15 @@ export class Tower extends Session<FieldInstruction> {
     }
     const text = done.join(', '); this.radio('pilot', `${text[0].toUpperCase()}${text.slice(1)}, ${f.plan.spoken}.`, f.a.callsign);
   }
-  protected wentAround(f: TowerFlight) { f.stage = 'around'; f.since = this.time; f.told.clear(); f.acts.clear(); this.add('goAround', POINTS.goAround); this.write('pilot', `Going around, ${f.a.missed!.reason}, ${f.plan.spoken}.`, f.a.callsign); }
-  protected late(f: TowerFlight) { const n = this.latePoints(f); if (n) this.add('delay', -n); }
-  protected lose(text: string, key: string) { if (this.seen.has(key)) return; this.seen.add(key); this.losses.push({ time: this.time, text }); this.add('loss', POINTS.loss); this.write('alert', text); if (this.losses.length >= MAX_LOSSES) this.over = 'losses'; }
+  /** A take-off that started with the next landing less than CLOSE_NM outside the rule. */
+  private closeTakeOff(f: TowerFlight) {
+    const rw = f.plan.runway, need = this.rules.takeOffNm, id = f.a.callsign;
+    for (const r of [rw, this.linked(rw)]) { const next = r && this.final(r)[0]; if (!next) continue; const d = this.out(next); if (d - need >= CLOSE_NM) continue;
+      this.moment({ kind: 'close', a: id, b: next.a.callsign, gap: d, need, what: `${id} took off with ${next.a.callsign} ${d.toFixed(1)} NM out`, detail: `${id} started its take-off with ${next.a.callsign} ${d.toFixed(1)} NM from ${r}, ${(d - need).toFixed(1)} NM more than the ${need} NM needed.`, points: 0, margin: d - need }, this.closeCalls); }
+  }
+  protected wentAround(f: TowerFlight) { f.stage = 'around'; f.since = this.time; f.told.clear(); f.acts.clear(); this.add('goAround', POINTS.goAround); if (!this.ground) this.moment({ kind: 'goAround', a: f.a.callsign, what: `${f.a.callsign} went around: ${f.a.missed!.reason}`, points: POINTS.goAround }); this.write('pilot', `Going around, ${f.a.missed!.reason}, ${f.plan.spoken}.`, f.a.callsign); }
+  protected late(f: TowerFlight) { const n = this.latePoints(f); if (n) { this.add('delay', -n); this.moment({ kind: 'late', a: f.a.callsign, time: f.due, what: `${f.a.callsign} was ${minutes(this.time - f.due)} late`, points: -n, cause: null }); } }
+  protected lose(text: string, key: string, ids: string[], what: string) { if (this.seen.has(key)) return; this.seen.add(key); this.losses.push({ time: this.time, text }); this.moment({ kind: 'loss', a: ids[0], b: ids[1] ?? null, what, detail: text, points: POINTS.loss }); this.add('loss', POINTS.loss); this.write('alert', text); if (this.losses.length >= MAX_LOSSES) this.over = 'losses'; }
 
   protected everySecond() {
     this.parked = this.parked.filter(p => p.until > this.time);
@@ -313,7 +330,7 @@ export class Tower extends Session<FieldInstruction> {
   protected incursions() {
     for (const fast of this.flights) { const rw = fast.plan.runway, speed = fast.a.groundSpeed, down = fast.stage === 'rolling' || fast.stage === 'landing'; if (!down || speed < 60) continue; const at = this.past(fast, rw);
       for (const o of this.flights) { if (o === fast || !onGround(o.a) || !this.usesNow(o, rw)) continue; const gap = this.past(o, rw) - at; if (gap < 0 || o.stage === 'rolling' && o.a.groundSpeed > speed - 5) continue;
-        this.lose(`Runway incursion: ${o.a.callsign} was on ${rw} in front of ${fast.a.callsign}.`, `in ${[o.a.callsign, fast.a.callsign].sort().join(' ')}`);
+        this.lose(`Runway incursion: ${o.a.callsign} was on ${rw} in front of ${fast.a.callsign}.`, `in ${[o.a.callsign, fast.a.callsign].sort().join(' ')}`, [o.a.callsign, fast.a.callsign], `Runway incursion on ${rw}`);
         if (distance(o.a.pos, fast.a.pos) * NM_M < (o.a.perf.lengthM + fast.a.perf.lengthM) / 2 + 5) { this.over = 'collision'; this.write('alert', `${o.a.callsign} and ${fast.a.callsign} collided on runway ${rw}.`); } } }
   }
   protected usesNow(f: TowerFlight, rw: string) { return f.mover ? this.onStrip(f, rw) : f.plan.runway === rw && f.stage === 'rolling'; }

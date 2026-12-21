@@ -78,6 +78,21 @@ describe('separation', () => {
     const s = start([one(), one({ callsign: 'LNI620', entry: 'south' }), one({ callsign: 'CTV101', entry: 'north' })]), [a, b, c] = s.flights.map(f => f.a), put = (p: Aircraft, x: number, y: number) => Object.assign(p, { pos: { x, y }, altitude: 9000, vs: 0, track: 70, heading: 70 }), hold = (p: Aircraft) => { p.cleared.altitude = 9000; p.cleared.heading = 70; };
     [a, b, c].forEach(hold); put(a, 0, 20); put(b, 0, 22); put(c, 0, -20); run(s, 10); expect(s.losses.length).toBe(1); expect(s.score.loss.points).toBe(-500); put(c, b.pos.x, b.pos.y - 1); run(s, 2); expect(s.losses.length).toBe(3); expect(s.over).toBe('losses'); });
 });
+describe('moments for the replay', () => {
+  const two = () => { const s = start([one(), one({ callsign: 'LNI620', entry: 'south' })]), [a, b] = s.flights.map(f => f.a), put = (p: Aircraft, x: number, y: number) => { Object.assign(p, { pos: { x, y }, altitude: 9000, vs: 0, track: 70, heading: 70 }); p.cleared.altitude = 9000; p.cleared.heading = 70; }; return { s, a, b, put }; };
+  it('put a loss first, with how close they came and the last message before it', () => {
+    const { s, a, b, put } = two(); s.command('LNI620', [{ speed: 250 }]); run(s, 7); put(a, 0, 20); put(b, 0, 22); run(s, 10);
+    expect(s.moments).toHaveLength(1); expect(s.moments[0]).toMatchObject({ kind: 'loss', a: 'GIA412', b: 'LNI620', need: 3, points: -500, cause: 'LNI620: speed 250 knots' }); expect(s.moments[0].gap).toBeLessThan(2.1); });
+  it('keep the closest point of a close call, and make up three with close calls only', () => {
+    const { s, a, b, put } = two(); put(a, 0, 20); put(b, 0, 23.8); run(s, 4); put(b, 0, 23.5); run(s, 4); put(b, 0, 23.9); run(s, 4); put(b, 0, 40); run(s, 20);
+    expect(s.losses).toEqual([]); expect(s.moments).toHaveLength(1); expect(s.moments[0]).toMatchObject({ kind: 'close', a: 'GIA412', b: 'LNI620', need: 3, points: 0, cause: null }); expect(s.moments[0].gap).toBeLessThan(3.6); });
+  it('list a go-around before a close call', () => {
+    const { s, a, b, put } = two(); put(a, 0, 20); put(b, 0, 23.5); run(s, 4); put(b, 0, 40);
+    Object.assign(b, at('LNI620', 'A320', '25L', 1.6, 0, { phase: 'glide', altitude: 69 + 318.4 * 1.6, ias: 140, groundSpeed: 142 })); run(s, 20);
+    expect(s.moments.map(m => m.kind)).toEqual(['goAround', 'close']); expect(s.moments[0]).toMatchObject({ a: 'LNI620', what: 'LNI620 went around: no landing clearance', points: -150 }); });
+  it('leave out a tight gap between two in line on one final', () => {
+    const s = start([one(), one({ callsign: 'LNI620', entry: 'south' })]), [a, b] = s.flights.map(f => f.a); Object.assign(a, at('GIA412', 'A320', '25L', 8)); Object.assign(b, at('LNI620', 'A320', '25L', 11.4)); run(s, 20); expect(s.losses).toEqual([]); expect(s.moments).toEqual([]); });
+});
 describe('final approach', () => {
   const fly = (a: Aircraft, s: number, realistic: boolean) => { const ev: string[] = []; for (let t = 0; t < s; t += TICK) ev.push(...stepAircraft(a, airport, calm, TICK, realistic)); return ev; };
   const joining = (along: number) => at('A', 'A320', '25L', along, -1.5, { phase: 'vectors' }, 25);
@@ -151,5 +166,5 @@ describe('whole shifts', () => {
     const data = shifts[n - 1], { s, stuck } = playShift(airport, data, fleet, traffic(data, seed), seed, realistic, leaving(data, seed));
     expect(stuck).toEqual([]); expect(s.losses).toEqual([]); expect(s.over).toBe('complete'); expect(s.score.landed.count).toBe(data.flights); expect(s.score.departed.count).toBe(data.departures?.flights ?? 0); expect(s.score.goAround.count).toBe(0);
   }, 60000);
-  for (const data of [shifts[1], shifts[3], shifts[4], shifts[5]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.total).toBe(s.total); }, 60000);
+  for (const data of [shifts[1], shifts[3], shifts[4], shifts[5]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.moments).toEqual(s.moments); expect(s.moments.length).toBeLessThanOrEqual(5); for (const m of s.moments) expect(['close', 'late']).toContain(m.kind); expect(r.total).toBe(s.total); }, 60000);
 });

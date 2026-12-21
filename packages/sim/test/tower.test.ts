@@ -62,7 +62,11 @@ describe('tower rules', () => {
     const s = pair(260, false); until(s, () => s.out(s.find('BTK2')!) < 3.2); expect(s.command('GIA1', [{ takeOff: true }])).toMatch(/BTK2 will be inside 3 NM of 24 by then/); until(s, () => s.out(s.find('BTK2')!) < 2.9); expect(s.command('GIA1', [{ takeOff: true }])).toMatch(/BTK2 is 2\.\d NM from 24/); expect(s.playerLog).toHaveLength(1);
     s.command('BTK2', [{ land: true }]); stage(s, 'BTK2', 'landing'); expect(s.command('GIA1', [{ takeOff: true }])).toMatch(/slowing down on 24/); until(s, () => !s.rule(s.find('GIA1')!, { takeOff: true })); expect(s.find('BTK2')!.a.groundSpeed).toBeLessThan(61); expect(s.command('GIA1', [{ takeOff: true }])).toBeNull(); stage(s, 'GIA1', 'rolling'); expect(s.losses).toHaveLength(0);
   });
-  it('let realistic players break that rule, for 500 points', () => { const s = pair(260, true); until(s, () => s.out(s.find('BTK2')!) < 2.5); expect(s.command('GIA1', [{ takeOff: true }])).toBeNull(); stage(s, 'GIA1', 'rolling'); expect(s.losses).toHaveLength(1); expect(s.losses[0].text).toMatch(/too early: BTK2 is/); expect(s.score.loss.points).toBe(-500); });
+  it('let realistic players break that rule, for 500 points', () => { const s = pair(260, true); until(s, () => s.out(s.find('BTK2')!) < 2.5); expect(s.command('GIA1', [{ takeOff: true }])).toBeNull(); stage(s, 'GIA1', 'rolling'); expect(s.losses).toHaveLength(1); expect(s.losses[0].text).toMatch(/too early: BTK2 is/); expect(s.score.loss.points).toBe(-500);
+    expect(s.moments[0]).toMatchObject({ kind: 'loss', a: 'GIA1', b: 'BTK2', what: 'GIA1 started its take-off too early', points: -500 }); expect(s.moments[0].cause).toMatch(/^GIA1: .*cleared for take-off$/); expect(s.moments[0].detail).toBe(s.losses[0].text); });
+  it('keep a lawful take-off with the next landing less than 4 NM out as a close call', () => {
+    const s = pair(300, false); until(s, () => s.out(s.find('BTK2')!) < 3.9); expect(s.command('GIA1', [{ takeOff: true }])).toBeNull(); stage(s, 'GIA1', 'rolling');
+    expect(s.moments).toHaveLength(1); expect(s.moments[0]).toMatchObject({ kind: 'close', a: 'GIA1', b: 'BTK2', need: 3, points: 0 }); expect(s.moments[0].gap).toBeGreaterThan(3); expect(s.moments[0].gap).toBeLessThan(4); });
   it('hold crossings while an aircraft takes off, and take-offs while one crosses', () => {
     const s = open([plan('BTK2', 'A320', '24', 100, true), plan('GIA1', 'A320', '25R', 130, false, '12')], false); s.step(); s.command('BTK2', [{ land: true }]); until(s, () => s.find('BTK2')?.stage === 'holding' && s.find('GIA1')?.stage === 'holding'); s.command('GIA1', [{ lineUp: true }]); stage(s, 'GIA1', 'lined up');
     expect(s.find('BTK2')!.told.size).toBe(0); expect(s.cannot(s.find('BTK2')!, { holdPosition: true })).toMatch(/no clearance/); // its landing clearance is used up
@@ -77,7 +81,7 @@ describe('tower rules', () => {
   });
   it('send a landing round without a clearance, or with someone on its runway, and bring it back', () => {
     const s = open([plan('LNI1', 'B738', '25L', 100, true)], false, shifts[1]); stage(s, 'LNI1', 'around'); expect(s.log.some(l => /no landing clearance/.test(l.text))).toBe(true); until(s, () => s.find('LNI1')?.stage === 'final'); s.command('LNI1', [{ land: true }]); until(s, () => s.over); expect(s.over).toBe('complete'); expect(s.total).toBe(-50);
-    const t = open([plan('LNI1', 'B738', '25L', 200, true), plan('LNI2', 'B738', '25L', 30, false, 'B4')], true, shifts[1]); stage(t, 'LNI2', 'holding'); t.command('LNI2', [{ lineUp: true }]); until(t, () => t.find('LNI1')); t.command('LNI1', [{ land: true }]); stage(t, 'LNI1', 'around'); expect(t.log.some(l => /runway still occupied/.test(l.text))).toBe(true); expect(t.losses).toHaveLength(0);
+    const t = open([plan('LNI1', 'B738', '25L', 200, true), plan('LNI2', 'B738', '25L', 30, false, 'B4')], true, shifts[1]); stage(t, 'LNI2', 'holding'); t.command('LNI2', [{ lineUp: true }]); until(t, () => t.find('LNI1')); t.command('LNI1', [{ land: true }]); stage(t, 'LNI1', 'around'); expect(t.log.some(l => /runway still occupied/.test(l.text))).toBe(true); expect(t.losses).toHaveLength(0); expect(t.moments[0]).toMatchObject({ kind: 'goAround', a: 'LNI1', what: 'LNI1 went around: runway still occupied', points: -150 });
   });
   it('start the late clock at touchdown, or when a departure reaches its runway', () => {
     const s = open([plan('GIA1', 'A320', '25R', 60, false, '12'), plan('BTK2', 'A320', '24', 200, true)], false); s.step(); expect(s.find('GIA1')!.due).toBe(Infinity); stage(s, 'GIA1', 'holding'); const f = s.find('GIA1')!; expect(f.due).toBeCloseTo(s.time + 240, 0); expect(s.latePoints(f)).toBe(0);
@@ -105,6 +109,6 @@ describe('tower shifts', () => {
     }
   }, 60000);
   it('replay exactly from the same seed and commands', () => {
-    const a = playTower(airport, net, rules, shifts[3], fleet, airlines, 4, false).s, b = playTower(airport, net, rules, shifts[3], fleet, airlines, 4, false, 0).s, log = [...a.playerLog]; while (!b.over && b.ticks <= a.ticks) { while (log[0]?.tick === b.ticks) { const c = log.shift()!; expect(b.command(c.callsign, c.instructions)).toBeNull(); } b.step(); } expect(b.log).toEqual(a.log); expect(b.total).toBe(a.total);
+    const a = playTower(airport, net, rules, shifts[3], fleet, airlines, 4, false).s, b = playTower(airport, net, rules, shifts[3], fleet, airlines, 4, false, 0).s, log = [...a.playerLog]; while (!b.over && b.ticks <= a.ticks) { while (log[0]?.tick === b.ticks) { const c = log.shift()!; expect(b.command(c.callsign, c.instructions)).toBeNull(); } b.step(); } expect(b.log).toEqual(a.log); expect(b.total).toBe(a.total); expect(b.moments).toEqual(a.moments);
   });
 });

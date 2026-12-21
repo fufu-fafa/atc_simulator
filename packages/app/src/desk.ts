@@ -1,5 +1,5 @@
 // The Tower and Ground positions on screen: runway board, flight strips with their clearances, and the airport map.
-import { clamp, Ground, type Airport, type FieldInstruction, type GroundNet, isTaxiway, type Point, type Route, type Turning, type Tower, type TowerFlight } from '../../sim/src';
+import { clamp, Ground, type Airport, type FieldInstruction, type GroundNet, isTaxiway, type Moment, type Point, type Route, type Turning, type Tower, type TowerFlight } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { Field } from './field';
 
@@ -74,9 +74,9 @@ export class Desk {
     el.replaceChildren(head, ...p.labels.map((l, i) => button(l, ['pick', String(i)])), ...(begun ? [button('Back', ['do', 'back'], true)] : []), ...(begun || p.on ? [button(begun ? 'Clear' : 'Cancel', ['do', 'clear'], true)] : []));
   }
 
-  draw(tower: Tower, selected: string | null, dt: number) {
+  draw(tower: Tower, selected: string | null, dt: number, moment: Moment | null = null) {
     if (selected !== this.selected) { this.selected = selected; this.forget(); } const g = tower instanceof Ground ? tower : null, f = tower.find(selected), open = this.planning(tower, f), p = this.plan;
-    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], back: open ? this.wayBack() : null, targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }); this.nextRow(g, f, open);
+    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], back: open ? this.wayBack() : null, targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }, moment); this.nextRow(g, f, open);
     this.board(tower, selected); this.lists(tower, selected); this.bubble(tower, open && !p.route ? null : selected); // no buttons in the way of the next taxiways
     const road = !g || !f || f.reached ? [] : open && p.ways.length ? [...new Set((p.route && 'ways' in p.route ? p.route.ways : p.ways).map(w => this.net.ways[w].name).filter(isTaxiway))] : f.mover && g.hasRoute(f) ? g.names(f.mover.path, f.mover.s) : []; text($('callsign'), f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected');
     text($('status'), f ? `${g ? f.plan.arriving ? `Gate ${f.plan.gate}` : `Runway ${f.plan.runway}` : `${f.stage === 'holding' && f.told.size ? 'Cleared' : STAGE[f.stage]}, ${f.plan.arriving ? `gate ${f.plan.gate}` : `runway ${f.plan.runway}`}`}${road.length ? ` via ${road.join(', ')}` : ''}` : 'Tap one on the map or a strip');

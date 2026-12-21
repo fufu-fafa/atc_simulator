@@ -1,4 +1,4 @@
-import { Ground, GroundNet, loadAirport, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseGround, parseTower, RadarGround, Shift, TICK, Tower, type ArrivalData, type Flight, type Fleet, type GroundData, type Instruction, type PlayerEntry, type ScoreKind, type ShiftData, type FieldInstruction, type TowerRules, type TowerShiftData } from '../../sim/src';
+import { Ground, GroundNet, loadAirport, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseGround, parseTower, RadarGround, Shift, TICK, Tower, type ArrivalData, type Flight, type Fleet, type GroundData, type Instruction, type PlayerEntry, type ScoreKind, type ShiftData, type Moment, type FieldInstruction, type TowerRules, type TowerShiftData } from '../../sim/src';
 import airportData from '../../../data/airports/wiii/airport.json';
 import arrivalData from '../../../data/airports/wiii/arrivals.json';
 import coast from '../../../data/airports/wiii/coast.json';
@@ -42,6 +42,10 @@ const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, appr
 
 /** The radar shift, and the Tower shift when that is being played instead. */
 let shift!: Shift, taxiing!: RadarGround, tower: Tower | null = null, selected: string | null = null, draft = noDraft(), trails = new Map<string, Trail[]>(), speed = 0, owed = 0, written = 0, realistic = store.get('mode') === 'realistic', said: string[] = [], recall = 0, warned = new Set<string>();
+/** Watching a finished radar shift again: the shift as it ended, its moments, which one is on, how far through the player's messages the replay is, and whether it has reached the moment yet. */
+let replay: { of: Shift | Tower; taxi: RadarGround; trails: Map<string, Trail[]>; moments: Moment[]; i: number; p: number; reached: boolean } | null = null;
+/** Seconds of the run-up to a moment. */
+const LEAD = 45;
 const picked = () => shift.find(selected), now = (): Shift | Tower => tower ?? shift;
 const scope = new Scope($<HTMLCanvasElement>('scope'), airport, coast, groundData as unknown as GroundData, colors, {
   select, moved: () => showFollow(),
@@ -58,11 +62,15 @@ function sweep() {
   for (const f of shift.flights) { const a = f.a, list = trails.get(a.callsign) ?? [], at = taxiing.place(f); list.push({ pos: { ...at.pos }, alt: a.altitude, along: shift.frame(f).along, time: shift.time, heading: at.heading }); trails.set(a.callsign, list); }
   for (const id of trails.keys()) if (!shift.find(id)) trails.delete(id);
 }
-function step() { if (tower) { tower.step(); return; } const n = shift.flights.length; shift.step(); taxiing.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
+function step() {
+  if (replay) { const log = replay.of.playerLog, s = now(); while (log[replay.p]?.tick === s.ticks) { const c = log[replay.p++]; tower ? tower.command(c.callsign, c.instructions as FieldInstruction[]) : shift.command(c.callsign, c.instructions as Instruction[]); } } // the player's own messages, at the same moments
+  if (tower) { tower.step(); return; }
+  const n = shift.flights.length; shift.step(); taxiing.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
 const makeTower = (data: TowerShiftData, seed: number) => new (data.ground ? Ground : Tower)(airport, net, towerRules as TowerRules, data, fleet, makeTowerTraffic(data, airport, fleet, towerRules as TowerRules, airlines, net.gates(data.departures.map(d => d.runway)), seed), seed, realistic);
 /** Everything on screen that belongs to the shift before. */
 function clear(name: string) { selected = null; draft = noDraft(); trails = new Map(); warned.clear(); owed = written = 0; $('log').replaceChildren(); $('strips').replaceChildren(); $('say').textContent = ''; $('shift-name').textContent = `${name}, ${realistic ? 'realistic' : 'relaxed'}`; }
-function start(id: string, seed: number) {
+function start(id: string, seed: number, watching = false) {
+  if (!watching) replay = null; showReplay();
   const runways = [...TOWERS, ...GROUNDS].find(s => s.id === id); document.body.classList.toggle('tower', !!runways); $('position').textContent = runways ? runways.ground ? 'CGK ground' : 'CGK tower' : 'CGK approach radar'; $('whole').textContent = runways ? 'Whole airport' : 'Whole area'; $<HTMLInputElement>('line').placeholder = runways ? runways.ground ? 'Type a command: PUSH, TAXI, HOLD, GO' : 'Type a command: LAND, X25R, LU, TO' : 'Type a command: H230 A30 S180';
   if (runways) { tower = makeTower(runways, seed); clear(runways.name); desk.start(tower); showFollow(); document.body.style.setProperty('--finals', `${tower.runways.length * BOARD_ROW}px`); step(); select(tower.flights[0]?.a.callsign ?? null); return; }
   tower = null; const data = SHIFTS.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures, leaving = makeDepartures(data, arrivals, airlines, seed); shift = new Shift(airport, data, fleet, arrivals, seed, realistic, leaving); taxiing = new RadarGround(shift, net, towerRules as TowerRules, leaving);
@@ -75,10 +83,10 @@ function start(id: string, seed: number) {
 function setSpeed(v: number) { speed = v; for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number((b as HTMLElement).dataset.v) === v)); }
 function select(id: string | null) { if (id !== selected) { selected = id; draft = noDraft(); } if (!tower) panel(); }
 /** Sends a message and shows why if it cannot go out. */
-function tell(id: string, list: (Instruction | FieldInstruction)[]) { const no = tower ? tower.command(id, list as FieldInstruction[]) : shift.command(id, list as Instruction[]); $('say').textContent = no ?? ''; if (!tower) panel(); return !no; }
+function tell(id: string, list: (Instruction | FieldInstruction)[]) { if (replay) { $('say').textContent = 'This is a replay. Choose Back to summary to fly the shift again.'; return false; } const no = tower ? tower.command(id, list as FieldInstruction[]) : shift.command(id, list as Instruction[]); $('say').textContent = no ?? ''; if (!tower) panel(); return !no; }
 
 // The three gauges, in screen order: speed, heading, altitude, as on an airliner's main display. Heading is magnetic.
-const locked = (f = picked()) => !f || f.tower || f.a.phase === 'flare' || onGround(f.a) || !!f.gone || !!shift.over;
+const locked = (f = picked()) => !!replay || !f || f.tower || f.a.phase === 'flare' || onGround(f.a) || !!f.gone || !!shift.over;
 const rows = [
   { key: 'speed', label: 'Speed', gauge: tape(110, 310, 10, 20, 120, 'KNOTS', String), step: 10, real: (f: Flight) => f.a.ias, now: (f: Flight) => `${Math.round(f.a.ias)}`, cleared: (f: Flight) => f.a.cleared.speed, show: (v: number) => String(v), min: (f?: Flight) => f?.a.perf.minKt ?? 140, max: (f?: Flight) => Math.min(300, f?.a.perf.maxKt ?? 300), auto: () => '' },
   { key: 'heading', label: 'Heading', gauge: headingDial(), step: 5, real: (f: Flight) => norm360(f.a.heading - airport.data.variationDeg), now: (f: Flight) => String(shift.magnetic(f.a.heading)).padStart(3, '0'), cleared: (f: Flight) => Math.round(shift.magnetic(f.a.phase === 'vectors' && !f.a.cleared.direct ? f.a.cleared.heading : f.a.heading) / 5) * 5 || 360, show: (v: number) => String(v).padStart(3, '0'), min: () => 5, max: () => 360, auto: (f: Flight) => f.a.phase !== 'vectors' ? 'FINAL' : f.a.cleared.visual ? 'VISUAL' : f.a.cleared.direct ? f.a.cleared.direct.hold ? 'HOLD' : f.a.cleared.direct.name : '' },
@@ -211,10 +219,38 @@ function finish() {
   setSpeed(0); $('end-title').textContent = complete ? `${s.data.name} finished` : s.over === 'collision' ? 'Shift ended: two aircraft collided' : 'Shift ended after three conflicts'; $('end-why').querySelector('h3')!.textContent = tower ? tower.ground ? 'Where aircraft met nose to nose' : 'Where a runway rule was broken' : 'Where separation was lost';
   $('end-score').textContent = `${s.total.toLocaleString('en-US').replace('-', '−')} points${record ? old === null ? ', your first finish' : ', a new best' : ''}`;
   $('end-lines').innerHTML = LINES.filter(([k]) => s.score[k].count || k === 'landed').map(([k, label]) => `<tr><th scope="row">${tower?.ground && k === 'landed' ? 'Arrivals at their gate' : tower?.ground && k === 'departed' ? 'Departures at their runway' : tower?.ground && k === 'loss' ? 'Nose to nose' : tower && k === 'departed' ? 'Departures' : tower && k === 'loss' ? 'Runway rules broken' : k === 'commands' ? `Messages beyond ${tower ? 6 : shift.freeMessages} per flight` : label}</th><td>${s.score[k].count}</td><td>${s.score[k].points > 0 ? '+' : ''}${s.score[k].points.toLocaleString('en-US').replace('-', '−')}</td></tr>`).join('');
-  const losses = tower ? tower.losses.map(l => `${clock(l.time)}: ${l.text}`) : shift.losses.map(l => `${clock(l.time)}: ${l.a} and ${l.b} came within ${l.gap.toFixed(1)} NM and ${(Math.round(l.vertical / 100) * 100).toLocaleString('en-US')} ft. They needed ${l.need} NM or 1,000 ft.${l.cause ? ` Last message before it: ${l.cause}.` : ''}`);
-  $('end-losses').replaceChildren(...losses.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); $('end-why').hidden = !losses.length;
+  // The worst moments, each with a button that replays the run-up to it.
+  const list = s.moments; $('end-why').querySelector('h3')!.textContent = list.some(m => m.points) ? 'Moments to watch again' : 'Your closest calls';
+  $('end-losses').replaceChildren(...list.map((m, i) => { const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'); t.textContent = `${clock(m.time)}: ${told(m)}`; b.textContent = 'Watch'; b.setAttribute('aria-label', `Watch the moment at ${clock(m.time)}`); b.addEventListener('click', () => watch(s, list, i)); li.append(t, b); return li; }));
+  $('end-why').hidden = !list.length;
   $<HTMLDialogElement>('end').showModal();
 }
+/** One moment, in words: what happened, how close it was, and the message before it. */
+function told(m: Moment) {
+  const ft = (v: number) => `${(Math.round(v / 100) * 100).toLocaleString('en-US')} ft`, pts = m.points ? ` ${m.points.toLocaleString('en-US').replace('-', '−')} points.` : '', said = m.cause ? ` Last message before it: ${m.cause}.` : '';
+  if (m.detail) return `${m.detail}${pts}${said}`;
+  if (m.kind === 'loss') return `${m.a} and ${m.b} came within ${m.gap!.toFixed(1)} NM and ${ft(m.vertical!)}. They needed ${m.need} NM or 1,000 ft.${pts}${said}`;
+  if (m.kind === 'close') return `${m.a} and ${m.b} came within ${m.gap!.toFixed(1)} NM and ${ft(m.vertical!)}, ${(m.gap! - m.need!).toFixed(1)} NM more than the ${m.need} NM they needed.${said}`;
+  return `${m.what}.${pts}${said}`;
+}
+/** Plays the shift again from its start, with the player's own messages, fast up to the run-up to a moment, then at 2× until the moment itself. */
+function watch(of: Shift | Tower, moments: Moment[], i: number) {
+  const m = moments[i]; $<HTMLDialogElement>('end').close(); if (!replay) replay = { of, taxi: taxiing, trails, moments, i, p: 0, reached: false }; Object.assign(replay, { i, p: 0, reached: false });
+  realistic = of.realistic; start(of.data.id, of.seed, true); setSpeed(0); const from = Math.max(0, Math.round((m.time - LEAD) / TICK)); while (now().ticks < from && !now().over) step();
+  select(m.a); map().home(); map().watch = true; showFollow(); showReplay(); setSpeed(2);
+}
+/** Back to the summary of the shift as it really ended. */
+function endReplay() { const r = replay!; replay = null; if (r.of instanceof Tower) { tower = r.of; desk.start(tower); } else { tower = null; shift = r.of; taxiing = r.taxi; trails = r.trails; } showReplay(); finish(); }
+function showReplay() {
+  const box = $<HTMLDivElement>('replay'); box.hidden = !replay; document.body.classList.toggle('replaying', !!replay); if (!replay) return; const r = replay, m = r.moments[r.i];
+  setText('replay-what', `Replay, moment ${r.i + 1} of ${r.moments.length}, at ${clock(m.time)}: ${m.what}`); setText('replay-detail', told(m));
+  setText('replay-state', r.reached ? now().over ? 'The shift ended here.' : 'Paused at the moment. Press a speed to see what happened next.' : 'Playing the run-up to it…');
+  $('replay-prev').disabled = r.i === 0; $('replay-next').disabled = r.i === r.moments.length - 1;
+}
+$('replay-prev').addEventListener('click', () => { const r = replay!; watch(r.of, r.moments, r.i - 1); });
+$('replay-next').addEventListener('click', () => { const r = replay!; watch(r.of, r.moments, r.i + 1); });
+$('replay-again').addEventListener('click', () => { const r = replay!; watch(r.of, r.moments, r.i); });
+$('replay-done').addEventListener('click', endReplay);
 const again = (seed: number) => { realistic = now().realistic; $<HTMLDialogElement>('end').close(); start(now().data.id, seed); setSpeed(2); };
 $('same').addEventListener('click', () => again(now().seed)); $('fresh').addEventListener('click', () => again(now().seed + 1)); $('other').addEventListener('click', () => { $<HTMLDialogElement>('end').close(); openMenu(); }); $('end').addEventListener('cancel', e => e.preventDefault());
 
@@ -233,14 +269,15 @@ function frame(t: number) {
   while (owed >= TICK && !now().over) { owed -= TICK; step(); }
   if (selected && !now().find(selected)) { select(null); if (map().follow) { map().home(); showFollow(); } }
   const s = now(), wind = s.data.wind.surface, hits = `${s.losses.length ? `, ${s.losses.length} of 3 ${tower ? tower.ground ? 'jams' : 'rules broken' : 'conflicts'}` : ''}`;
-  if (tower) desk.draw(tower, selected, dt);
+  if (tower) desk.draw(tower, selected, dt, replay?.moments[replay.i] ?? null);
   else {
-    const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg) }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
+    const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg), moment: replay?.moments[replay.i] ?? null }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
     panel(); strips(); warnings();
   }
   writeLog(); setText('clock', `${clock(s.time)}, wind ${wind[0]}° at ${wind[1]} kt`); setText('score', `${s.total.toLocaleString('en-US').replace('-', '−')} points`);
   setText('progress', `${s.score.landed.count} of ${tower ? tower.planned.arrivals : shift.data.flights} ${tower?.ground ? 'at the gate' : 'landed'}${tower || shift.data.departures ? `, ${s.score.departed.count} of ${tower ? tower.planned.departures : shift.data.departures!.flights} ${tower?.ground ? 'at the runway' : 'departed'}` : ''}${hits}`);
-  if (s.over && !document.querySelector('dialog[open]')) finish();
+  if (replay) { const m = replay.moments[replay.i]; if (!replay.reached && (s.time >= m.time || s.over) || s.over && speed) { replay.reached = true; setSpeed(0); showReplay(); } }
+  else if (s.over && !document.querySelector('dialog[open]')) finish();
   requestAnimationFrame(frame);
 }
 /** A new version of the page reloads it. Replaying the player's log puts the same shift back. */

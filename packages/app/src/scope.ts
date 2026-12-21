@@ -1,9 +1,9 @@
-import { centre, onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, reach, strength, trend, type Aircraft, type Cell, type Airport, type Alert, type Flight, type GroundData, type Point, type RadarGround, type Shift } from '../../sim/src';
+import { centre, onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, reach, strength, trend, type Aircraft, type Cell, type Airport, type Alert, type Flight, type GroundData, type Moment, type Point, type RadarGround, type Shift } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { airliner, drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
 export interface Trail { pos: Point; alt: number; along: number; time: number; heading: number }
-export interface View { shift: Shift; /** Who taxies, and where. */ ground: RadarGround; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null }
+export interface View { shift: Shift; /** Who taxies, and where. */ ground: RadarGround; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null; /** In a replay: the moment being watched. */ moment?: Moment | null }
 /** What the player did on the map. */
 export interface ScopeEvents { select(id: string): void; heading(id: string, trueDeg: number, done: boolean): void; direct(fix: string): void; hold(fix: string): void; approach(runway: string): void; tower(id: string): void; moved(): void }
 const LABEL_W = 92, LABEL_H = 46, SPOTS = [[16, -54], [16, 12], [-108, -54], [-108, 12], [24, -22], [-116, -22], [-46, -66], [-46, 18], [40, -84], [40, 40], [-132, -84], [-132, 40]];
@@ -14,6 +14,7 @@ type G = CanvasRenderingContext2D;
 /** The map: x is east, y is north, in NM. scale is pixels per NM. */
 export class Scope {
   center: Point = { x: 3, y: -4 }; scale = 7; follow = false; private ready = false; private whole = true;
+  /** In a replay: keep the aircraft of the moment in view. */ watch = false;
   private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private runways: string[] = []; private exits: { id: string; at: Point; way: number }[] = []; private line: { id: string; x: number; y: number } | null = null;
   private coast: Point[][]; private lines: Taxiway[]; private w = 0; private h = 0;
   constructor(private canvas: HTMLCanvasElement, private airport: Airport, coast: number[][][], private ground: GroundData, private colors: { now: Colors }, private on: ScopeEvents) {
@@ -26,9 +27,9 @@ export class Scope {
     this.scale = s; this.center = { x: x - (px - this.w / 2) / s, y: y + (py - this.h / 2) / s };
   }
   /** The whole airspace: every entry point and the runways. */
-  home() { this.whole = true; this.follow = false; }
+  home() { this.whole = true; this.follow = this.watch = false; }
   manualZoom(k: number) { this.manual(); this.zoom(k); }
-  private manual() { this.whole = this.follow = false; this.on.moved(); }
+  private manual() { this.whole = this.follow = this.watch = false; this.on.moved(); }
   private hit(x: number, y: number): { plane: string; label: boolean } | { fix: string } | { runway: string } | null {
     let best: string | null = null, gap = 20; for (const [id, [px, py]] of this.planes) { const d = Math.hypot(px - x, py - y); if (d < gap) { gap = d; best = id; } } if (best) return { plane: best, label: false };
     for (const l of this.labels.values()) if (x > l.x - 4 && x < l.x + l.w && y > l.y - 4 && y < l.y + l.h + 4) return { plane: l.id, label: true };
@@ -72,6 +73,11 @@ export class Scope {
     const pad = Math.min(90, this.w * 0.17), want = clamp(Math.min((this.w - 2 * pad) / Math.max(1.2, x1 - x0), (this.h - 56 - 2 * Math.min(46, this.h * 0.14)) / Math.max(1, y1 - y0)), 3, 300);
     this.ease({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - 22 / want }, want, dt);
   }
+  /** These points in the middle of the map, with at least 8 NM round them. */
+  private frame(points: Point[], dt: number) {
+    const xs = points.map(p => p.x), ys = points.map(p => p.y), x0 = Math.min(...xs) - 8, x1 = Math.max(...xs) + 8, y0 = Math.min(...ys) - 8, y1 = Math.max(...ys) + 8;
+    this.ease({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, clamp(Math.min(this.w / (x1 - x0), (this.h - 60) / (y1 - y0)), 3, 40), dt);
+  }
   private ease(center: Point, want: number, dt: number) {
     const k = this.ready ? 1 - Math.exp(-dt * 2.2) : 1; this.ready = true; this.scale *= (want / this.scale) ** k;
     this.center = { x: this.center.x + (center.x - this.center.x) * k, y: this.center.y + (center.y - this.center.y) * k };
@@ -83,7 +89,8 @@ export class Scope {
     if (!w || !h) return;
     const picked = shift.find(v.selected); this.runways = shift.data.runways;
     this.exits = this.airport.arrivals!.departures.exits.filter(e => shift.data.departures?.exits[e.id]).map(e => { const way = bearing({ x: 0, y: 0 }, this.airport.beacons[e.beacon]); return { id: e.beacon, at: move({ x: 0, y: 0 }, way, 36), way }; });
-    if (this.follow && picked) this.track(picked, v.ground.place(picked).pos, shift.frame(picked).along, dt); else if (this.whole) this.ease({ x: 3, y: -4 }, Math.min(w / 100, (h - 30) / 62), dt);
+    const pair = v.moment ? [v.moment.a, v.moment.b].map(id => id && shift.find(id)).filter((f): f is Flight => !!f).map(f => v.ground.place(f).pos) : [];
+    if (this.watch && pair.length) this.frame(pair, dt); else if (this.follow && picked) this.track(picked, v.ground.place(picked).pos, shift.frame(picked).along, dt); else if (this.whole) this.ease({ x: 3, y: -4 }, Math.min(w / 100, (h - 30) / 62), dt);
     const close = this.scale > 55;
     g.fillStyle = c.sea; g.fillRect(0, 0, w, h);
     g.beginPath(); for (const r of this.coast) { r.forEach((p, i) => { const [x, y] = this.at(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); }
@@ -99,6 +106,7 @@ export class Scope {
     if (detail) { g.save(); g.globalAlpha = detail; this.taxiing(g, c, v.ground); g.restore(); }
     this.planes = new Map(seen.map(s => [s.f.a.callsign, this.at(s.pos)]));
     for (const a of shift.alerts) this.pair(g, c, a);
+    if (v.moment) this.focus(g, c, shift, v.moment);
     for (const s of seen) this.trail(g, c, s.trail, s.f.a.callsign === v.selected, close);
     for (const f of shift.flights) if (f.storm) this.way(g, c, f, String(shift.magnetic(f.storm.heading)).padStart(3, '0'));
     if (picked) this.intent(g, c, picked, v.draftHeading);
@@ -180,6 +188,15 @@ export class Scope {
     if (draft !== null) { const s = Math.sin(draft * RAD), k = Math.cos(draft * RAD), L = this.line ? Math.max(60, Math.hypot(this.line.x - x, this.line.y - y)) : 90; g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * L, y - k * L); g.stroke(); const m = Math.round(norm360(draft - this.airport.data.variationDeg)) || 360; this.text(g, String(m).padStart(3, '0'), x + s * (L + 18), y - k * (L + 18) + 5, c.mag, 14, 'center', true); }
     else if (d) { g.beginPath(); g.moveTo(x, y); g.lineTo(...this.at(d)); g.stroke(); }
     g.setLineDash([]);
+  }
+  /** The aircraft of a replayed moment, ringed, and for a pair the distance and height between them now. */
+  private focus(g: G, c: Colors, shift: Shift, m: Moment) {
+    const ids = [m.a, m.b].filter((id): id is string => !!id), at = ids.map(id => this.planes.get(id)); g.strokeStyle = c.mag; g.lineWidth = 2.5;
+    for (const p of at) if (p) { g.beginPath(); g.arc(p[0], p[1], 24, 0, 7); g.stroke(); }
+    const [p, q] = at, a = shift.find(m.a)?.a, b = m.b ? shift.find(m.b)?.a : undefined; if (!p || !q || !a || !b) return;
+    g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.setLineDash([2, 5]); g.stroke(); g.setLineDash([]);
+    const gap = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y), feet = Math.round(Math.abs(a.altitude - b.altitude) / 100) * 100;
+    this.text(g, `${gap.toFixed(1)} NM, ${feet.toLocaleString('en-US')} ft apart`, (p[0] + q[0]) / 2, Math.max(p[1], q[1]) + 44, c.mag, 13, 'center', true);
   }
   /** A pair in conflict: a line between them with the distance now and the distance needed. */
   private pair(g: G, c: Colors, a: Alert) {

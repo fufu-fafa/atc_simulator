@@ -2,16 +2,18 @@
 import type { FieldInstruction, GroundInstruction, TowerInstruction } from './commands';
 import { distance, NM_M, type Point } from './geo';
 import { noRoute, secondsBetween, isTaxiway, type Drawn, type Mover, type Path, type Route, type Turning } from './ground';
-import { POINTS, spokenRunway } from './session';
+import { POINTS, spokenRunway, type Moment } from './session';
 import { runRunways, Tower, type TowerFlight, type TowerPlan } from './tower';
 
 /** Two aircraft that will meet nose to nose on one taxiway, or already have. */
 export interface Meeting { a: string; b: string; level: 'amber' | 'red'; /** Until they meet, or until a tug is called. */ seconds: number; place: string }
 /** Warn this early, and call a tug after this long nose to nose. */
+/** CLOSE_END_S: seconds without a warning after which a near meeting is over. */
+const CLOSE_END_S = 15;
 const WARN_S = 90, TUG_S = 60, IDLE = 0.3, /** Longest way round, beyond the shortest, that is worth offering. */ DETOUR_M = 1200, /** Comfortable braking, m/s². */ SLOW = 0.6;
 
 export class Ground extends Tower {
-  meetings: Meeting[] = []; /** Flights whose route the player has given. The others have one too, which keeps the traffic rules working, but nobody sees it or taxies along it. */ private routed = new WeakSet<TowerFlight>(); private jams = new Map<string, number>(); private holds = new Map<number, { name: string; at: Point }>();
+  meetings: Meeting[] = []; /** Flights whose route the player has given. The others have one too, which keeps the traffic rules working, but nobody sees it or taxies along it. */ private routed = new WeakSet<TowerFlight>(); /** Pairs warned about now, and pairs that jammed, which are losses and not near meetings. */ private warned = new Map<string, { m: Moment; seen: number }>(); private jamPairs = new Set<string>(); private jams = new Map<string, number>(); private holds = new Map<number, { name: string; at: Point }>();
   override get ground() { return true; }
 
   // Who calls, and when.
@@ -142,8 +144,15 @@ export class Ground extends Tower {
     runRunways(this, (f, i: TowerInstruction) => { if (super.cannot(f, i) || super.rule(f, i)) return false; super.send(f, [i]); return true; });
     this.meetings = []; if (!this.realistic) return; const live = this.known().filter(m => m.held.length); // nobody can say where an aircraft without a route will go
     for (let i = 0; i < live.length; i++) for (let j = 0; j < i; j++) { const hit = this.traffic.meet(live[i], live[j]); if (hit && hit.seconds < WARN_S) this.meetings.push({ a: live[j].id, b: live[i].id, level: 'amber', seconds: Math.round(hit.seconds), place: this.net.placeOf(hit.cell) }); }
-    this.jammed();
+    this.jammed(); this.nearMeetings();
   }
+  /** Warnings that never became a jam: each pair's closest one is kept once they have been clear for CLOSE_END_S. */
+  private nearMeetings() {
+    for (const v of this.meetings) { const key = [v.a, v.b].sort().join(' '), o = this.warned.get(key); if (v.level === 'red') { this.warned.delete(key); this.jamPairs.add(key); continue; } if (this.jamPairs.has(key)) continue;
+      if (o) o.seen = this.time; if (o && v.seconds >= o.m.margin!) continue; const [a, b] = key.split(' '), m: Moment[] = []; this.moment({ kind: 'close', a, b, what: `${a} and ${b} nearly met nose to nose`, detail: `${a} and ${b} came within ${v.seconds} seconds of meeting nose to nose on ${v.place}.`, points: 0, margin: v.seconds }, m); if (o) o.m = m[0]; else this.warned.set(key, { m: m[0], seen: this.time }); }
+    for (const [key, o] of this.warned) if (this.time - o.seen > CLOSE_END_S) { this.closeCalls.push(o.m); this.warned.delete(key); }
+  }
+  protected override stillClose() { return [...this.warned.values()].map(o => o.m); }
   private known() { return this.flights.flatMap(f => f.mover && this.routed.has(f) ? [f.mover] : []); }
   /** Aircraft that block each other in a ring. After a minute a tug takes one of them away, and that counts as a broken rule. */
   private jammed() {
@@ -155,7 +164,7 @@ export class Ground extends Tower {
       this.meetings = this.meetings.filter(v => !(ring.some(o => o.id === v.a) && ring.some(o => o.id === v.b))); this.meetings.push({ a, b, level: 'red', seconds: Math.ceil(TUG_S - (this.time - since)), place }); if (this.time - since < TUG_S) continue;
       // The tug takes whoever frees the most others.
       const gone = ring.map(m => ({ m, n: this.traffic.locked(m).length })).sort((p, q) => p.n - q.n || q.m.path.length - q.m.s - (p.m.path.length - p.m.s))[0].m, f = this.flights.find(v => v.mover === gone)!; this.jams.delete(k); this.traffic.remove(gone); this.flights = this.flights.filter(v => v !== f);
-      this.lose(`${ring.map(o => o.id).join(' and ')} met nose to nose on ${place}. A tug had to take ${gone.id} away.`, `jam ${this.time} ${k}`); break;
+      this.lose(`${ring.map(o => o.id).join(' and ')} met nose to nose on ${place}. A tug had to take ${gone.id} away.`, `jam ${this.time} ${k}`, ring.map(o => o.id), `${ring.map(o => o.id).join(' and ')} met nose to nose`); break;
     }
   }
 

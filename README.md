@@ -89,9 +89,21 @@ Every flight has a strip with buttons, as in the tower. You build every route yo
 - **Go-arounds:** too high at 4 NM, unstable, runway occupied at 1 NM, no Tower clearance by 1.5 NM, or on your instruction.
 - **Score:** landing or departure +100, a gap within 0.5 NM of the minimum up to +50, every 10 seconds after the flight's "Land by" or "Due" time −1 (every 20 seconds in shifts 3 and 5, and shift 3 gives every arrival 2 minutes more), each message beyond six per flight (twelve in shifts 3 and 5) −5, go-around −150, flight leaving the airspace −150, storm dealt with too late −50, separation lost −500.
 
+## Replay
+
+At the end of every shift, radar, Tower or Ground, the summary lists up to five moments to watch again: everything that cost points, worst first, then, if there are fewer than three of those, the closest calls.
+
+| Position | Moments that cost points | Close calls |
+| --- | --- | --- |
+| Radar | Separation lost, go-arounds, flights that left the airspace, storms entered, late flights | Two aircraft within 1 NM of their minimum without the height to be apart; two in line on one final do not count, since a tight gap there is the aim |
+| Tower | Runway rules broken, runway incursions, go-arounds, late flights | Take-offs started with the next landing less than 1 NM outside the 3 NM rule |
+| Ground | Nose-to-nose meetings that needed a tug, late flights | Warnings of a nose-to-nose meeting that never became one |
+
+A late flight's moment is when its clock ran out, so the replay shows where it was stuck. Watch plays the shift again from its start with your own messages, fast up to 45 seconds before the moment, then at 2× until the moment itself, where it pauses. The map keeps the aircraft in view and rings them; a pair is joined by a line with the distance between them, and on the radar the height too. A box under the map, in place of the final approach strip and side view or the runway board, says what happened, how close it was and your last message to them before it. Press a speed to see what happened next. Nothing can be sent during a replay.
+
 ## Folders
 
-- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. It never touches the screen, and the same inputs always give the same flight.
+- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
 - `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board.
 - `data`: airport, aircraft and scenario files.
 - `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap.
