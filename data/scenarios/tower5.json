@@ -1,0 +1,21 @@
+{
+  "id": "T5",
+  "name": "Mudik peak",
+  "position": "Tower North and South",
+  "teaches": "Everything together, at the busiest hour of the year",
+  "brief": [
+    "The Lebaran homecoming rush on all three runways: thirty landings and twenty-six take-offs in about 45 minutes, some 76 movements an hour.",
+    "24 lands, 25R takes off and 25L does both, so every take-off from 25L has to fit between its landings, and every landing on 24 crosses 25R on its way in.",
+    "Terminal 1 flights use 25L; everyone else lands on 24 and leaves from 25R."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [265, 18]},
+  "seed": 5,
+  "arrivals": [
+    {"runway": "24", "flights": 17, "perHour": 23, "mix": [{"type": "A320", "weight": 4, "airlines": ["BTK", "AWQ", "GIA"]}, {"type": "B738", "weight": 4, "airlines": ["GIA", "BTK"]}, {"type": "A333", "weight": 1, "airlines": ["GIA", "SVA"]}, {"type": "B77W", "weight": 1, "airlines": ["GIA", "UAE", "QTR"]}]},
+    {"runway": "25L", "flights": 13, "perHour": 17, "mix": [{"type": "A320", "weight": 3, "airlines": ["CTV"]}, {"type": "B738", "weight": 3, "airlines": ["LNI"]}, {"type": "AT76", "weight": 1, "airlines": ["WON"]}]}
+  ],
+  "departures": [
+    {"runway": "25R", "flights": 16, "perHour": 21, "mix": [{"type": "A320", "weight": 4, "airlines": ["BTK", "AWQ", "GIA"]}, {"type": "B738", "weight": 4, "airlines": ["GIA", "BTK"]}, {"type": "A333", "weight": 1, "airlines": ["GIA", "SVA"]}, {"type": "B77W", "weight": 1, "airlines": ["GIA", "UAE", "QTR"]}]},
+    {"runway": "25L", "flights": 10, "perHour": 13, "mix": [{"type": "A320", "weight": 3, "airlines": ["CTV"]}, {"type": "B738", "weight": 3, "airlines": ["LNI"]}, {"type": "AT76", "weight": 1, "airlines": ["WON"]}]}
+  ]
+}

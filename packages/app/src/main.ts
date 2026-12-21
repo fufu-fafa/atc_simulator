@@ -22,9 +22,11 @@ import tower1 from '../../../data/scenarios/tower1.json';
 import tower2 from '../../../data/scenarios/tower2.json';
 import tower3 from '../../../data/scenarios/tower3.json';
 import tower4 from '../../../data/scenarios/tower4.json';
+import tower5 from '../../../data/scenarios/tower5.json';
 import ground1 from '../../../data/scenarios/ground1.json';
 import ground2 from '../../../data/scenarios/ground2.json';
 import ground3 from '../../../data/scenarios/ground3.json';
+import ground4 from '../../../data/scenarios/ground4.json';
 import { watchColors } from './colors';
 import { BOARD_ROW, Desk } from './desk';
 import { Finals, ROW } from './finals';
@@ -36,7 +38,7 @@ import { play, sound } from './sound';
 interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | FieldInstruction>[]; speed?: number }
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5, shift6, shift8] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
+const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5, shift6, shift8] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4, tower5] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3, ground4] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
 const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16], fixes = airportData.beacons.map(b => b.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`cgk-${k}`, v); } catch { /* private window: nothing is kept */ } } };
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });

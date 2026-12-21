@@ -14,10 +14,11 @@ import tower1 from '../../../data/scenarios/tower1.json';
 import tower2 from '../../../data/scenarios/tower2.json';
 import tower3 from '../../../data/scenarios/tower3.json';
 import tower4 from '../../../data/scenarios/tower4.json';
+import tower5 from '../../../data/scenarios/tower5.json';
 import { playTower } from './tower-bot';
 import { GroundNet, GroundTraffic, loadAirport, NM_M, parseTower, random, Tower, type Aircraft, type Fleet, type GroundData, type Mover, type Path, type TowerFlight, type TowerPlan, type TowerRules, type TowerShiftData } from '../src';
 
-const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [tower1, tower2, tower3, tower4] as unknown as TowerShiftData[];
+const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [tower1, tower2, tower3, tower4, tower5] as unknown as TowerShiftData[];
 const touchdown = (runway: string) => { const e = airport.ends[runway], f = 400 / (e.lengthNm * NM_M); return { x: (e.threshold.x + (e.far.x - e.threshold.x) * f) * NM_M, y: (e.threshold.y + (e.far.y - e.threshold.y) * f) * NM_M }; };
 /** A Tower shift with only the flights a test needs. at: touchdown time, or time ready at the runway. */
 const plan = (callsign: string, type: string, runway: string, at: number, arriving: boolean, gate = ''): TowerPlan => ({ callsign, type, runway, at, arriving, gate, spoken: callsign, terminal: runway === '25L' ? 'T1' : 'T3' });

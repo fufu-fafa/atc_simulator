@@ -1,0 +1,22 @@
+{
+  "id": "G4",
+  "name": "Mudik peak",
+  "position": "Ground North and South",
+  "ground": true,
+  "teaches": "Everything together, at the busiest hour of the year",
+  "brief": [
+    "Ground for all three runways during the Lebaran homecoming rush: thirty arrivals and twenty-six departures in about 45 minutes, some 76 movements an hour.",
+    "Arrivals from 24 cross 25R to reach the terminals, while departures queue for 25R and 25L.",
+    "Keep the aprons moving: a pushback into a busy taxilane can hold up everyone behind it."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [265, 18]},
+  "seed": 4,
+  "arrivals": [
+    {"runway": "24", "flights": 17, "perHour": 23, "mix": [{"type": "A320", "weight": 4, "airlines": ["BTK", "AWQ", "GIA"]}, {"type": "B738", "weight": 4, "airlines": ["GIA", "BTK"]}, {"type": "A333", "weight": 1, "airlines": ["GIA", "SVA"]}, {"type": "B77W", "weight": 1, "airlines": ["GIA", "UAE", "QTR"]}]},
+    {"runway": "25L", "flights": 13, "perHour": 17, "mix": [{"type": "A320", "weight": 3, "airlines": ["CTV"]}, {"type": "B738", "weight": 3, "airlines": ["LNI"]}, {"type": "AT76", "weight": 1, "airlines": ["WON"]}]}
+  ],
+  "departures": [
+    {"runway": "25R", "flights": 16, "perHour": 21, "mix": [{"type": "A320", "weight": 4, "airlines": ["BTK", "AWQ", "GIA"]}, {"type": "B738", "weight": 4, "airlines": ["GIA", "BTK"]}, {"type": "A333", "weight": 1, "airlines": ["GIA", "SVA"]}, {"type": "B77W", "weight": 1, "airlines": ["GIA", "UAE", "QTR"]}]},
+    {"runway": "25L", "flights": 10, "perHour": 13, "mix": [{"type": "A320", "weight": 3, "airlines": ["CTV"]}, {"type": "B738", "weight": 3, "airlines": ["LNI"]}, {"type": "AT76", "weight": 1, "airlines": ["WON"]}]}
+  ]
+}

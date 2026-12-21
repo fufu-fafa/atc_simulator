@@ -13,10 +13,11 @@ import a388 from '../../../data/aircraft/a388.json';
 import ground1 from '../../../data/scenarios/ground1.json';
 import ground2 from '../../../data/scenarios/ground2.json';
 import ground3 from '../../../data/scenarios/ground3.json';
+import ground4 from '../../../data/scenarios/ground4.json';
 import { playGround } from './ground-bot';
 import { Ground, GroundNet, loadAirport, NM_M, parseGround, type Aircraft, type Fleet, type GroundData, type Path, type Point, type TowerFlight, type TowerPlan, type TowerRules, type TowerShiftData } from '../src';
 
-const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [ground1, ground2, ground3] as unknown as TowerShiftData[];
+const airport = loadAirport(airportData, arrivals), net = new GroundNet(groundData as unknown as GroundData, airport), rules = towerRules as TowerRules, fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [ground1, ground2, ground3, ground4] as unknown as TowerShiftData[];
 /** at: touchdown, or the time it asks for its pushback. */
 const plan = (callsign: string, type: string, runway: string, at: number, gate = ''): TowerPlan => ({ callsign, type, runway, at, arriving: !gate, gate, spoken: callsign, terminal: runway === '25L' ? 'T1' : 'T3' });
 const open = (plans: TowerPlan[], realistic = false) => new Ground(airport, net, rules, shifts[1], fleet, plans, 1, realistic);

@@ -3,8 +3,8 @@
 Phase 3. There are three places to work, each in a relaxed or a realistic mode:
 
 - **Radar (shifts 1 to 6, and 8):** you are Jakarta Arrival and, in shifts 4, 6 and 8, Jakarta Departure too. Guide airliners onto runways 24, 25L and 25R, climb departures out through them, steer around storms, and keep everyone apart.
-- **Tower (shifts T1 to T4):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves.
-- **Ground (shifts G1 to G3):** you are Soekarno Ground. Approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself.
+- **Tower (shifts T1 to T5):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves. T5, the Mudik peak, runs all three runways at about 76 movements an hour, as radar shift 8 does.
+- **Ground (shifts G1 to G4):** you are Soekarno Ground. Approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself. G4, the Mudik peak, is the same traffic as T5 on the taxiways.
 
 For entertainment only, not for navigation.
 
