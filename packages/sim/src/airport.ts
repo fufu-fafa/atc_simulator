@@ -27,9 +27,15 @@ export function loadAirport(data: AirportData, arrivals?: ArrivalData) {
     const threshold = proj.toXY(r.ends[i].lat, r.ends[i].lon), far = proj.toXY(r.ends[j].lat, r.ends[j].lon);
     ends[r.ends[i].id] = { id: r.ends[i].id, threshold, far, course: bearing(threshold, far), lengthNm: distance(threshold, far), elevationFt: r.ends[i].elevationFt ?? 0 };
   }
-  return { data, proj, ends, arrivals, terrain: (arrivals?.terrain ?? []).map(t => ({ ...t, ...proj.toXY(t.lat, t.lon) })), beacons: Object.fromEntries(data.beacons.map(b => [b.id, { ...b, ...proj.toXY(b.lat, b.lon) }])) };
+  /** Which runway each end belongs to: 06 and 24 are one strip of concrete, landed on from either end. */
+  const strip: Record<string, number> = Object.fromEntries(data.runways.flatMap((r, i) => r.ends.map(e => [e.id, i])));
+  return { data, proj, ends, strip, arrivals, terrain: (arrivals?.terrain ?? []).map(t => ({ ...t, ...proj.toXY(t.lat, t.lon) })), beacons: Object.fromEntries(data.beacons.map(b => [b.id, { ...b, ...proj.toXY(b.lat, b.lon) }])) };
 }
 export type Airport = ReturnType<typeof loadAirport>;
+/** Are these two ends, or the same end twice, one runway? */
+export const sameStrip = (a: Airport, p: string | null | undefined, q: string | null | undefined) => !!p && !!q && a.strip[p] !== undefined && a.strip[p] === a.strip[q];
+/** The end at the other side of the same runway. */
+export const otherEnd = (a: Airport, id: string) => a.data.runways[a.strip[id]].ends.find(e => e.id !== id)!.id;
 
 /** Position relative to an approach. along: NM still to fly to the threshold. lateral: NM to the pilot's right of the centreline. */
 export function approachFrame(end: RunwayEnd, p: Point) {

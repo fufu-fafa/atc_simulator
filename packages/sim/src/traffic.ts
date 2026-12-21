@@ -1,5 +1,6 @@
 import type { Airport } from './airport';
 import type { Performance, Wind } from './aircraft';
+import { clamp, norm360, RAD } from './geo';
 import type { StormSpec } from './storm';
 
 export interface ShiftData {
@@ -9,7 +10,26 @@ export interface ShiftData {
   /** Messages to each flight before more of them cost points; six if left out. */ freeMessages?: number; /** Seconds late for each point lost; 10 if left out. */ lateSeconds?: number;
   /** byAirline: the runway for that airline's departures, where it is not `runway`: the one nearer its terminal. */
   departures?: { runway: string; byAirline?: Record<string, string>; perHour: number; flights: number; exits: Record<string, number> };
+  change?: RunwayChange;
 }
+/** The wind swings round during the shift, and the airport turns with it. at: when the new runways open for approach clearances and take-offs, and the old ones take no new approach clearances. graceS: how long after that crews already cleared for an old runway may still land on it. The wind turns from turnS before `at` until the grace is over. departures: the new take-off runway. minutes: normal time from check-in to landing on the new runways, by entry; exitMinutes: from being ready at the new take-off runway to Control, by exit. */
+export interface RunwayChange { at: number; graceS: number; turnS: number; wind: Wind; runways: string[]; departures: string; minutes: Record<string, number>; exitMinutes: Record<string, number> }
+/** Arrivals due to land this soon after the change still go to the old runways, since they will be cleared for an approach before it. Departures ready this soon before it already go from the new runway, and wait for it to open: from the old one they would climb out into the first arrivals for the new runways. */
+const OLD_UNTIL_S = 300, NEW_FROM_S = 240;
+
+/** The wind at this time of the shift. While it turns, it passes through calm rather than round the compass, as a real wind change does. */
+export function windOf(shift: ShiftData, t: number): Wind {
+  const c = shift.change; if (!c) return shift.wind;
+  const k = clamp((t - c.at + c.turnS) / (c.turnS + c.graceS), 0, 1); if (k === 0) return shift.wind; if (k === 1) return c.wind;
+  const mix = (p: number[], q: number[]) => { const x = (1 - k) * p[1] * Math.sin(p[0] * RAD) + k * q[1] * Math.sin(q[0] * RAD), y = (1 - k) * p[1] * Math.cos(p[0] * RAD) + k * q[1] * Math.cos(q[0] * RAD); return [norm360(Math.atan2(x, y) / RAD), Math.hypot(x, y)]; };
+  return { surface: mix(shift.wind.surface, c.wind.surface), at10000: mix(shift.wind.at10000, c.wind.at10000) };
+}
+/** Runways that take approach clearances at this time. */
+export const runwaysAt = (shift: ShiftData, t: number) => shift.change && t >= shift.change.at ? shift.change.runways : shift.runways;
+/** Every runway the shift lands on, at one time or another. */
+export const allRunways = (shift: ShiftData) => shift.change ? [...new Set([...shift.runways, ...shift.change.runways])] : shift.runways;
+/** When landings on this runway must stop: once the grace after a change is over, for a runway that is not in use after it. */
+export const closesAt = (shift: ShiftData, runway: string) => shift.change && !shift.change.runways.includes(runway) ? shift.change.at + shift.change.graceS : Infinity;
 export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }
 export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number }
 /** at: when it is ready at the runway. */
@@ -27,15 +47,15 @@ export function makeTraffic(shift: ShiftData, airport: Airport, fleet: Fleet, ai
   const rnd = random(seed * 7919 + 13), pick = <T>(list: T[], weight: (v: T) => number) => { let r = rnd() * list.reduce((s, v) => s + weight(v), 0); return list.find(v => (r -= weight(v)) < 0) ?? list[list.length - 1]; };
   const out: Arrival[] = [], last: Record<string, number> = {}, numbers = new Set<number>(), must = new Map<number, string>();
   for (const t of shift.include ?? []) { let i; do i = 2 + Math.floor(rnd() * (shift.flights - 4)); while (must.has(i)); must.set(i, t); }
-  // Arrivals from the north go to the northern runway in use, the rest to the southern one.
-  const byNorth = [...shift.runways].sort((p, q) => airport.ends[q].threshold.y - airport.ends[p].threshold.y), north = byNorth[0], south = byNorth[byNorth.length - 1];
+  // Arrivals from the north go to the northern runway in use when they land, the rest to the southern one.
+  const sides = (runways: string[]) => { const byNorth = [...runways].sort((p, q) => airport.ends[q].threshold.y - airport.ends[p].threshold.y); return { runways, north: byNorth[0], south: byNorth[byNorth.length - 1] }; }, before = sides(shift.runways), after = shift.change ? sides(shift.change.runways) : before;
   let at = 0;
   for (let i = 0; i < shift.flights; i++) {
     const free = airport.arrivals!.entries.filter(e => shift.entries[e.id] && at - (last[e.id] ?? -Infinity) >= SAME_ENTRY_S);
     if (!free.length) { at += 10; i--; continue; }
     const entry = pick(free, e => shift.entries[e.id]), forced = must.get(i), kind = forced ? { type: forced, airlines: ['UAE'] } : pick(shift.mix, m => m.weight), perf = fleet[kind.type];
     const airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
-    const wanted = entry.id === 'north' ? north : south, fits = shift.runways.filter(r => !tooBigFor(airport, r, perf.wake));
+    const use = shift.change && at + entry.minutes * 60 >= shift.change.at + OLD_UNTIL_S ? after : before, wanted = entry.id === 'north' ? use.north : use.south, fits = use.runways.filter(r => !tooBigFor(airport, r, perf.wake));
     out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, entry: entry.id, altitudeFt: entry.altitudeFt, ias: Math.min(entry.ias, perf.maxKt), runway: fits.includes(wanted) ? wanted : fits[0] });
     last[entry.id] = at; at += 3600 / shift.perHour * (0.65 + 0.7 * rnd());
   }
@@ -49,7 +69,7 @@ export function makeDepartures(shift: ShiftData, arrivals: Arrival[], airlines: 
   const numbers = new Set(arrivals.map(a => Number(a.callsign.slice(3)))), out: Departure[] = []; let at = 20;
   for (let i = 0; i < d.flights; i++) {
     const kind = pick(shift.mix.map(m => [m, m.weight])), airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
-    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: d.byAirline?.[airline] ?? d.runway, exit: pick(Object.entries(d.exits)) });
+    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: shift.change && Math.round(at) >= shift.change.at - NEW_FROM_S ? shift.change.departures : d.byAirline?.[airline] ?? d.runway, exit: pick(Object.entries(d.exits)) });
     at += 3600 / d.perHour * (0.65 + 0.7 * rnd());
   }
   return out;

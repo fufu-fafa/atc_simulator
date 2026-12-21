@@ -1,0 +1,43 @@
+{
+  "id": "7",
+  "name": "Wind shift",
+  "teaches": "Turning the whole airport around mid-shift",
+  "brief": [
+    "The wind is turning from the west to the east. Land sixteen aircraft and climb thirteen departures out: first to the west, then to the east.",
+    "Until 25:00, land on 24 and 25L and take off from 25R. From 25:00, 06 and 07R take landings and 07L take-offs, and 24 and 25L take no new approach clearances. Crews already cleared for them may still land until 33:00; after that the tailwind is too strong and they go around.",
+    "06 and 24 are one runway, and so are 07R and 25L: a landing at one end and a landing at the other must not meet. Tower holds a take-off while a landing the other way is cleared and within 15 NM, so leave a gap in the arrivals around the change.",
+    "After the change, arrivals from the north land on 06 and the rest on 07R, which means flying round the airport to the west. Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["24", "25L"],
+  "wind": { "surface": [250, 6], "at10000": [260, 14] },
+  "perHour": 22,
+  "flights": 16,
+  "seed": 7,
+  "entries": { "east": 3, "south": 2, "north": 4 },
+  "mix": [
+    { "type": "A320", "weight": 3, "airlines": ["GIA", "CTV", "BTK", "AWQ"] },
+    { "type": "B738", "weight": 3, "airlines": ["GIA", "LNI", "BTK"] },
+    { "type": "AT76", "weight": 1, "airlines": ["WON"] },
+    { "type": "A333", "weight": 1, "airlines": ["GIA", "CPA", "SVA"] },
+    { "type": "B77W", "weight": 1, "airlines": ["GIA", "UAE", "QTR"] }
+  ],
+  "extraMinutes": 2,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "departures": {
+    "runway": "25R",
+    "perHour": 18,
+    "flights": 13,
+    "exits": { "west": 4, "east": 3, "south": 2 }
+  },
+  "change": {
+    "at": 1500,
+    "graceS": 480,
+    "turnS": 300,
+    "wind": { "surface": [70, 10], "at10000": [90, 14] },
+    "runways": ["06", "07R"],
+    "departures": "07L",
+    "minutes": { "east": 23, "south": 22, "north": 15 },
+    "exitMinutes": { "west": 11, "east": 11, "south": 10 }
+  }
+}

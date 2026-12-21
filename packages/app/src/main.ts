@@ -17,6 +17,7 @@ import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
 import shift5 from '../../../data/scenarios/shift5.json';
 import shift6 from '../../../data/scenarios/shift6.json';
+import shift7 from '../../../data/scenarios/shift7.json';
 import shift8 from '../../../data/scenarios/shift8.json';
 import tower1 from '../../../data/scenarios/tower1.json';
 import tower2 from '../../../data/scenarios/tower2.json';
@@ -38,7 +39,7 @@ import { play, sound } from './sound';
 interface Saved { shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | FieldInstruction>[]; speed?: number }
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5, shift6, shift8] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4, tower5] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3, ground4] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
+const airport = loadAirport(airportData, arrivalData as ArrivalData), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, SHIFTS = [shift1, shift2, shift3, shift4, shift5, shift6, shift7, shift8] as unknown as ShiftData[], TOWERS = [tower1, tower2, tower3, tower4, tower5] as unknown as TowerShiftData[], GROUNDS = [ground1, ground2, ground3, ground4] as unknown as TowerShiftData[], net = new GroundNet(groundData as unknown as GroundData, airport);
 const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16], fixes = airportData.beacons.map(b => b.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(`cgk-${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`cgk-${k}`, v); } catch { /* private window: nothing is kept */ } } };
 const noDraft = (): Draft => ({ heading: null, altitude: null, speed: null, approach: null, direct: null, hold: undefined });
@@ -78,11 +79,14 @@ function start(id: string, seed: number, watching = false) {
   if (runways) { tower = makeTower(runways, seed); clear(runways.name); desk.start(tower); showFollow(); document.body.style.setProperty('--finals', `${tower.runways.length * BOARD_ROW}px`); step(); select(tower.flights[0]?.a.callsign ?? null); return; }
   tower = null; const data = SHIFTS.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures, leaving = makeDepartures(data, arrivals, airlines, seed); shift = new Shift(airport, data, fleet, arrivals, seed, realistic, leaving); taxiing = new RadarGround(shift, net, towerRules as TowerRules, leaving);
   $('col-to').textContent = out ? 'To' : 'Rwy'; $('col-due').textContent = out ? 'Due' : 'Land by';
-  clear(data.name); scope.reset(); showFollow(); document.body.style.setProperty('--finals', `${(data.runways.length + (out ? 1 : 0)) * ROW + 4}px`);
-  $('approaches').innerHTML = data.runways.map(r => `<button data-r="${r}">Clear ${r}</button>`).join('');
+  clear(data.name); scope.reset(); showFollow(); finalsRows = 0; fitFinals();
+  $('approaches').innerHTML = shift.allRunways.map(r => `<button data-r="${r}">Clear ${r}</button>`).join('');
   for (const b of $('approaches').children as Iterable<HTMLElement>) b.addEventListener('click', () => { draft.approach = draft.approach === b.dataset.r ? null : b.dataset.r!; panel(); });
   step(); select(shift.flights[0]?.a.callsign ?? null);
 }
+/** The finals strip has a line for each runway someone may be landing on, which changes during a runway change, and one for departures. */
+let finalsRows = 0;
+function fitFinals() { const n = shift.shownRunways.length + (shift.data.departures ? 1 : 0); if (n !== finalsRows) { finalsRows = n; document.body.style.setProperty('--finals', `${n * ROW + 4}px`); } }
 function setSpeed(v: number) { speed = v; for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number((b as HTMLElement).dataset.v) === v)); }
 function select(id: string | null) { if (id !== selected) { selected = id; draft = noDraft(); } if (!tower) panel(); }
 /** Sends a message and shows why if it cannot go out. */
@@ -156,6 +160,7 @@ function panel() {
   }
   const exit = f?.exit; $('approaches').hidden = !!exit; $('exit').hidden = !exit; if (exit) { setText('exit', `Direct ${exit}, ${airport.beacons[exit].name}`); $('exit').disabled = off; $('exit').setAttribute('aria-pressed', String(draft.direct === exit)); }
   for (const b of $('approaches').children as Iterable<HTMLButtonElement>) { const r = b.dataset.r!, on = f?.a.cleared.approach === r, drafted = draft.approach === r, text = on && !drafted ? `${r} cleared` : `Clear ${r}`;
+    b.hidden = !shift.runways.includes(r) && !on; // before and after a runway change, only the runways in use
     // A clearance can be given again until the aircraft is on that final: it may have been turned away since.
     b.disabled = off || on && f!.a.phase !== 'vectors'; if (b.textContent !== text) b.textContent = text; b.setAttribute('aria-pressed', String(drafted && !b.disabled)); }
   $('hold').disabled = off; $('hold').setAttribute('aria-pressed', String(draft.hold !== undefined));
@@ -188,7 +193,7 @@ function warnings() {
 $('command').addEventListener('submit', e => {
   e.preventDefault(); const box = $<HTMLInputElement>('line'), text = box.value.trim(); if (!text) { send(); return; }
   if (tower) { const to = { callsigns: tower.flights.map(f => f.a.callsign), selected }, t = tower.ground ? parseGround(text, { ...to, taxiways: net.names }) : parseTower(text, to); if ('error' in t) { $('say').textContent = t.error; return; } select(t.callsign); if (tell(t.callsign, t.instructions)) { said.push(text); recall = said.length; box.value = ''; } return; }
-  const p = parseCommand(text, { callsigns: shift.flights.map(f => f.a.callsign), selected, fixes, runways: shift.data.runways, variationDeg: airport.data.variationDeg });
+  const p = parseCommand(text, { callsigns: shift.flights.map(f => f.a.callsign), selected, fixes, runways: shift.allRunways, variationDeg: airport.data.variationDeg });
   if ('error' in p) { $('say').textContent = p.error; return; } select(p.callsign); if (tell(p.callsign, p.instructions)) { said.push(text); recall = said.length; box.value = ''; }
 });
 $('line').addEventListener('keydown', e => {
@@ -205,7 +210,7 @@ const bestKey = (id: string) => `best-${id}-${realistic ? 'realistic' : 'relaxed
 let resume = 0;
 function openMenu() {
   resume = speed; setSpeed(0); for (const [id, v] of [['relaxed', false], ['realistic', true]] as const) $(id).setAttribute('aria-pressed', String(realistic === v));
-  $('mode-text').textContent = realistic ? 'Aircraft pick up the ILS only within 25 NM and the glide path within 10 NM. Turn them onto final at 30° or less, and fly 2 NM level first. Runway 24 is visual in both modes. In the tower, every clearance goes out, and one that breaks a rule costs 500 points. On the ground, crews follow their route blindly: if two meet nose to nose, a tug has to take one away, which also costs 500.' : 'The ILS works at any distance, and crews can turn onto final at up to 45°. Runway 24 is visual in both modes. In the tower, a clearance that would break a rule is held back, and the strip says why. On the ground, crews let each other pass, so nobody gets stuck.';
+  $('mode-text').textContent = realistic ? 'Aircraft pick up the ILS only within 25 NM and the glide path within 10 NM. Turn them onto final at 30° or less, and fly 2 NM level first. Runways 24 and 06 are visual in both modes. In the tower, every clearance goes out, and one that breaks a rule costs 500 points. On the ground, crews follow their route blindly: if two meet nose to nose, a tug has to take one away, which also costs 500.' : 'The ILS works at any distance, and crews can turn onto final at up to 45°. Runways 24 and 06 are visual in both modes. In the tower, a clearance that would break a rule is held back, and the strip says why. On the ground, crews let each other pass, so nobody gets stuck.';
   for (const [box, list] of [['radar-shifts', SHIFTS], ['tower-shifts', TOWERS], ['ground-shifts', GROUNDS]] as const) {
     $(box).innerHTML = list.map(s => { const best = store.get(bestKey(s.id)); return `<li><h4>${s.id}. ${s.name}</h4><p class="teach">${s.teaches}</p><ul>${s.brief.map(b => `<li>${b}</li>`).join('')}</ul><div><button data-id="${s.id}">Start shift ${s.id}</button><span>${best === null ? 'Not finished yet' : `Best score ${Number(best).toLocaleString('en-US')}`}</span></div></li>`; }).join('');
     for (const b of $(box).querySelectorAll('button')) b.addEventListener('click', () => { const s = list.find(s => s.id === b.dataset.id)!; $<HTMLDialogElement>('menu').close(); start(s.id, s.seed); setSpeed(2); });
@@ -271,13 +276,13 @@ function frame(t: number) {
   const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; owed += dt * speed;
   while (owed >= TICK && !now().over) { owed -= TICK; step(); }
   if (selected && !now().find(selected)) { select(null); if (map().follow) { map().home(); showFollow(); } }
-  const s = now(), wind = s.data.wind.surface, hits = `${s.losses.length ? `, ${s.losses.length} of 3 ${tower ? tower.ground ? 'jams' : 'rules broken' : 'conflicts'}` : ''}`;
+  const s = now(), wind = s instanceof Shift ? s.wind.surface : s.data.wind.surface, hits = `${s.losses.length ? `, ${s.losses.length} of 3 ${tower ? tower.ground ? 'jams' : 'rules broken' : 'conflicts'}` : ''}`;
   if (tower) desk.draw(tower, selected, dt, replay?.moments[replay.i] ?? null);
   else {
-    const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg), moment: replay?.moments[replay.i] ?? null }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
+    fitFinals(); const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + airport.data.variationDeg), moment: replay?.moments[replay.i] ?? null }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
     panel(); strips(); warnings();
   }
-  writeLog(); setText('clock', `${clock(s.time)}, wind ${wind[0]}° at ${wind[1]} kt`); setText('score', `${s.total.toLocaleString('en-US').replace('-', '−')} points`);
+  writeLog(); setText('clock', `${clock(s.time)}, wind ${Math.round(wind[1]) < 1 ? 'calm' : `${String(Math.round(wind[0]) || 360).padStart(3, '0')}° at ${Math.round(wind[1])} kt`}`); setText('score', `${s.total.toLocaleString('en-US').replace('-', '−')} points`);
   setText('progress', `${s.score.landed.count} of ${tower ? tower.planned.arrivals : shift.data.flights} ${tower?.ground ? 'at the gate' : 'landed'}${tower || shift.data.departures ? `, ${s.score.departed.count} of ${tower ? tower.planned.departures : shift.data.departures!.flights} ${tower?.ground ? 'at the runway' : 'departed'}` : ''}${hits}`);
   if (replay) { const m = replay.moments[replay.i]; if (!replay.reached && (s.time >= m.time || s.over) || s.over && speed) { replay.reached = true; setSpeed(0); showReplay(); } }
   else if (s.over && !document.querySelector('dialog[open]')) finish();

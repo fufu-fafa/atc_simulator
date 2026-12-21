@@ -11,7 +11,7 @@ export type Phase = 'takeoff' | 'vectors' | 'localizer' | 'glide' | 'flare' | 'r
 
 /** A point to fly to. With a hold, the aircraft then circles it: right turns, one minute out. */
 export interface Direct { name: string; x: number; y: number; hold?: { inbound: number | null; leg: 'to' | 'out'; seconds: number } }
-export type GoAroundReason = 'too high on final' | 'not stable on final' | 'runway still occupied' | 'no landing clearance' | 'as instructed';
+export type GoAroundReason = 'too high on final' | 'not stable on final' | 'runway still occupied' | 'no landing clearance' | 'tailwind too strong' | 'as instructed';
 
 export interface Aircraft {
   callsign: string; perf: Performance; pos: Point; altitude: number; ias: number; heading: number; bank: number; vs: number;

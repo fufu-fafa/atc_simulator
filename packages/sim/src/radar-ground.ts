@@ -1,15 +1,17 @@
 // The ground traffic of a radar shift: arrivals taxi to a gate, departures taxi out and line up. It only follows the shift and never changes it, so scores and replays stay the same.
-import { approachFrame } from './airport';
+import { approachFrame, otherEnd } from './airport';
 import { copyAircraft } from './aircraft';
 import { clamp, NM_M, type Point } from './geo';
 import { secondsBetween, type GroundNet } from './ground';
 import { onGround } from './rules';
 import type { Flight, Shift } from './shift';
 import { openGates, Tower, type TowerFlight, type TowerPlan, type TowerRules } from './tower';
-import type { Departure, Plan } from './traffic';
+import { allRunways, type Departure, type Plan } from './traffic';
 
 /** EARLY: departures reach the runway this many seconds before they are ready, so the first in line has time to line up. EARLY_MIXED: the same for a runway that also takes landings, whose arrivals leave it onto the departures' taxiways and hold them up. SPARE: seconds kept between a crossing and the next take-off. A take-off rolls from where it lined up, about 100 m from where the shift starts it. Once it is fast, from HOLD seconds on, that difference fades away over BLEND seconds. */
 const EARLY = 240, EARLY_MIXED = 300, SPARE = 20, HOLD = 15, BLEND = 20;
+/** How long before a runway opens after a change the first departure may line up on it. */
+const LINE_UP_EARLY = 30;
 const planOf = (p: Plan, runway: string, arriving: boolean, rules: TowerRules): TowerPlan => ({ at: p.at, callsign: p.callsign, spoken: p.spoken, type: p.type, runway, arriving, gate: '', terminal: Object.keys(rules.terminals).find(t => rules.terminals[t].includes(p.callsign.slice(0, 3))) ?? 'T3' });
 
 /** A departure, with how many seconds early it should reach the runway. */
@@ -21,7 +23,7 @@ export class RadarGround extends Tower {
   /** Pairs of callsigns that changed aircraft, in order. */ readonly swaps: [string, string][] = [];
   constructor(readonly shift: Shift, net: GroundNet, rules: TowerRules, departures: Departure[]) {
     const { data, airport, fleet, seed } = shift;
-    super(airport, net, rules, { id: data.id, name: data.name, position: '', teaches: '', brief: [], wind: data.wind, seed, arrivals: [], departures: [] }, fleet, departures.map((d): RadarPlan => ({ ...planOf(d, d.runway, false, rules), early: data.runways.includes(d.runway) ? EARLY_MIXED : EARLY })), seed, false);
+    super(airport, net, rules, { id: data.id, name: data.name, position: '', teaches: '', brief: [], wind: data.wind, seed, arrivals: [], departures: [] }, fleet, departures.map((d): RadarPlan => ({ ...planOf(d, d.runway, false, rules), early: allRunways(data).includes(d.runway) ? EARLY_MIXED : EARLY })), seed, false);
     this.traffic.patient = false; // lines at the holding points are normal here, and must not hold up every pushback
   }
   protected override radio() { /* nobody hears it */ }
@@ -62,8 +64,9 @@ export class RadarGround extends Tower {
     super.taxi();
   }
   /** Tower in the shift says who lines up on a runway that also takes landings; on the others, the next one it will let go. */
-  private wanted(rw: string) { const s = this.shift; return !s ? null : s.data.runways.includes(rw) ? s.linedUp(rw) : s.nextFrom(rw); }
-  private clearToLineUp(f: TowerFlight) { if (!this.shift) return !this.flights.some(o => o !== f && !o.plan.arriving && o.plan.runway === f.plan.runway && o.stage === 'holding' && o.since < f.since); return this.wanted(f.plan.runway) === f.plan.callsign; }
+  private wanted(rw: string) { const s = this.shift; return !s ? null : s.allRunways.includes(rw) ? s.linedUp(rw) : s.nextFrom(rw); }
+  /** A runway that opens after a change takes nobody onto it until shortly before. */
+  private clearToLineUp(f: TowerFlight) { if (!this.shift) return !this.flights.some(o => o !== f && !o.plan.arriving && o.plan.runway === f.plan.runway && o.stage === 'holding' && o.since < f.since); return this.shift.opensFor(f.plan.runway, LINE_UP_EARLY) && this.wanted(f.plan.runway) === f.plan.callsign; }
   /** Gives this aircraft the callsign the shift wants next, and that one's callsign to it, wherever it is: at its gate or taxiing. Each keeps its own size and route on the ground; only the names change, and the departure is drawn at its real size once it rolls. */
   private swap(f: TowerFlight, id: string) {
     const g = this.flights.find(o => o.plan.callsign === id), c = g ? null : this.coming.find(o => o.plan.callsign === id); if (!g && !c) return false;
@@ -77,11 +80,15 @@ export class RadarGround extends Tower {
   /** Is a take-off still near the start of the runway? */
   private rolling(f: TowerFlight) { return !!this.shift?.flights.some(o => o.exit && o.runway === f.plan.runway && onGround(o.a) && this.beyond(o, f.plan.runway) < 500); }
   private beyond(o: Flight, runway: string) { return -approachFrame(this.airport.ends[runway], o.a.pos).along * NM_M; }
-  /** Nobody is taking off towards it, and it will be across before the next one from that runway can. */
+  /** Nobody is taking off towards it, from either end of the runway, and it will be across before the next one can. */
   private mayCross(f: TowerFlight) {
     const r = this.ahead(f), m = f.mover!; if (!r) return false; const at = this.pastAt(m.path, (r.s0 + r.s1) / 2, r.runway);
-    if (this.shift.flights.some(o => o.exit && o.runway === r.runway && o.a.altitude < 1500 && this.beyond(o, r.runway) < at + 150)) return false;
-    return this.shift.time + secondsBetween(m.path, m.s, r.s1 + 2 * m.half) + SPARE < this.shift.offFrom(r.runway);
+    for (const rw of [r.runway, otherEnd(this.airport, r.runway)]) {
+      const here = rw === r.runway ? at : this.pastAt(m.path, (r.s0 + r.s1) / 2, rw);
+      if (this.shift.flights.some(o => o.exit && o.runway === rw && o.a.altitude < 1500 && this.beyond(o, rw) < here + 150)) return false;
+      if (this.shift.time + secondsBetween(m.path, m.s, r.s1 + 2 * m.half) + SPARE >= this.shift.offFrom(rw)) return false;
+    }
+    return true;
   }
 
   /** Where an aircraft of the shift is drawn: on its way to the gate once it has landed, otherwise where the shift has it. */

@@ -14,11 +14,12 @@ import shift3 from '../../../data/scenarios/shift3.json';
 import shift4 from '../../../data/scenarios/shift4.json';
 import shift5 from '../../../data/scenarios/shift5.json';
 import shift6 from '../../../data/scenarios/shift6.json';
+import shift7 from '../../../data/scenarios/shift7.json';
 import shift8 from '../../../data/scenarios/shift8.json';
 import { playShift } from './bot';
-import { approachFrame, check, distance, findAlerts, fromFrame, loadAirport, makeDepartures, makeTraffic, parseCommand, Shift, stepAircraft, TICK, turn, wakeGap, type Aircraft, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData } from '../src';
+import { approachFrame, check, distance, findAlerts, fromFrame, loadAirport, makeDepartures, makeTraffic, parseCommand, Shift, stepAircraft, TICK, turn, wakeGap, windOf, type Aircraft, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData } from '../src';
 
-const airport = loadAirport(airportData, arrivals), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4, shift5, shift6, shift8] as unknown as ShiftData[], calm = { surface: [0, 0], at10000: [0, 0] };
+const airport = loadAirport(airportData, arrivals), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4, shift5, shift6, shift7, shift8] as unknown as ShiftData[], calm = { surface: [0, 0], at10000: [0, 0] };
 const traffic = (s: ShiftData, seed = s.seed) => makeTraffic(s, airport, fleet, airlines, seed);
 /** An aircraft on or near a final: NM out, NM to the side, degrees off course. */
 const at = (callsign: string, type: string, runway: string, along: number, lateral = 0, over: Partial<Aircraft> = {}, off = 0): Aircraft => { const e = airport.ends[runway], h = e.course + off; return { callsign, perf: fleet[type], pos: fromFrame(e, along, lateral), altitude: 3000, ias: 180, heading: h, bank: 0, vs: 0, groundSpeed: 188, track: h, phase: 'localizer', cleared: { heading: h, altitude: 3000, speed: 180, approach: runway }, ...over }; };
@@ -153,6 +154,37 @@ describe('landings and take-offs on one runway (shift 6)', () => {
   it('let departures from one runway go in the order they are ready, whatever their type', () => { const s = new Shift(airport, shifts[5], fleet, [], 1, false, [dep({ type: 'A333', runway: '25R', exit: 'west' }), dep({ callsign: 'CTV101', spoken: 'Citilink 101', type: 'AT76', at: 1 }), dep({ callsign: 'GIA700', spoken: 'Indonesia 700', type: 'B77W', runway: '25R', exit: 'west', at: 2 }), dep({ callsign: 'BTK800', spoken: 'Batik 800', runway: '25R', exit: 'west', at: 3 })]); s.step(); run(s, 900); const order = s.log.filter(l => /cleared for take-off/.test(l.text)).map(l => l.callsign); expect(order.filter(c => c !== 'CTV101')).toEqual(['LNI620', 'GIA700', 'BTK800']); });
   it('send a landing around if a departure is still on its runway', () => { const s = new Shift(airport, shifts[5], fleet, [one()], 1, false, [dep()]); s.step(); until(s, () => s.find('LNI620')); expect(s.find('LNI620')!.a.phase).toBe('takeoff'); const f = s.find('GIA412')!; Object.assign(f.a, at('GIA412', 'A320', '25L', 1.1, 0, { phase: 'glide', altitude: 69 + 318.4 * 1.1, ias: 140, groundSpeed: 142 })); f.tower = true; run(s, 6); expect(heard(s)).toContain('Going around, runway still occupied'); });
 });
+describe('the runway change (shift 7)', () => {
+  const data = shift7 as unknown as ShiftData, c = data.change!, north = (p: Arrival) => p.entry === 'north';
+  const dep = (over: Partial<Departure> = {}): Departure => ({ at: 0, callsign: 'LNI620', spoken: 'Lion 620', type: 'B738', runway: '07L', exit: 'east', ...over });
+  /** Shift 7 from this time on, with these arrivals and departures. */
+  const begin = (time: number, list = [one({ runway: '24', entry: 'north' })], out: Departure[] = []) => { const s = new Shift(airport, data, fleet, list, 1, false, out); s.step(); s.ticks = Math.round(time / TICK); return s; };
+  /** One arrival on the glide path, this far from the threshold of this runway, already cleared to land. */
+  const onFinal = (s: Shift, id: string, runway: string, along: number) => { const f = s.find(id)!, e = airport.ends[runway]; Object.assign(f.a, at(id, 'A320', runway, along, 0, { phase: 'glide', altitude: e.elevationFt + 50 + 318.4 * along, ias: 140, groundSpeed: 142 })); f.runway = runway; f.tower = true; return f; };
+  it('sends arrivals to 24 and 25L until shortly after the change, then to 06 and 07R, and departures from 07L from shortly before it', () => { for (let seed = 1; seed <= 30; seed++) {
+    for (const p of traffic(data, seed)) { const lands = p.at + arrivals.entries.find(e => e.id === p.entry)!.minutes * 60; expect(p.runway).toBe(lands >= c.at + 300 ? north(p) ? '06' : '07R' : north(p) ? '24' : '25L'); }
+    for (const d of leaving(data, seed)) expect(d.runway).toBe(d.at >= c.at - 240 ? '07L' : '25R'); } });
+  it('turns the wind through calm, from the west to the east', () => {
+    expect(windOf(data, c.at - c.turnS - 1)).toEqual(data.wind); expect(windOf(data, c.at + c.graceS)).toEqual(c.wind); expect(windOf(shifts[1], 900)).toEqual(shifts[1].wind);
+    const half = windOf(data, c.at - c.turnS + (c.turnS + c.graceS) / 2); expect(half.surface[1]).toBeLessThan(3); });
+  it('is said on the radio five minutes before, and when it comes', () => { const s = begin(c.at - 302); run(s, 5); expect(heard(s)).toContain('The wind is turning to the east. At 25:00 runways 06 and 07R open for landings and 07L for take-offs, and 24 and 25L take no more approach clearances. Crews already cleared for 24 and 25L must be down by 33:00.'); run(s, 300); expect(heard(s)).toContain('Runways 06 and 07R are in use for landings, 07L for take-offs.'); expect(s.find('GIA412')!.runway).toBe('06'); });
+  it('takes approach clearances for the new runways only from the change, and for the old ones only until then', () => {
+    const s = begin(c.at - 60); s.command('GIA412', [{ approach: '07R' }]); run(s, 7); expect(heard(s)).toContain('Unable runway 07 right, it is not in use yet'); expect(s.runways).toEqual(['24', '25L']);
+    run(s, 60); expect(s.runways).toEqual(['06', '07R']); s.command('GIA412', [{ approach: '24' }]); run(s, 7); expect(heard(s)).toContain('Unable runway 24, the wind has changed, it is not in use any more'); });
+  it('lets a crew already cleared for 24 land during the grace, and sends it around once the tailwind is too strong', () => {
+    const early = begin(c.at + 60), f = onFinal(early, 'GIA412', '24', 6); run(early, 200); expect(f.touchdown).not.toBeNull(); expect(heard(early)).not.toContain('Going around');
+    const late = begin(c.at + c.graceS - 10), g = onFinal(late, 'GIA412', '24', 6); run(late, 20); expect(heard(late)).toContain('Going around, tailwind too strong, Indonesia 412.'); expect(late.score.goAround.count).toBe(1); expect(g.runway).toBe('06');
+    expect(heard(late)).toContain('The tailwind is too strong for 24 and 25L now: they are closed.'); });
+  it('cancels an approach to an old runway that the crew has not joined by then', () => { const s = begin(c.at + c.graceS - 10), a = s.find('GIA412')!.a; a.cleared.approach = '25L'; run(s, 20); expect(heard(s)).toContain('The tailwind on runway 25 left is too strong now, approach cancelled, Indonesia 412, request vectors.'); expect(a.cleared.approach).toBeNull(); });
+  it('keeps 07L shut until the change', () => { const s = begin(c.at - 100, [], [dep()]); run(s, 30); expect(s.find('LNI620')).toBeUndefined(); expect(s.blocked()).toBe('07L opens at 25:00'); run(s, 80); expect(s.find('LNI620')).toBeDefined(); });
+  it('holds a take-off while a landing the other way is cleared and near, and lets it go once that has landed', () => {
+    const s = begin(c.at + 30, [one({ runway: '24', entry: 'north' })], [dep()]), f = onFinal(s, 'GIA412', '24', 9); run(s, 10); expect(s.blocked()).toBe('GIA412 is landing the other way, on 24');
+    while (f.touchdown === null) { expect(s.find('LNI620')).toBeUndefined(); s.step(); } run(s, 10); expect(s.find('LNI620')).toBeDefined(); });
+  it('treats the two ends of one runway as one: a landing on 06 goes around while one on 24 is still on it', () => {
+    const s = begin(c.at + 60, [one({ runway: '24', entry: 'north' }), one({ callsign: 'LNI620', spoken: 'Lion 620', runway: '06', entry: 'north' })]); onFinal(s, 'GIA412', '24', 0.3); onFinal(s, 'LNI620', '06', 2.5); run(s, 60);
+    expect(heard(s)).toContain('Going around, runway still occupied, Lion 620.'); });
+  it('shows the old and new runways on the finals strip only during the grace', () => { const s = begin(c.at - 10); expect(s.shownRunways).toEqual(['24', '25L']); run(s, 20); expect(s.shownRunways).toEqual(['24', '25L', '06', '07R']); run(s, c.graceS); expect(s.shownRunways).toEqual(['06', '07R']); expect(s.allRunways).toEqual(['24', '25L', '06', '07R']); });
+});
 describe('traffic', () => {
   it('is the same for the same seed and different for another', () => { expect(traffic(shifts[1])).toEqual(traffic(shifts[1])); expect(traffic(shifts[1], 99)).not.toEqual(traffic(shifts[1])); });
   it('spaces each entry by 8 NM and keeps the A380 off 24', () => { for (const d of shifts) for (let seed = 1; seed <= 30; seed++) { const t = traffic(d, seed); expect(t.length).toBe(d.flights); expect(new Set(t.map(p => p.callsign)).size).toBe(t.length);
@@ -168,5 +200,5 @@ describe('whole shifts', () => {
     const data = shifts.find(s => s.id === String(n))!, { s, stuck } = playShift(airport, data, fleet, traffic(data, seed), seed, realistic, leaving(data, seed));
     expect(stuck).toEqual([]); expect(s.losses).toEqual([]); expect(s.over).toBe('complete'); expect(s.score.landed.count).toBe(data.flights); expect(s.score.departed.count).toBe(data.departures?.flights ?? 0); expect(s.score.goAround.count).toBe(0);
   }, 60000);
-  for (const data of [shifts[1], shifts[3], shifts[4], shifts[5]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.moments).toEqual(s.moments); expect(s.moments.length).toBeLessThanOrEqual(5); for (const m of s.moments) expect(['close', 'late']).toContain(m.kind); expect(r.total).toBe(s.total); }, 60000);
+  for (const data of [shifts[1], shifts[3], shifts[4], shifts[5], shifts[6]]) it(`replays shift ${data.id} exactly from the player log`, () => { const { s } = playShift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)), r = new Shift(airport, data, fleet, traffic(data), data.seed, false, leaving(data)); let i = 0; while (!r.over) { while (s.playerLog[i]?.tick === r.ticks) { const p = s.playerLog[i++]; r.command(p.callsign, p.instructions); } r.step(); } expect(r.log).toEqual(s.log); expect(r.moments).toEqual(s.moments); expect(s.moments.length).toBeLessThanOrEqual(5); for (const m of s.moments) expect(['close', 'late']).toContain(m.kind); expect(r.total).toBe(s.total); }, 60000);
 });

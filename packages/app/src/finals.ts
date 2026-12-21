@@ -8,10 +8,10 @@ export class Finals {
   draw(shift: Shift, selected: string | null) {
     const { g, w, h } = fit(this.canvas), c = this.colors.now; if (!w || !h) return;
     const L = 50, SPAN = 25, X = (nm: number) => L + Math.max(0, nm) / SPAN * (w - L - 40); g.clearRect(0, 0, w, h);
-    const d = shift.data.departures, outs = d ? [...new Set([d.runway, ...Object.values(d.byAirline ?? {})])] : [], { linked, sameNm } = this.airport.arrivals!.departures;
+    const d = shift.data.departures, change = shift.data.change, outs = d ? [...new Set([d.runway, ...Object.values(d.byAirline ?? {}), ...change ? [change.departures] : []])] : [], { linked, sameNm } = this.airport.arrivals!.departures;
     // A landing inside these lines stops take-offs: from the runway linked to this one, or from this runway itself.
     const marks = (runway: string) => outs.flatMap(o => o === runway ? [sameNm] : linked[o]?.runway === runway ? [linked[o].nm] : []);
-    shift.data.runways.forEach((runway, i) => {
+    shift.shownRunways.forEach((runway, i) => {
       const y = i * ROW + 25, line = shift.line(runway); g.font = `700 14px ${FONT}`; g.textAlign = 'left'; g.fillStyle = c.ink; g.fillText(runway, 10, y + 5);
       g.strokeStyle = alpha(c.ink, 0.3); g.lineWidth = 1; g.beginPath(); g.moveTo(X(0), y); g.lineTo(X(SPAN), y); for (let d = 0; d <= SPAN; d += 5) { g.moveTo(X(d), y - 4); g.lineTo(X(d), y + 4); } g.stroke(); g.fillStyle = c.runway; g.fillRect(X(0) - 5, y - 7, 4, 14);
       g.font = `12px ${FONT}`; g.textAlign = 'center'; g.fillStyle = c.soft; if (!line.length) g.fillText(`No one on final for ${runway} yet`, X(SPAN / 2), y - 7);
@@ -28,7 +28,7 @@ export class Finals {
     });
     if (!d) return;
     // Departures in line, first on the left, and why the first one is waiting.
-    const y = shift.data.runways.length * ROW + 25, queue = shift.queue, why = shift.blocked(); g.textAlign = 'left'; g.font = `700 14px ${FONT}`; g.fillStyle = c.ink; g.fillText(outs.length > 1 ? 'Out' : outs[0], 10, y + 5);
+    const y = shift.shownRunways.length * ROW + 25, queue = shift.queue, why = shift.blocked(); g.textAlign = 'left'; g.font = `700 14px ${FONT}`; g.fillStyle = c.ink; g.fillText(outs.length > 1 ? 'Out' : outs[0], 10, y + 5);
     g.font = `12px ${FONT}`; g.fillStyle = queue.length && why ? c.amber : c.soft; g.fillText(queue.length ? why ? `${queue.length} waiting to take off: ${why}` : 'Cleared for take-off' : 'No one is waiting to take off', L, y - 3);
     g.fillStyle = c.ink; g.fillText(queue.map(q => `${q.callsign} ${outs.length > 1 ? `${q.runway} ` : ''}→${this.airport.arrivals!.departures.exits.find(e => e.id === q.exit)!.beacon}${shift.linedUp(q.runway) === q.callsign ? ' (line up and wait)' : ''}`).join('    '), L, y + 14, w - L - 10);
   }

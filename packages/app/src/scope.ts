@@ -87,7 +87,7 @@ export class Scope {
   draw(v: View, dt: number) {
     const { g, w, h } = fit(this.canvas), c = this.colors.now, shift = v.shift; this.w = w; this.h = h;
     if (!w || !h) return;
-    const picked = shift.find(v.selected); this.runways = shift.data.runways;
+    const picked = shift.find(v.selected); this.runways = shift.shownRunways;
     this.exits = this.airport.arrivals!.departures.exits.filter(e => shift.data.departures?.exits[e.id]).map(e => { const way = bearing({ x: 0, y: 0 }, this.airport.beacons[e.beacon]); return { id: e.beacon, at: move({ x: 0, y: 0 }, way, 36), way }; });
     const pair = v.moment ? [v.moment.a, v.moment.b].map(id => id && shift.find(id)).filter((f): f is Flight => !!f).map(f => v.ground.place(f).pos) : [];
     if (this.watch && pair.length) this.frame(pair, dt); else if (this.follow && picked) this.track(picked, v.ground.place(picked).pos, shift.frame(picked).along, dt); else if (this.whole) this.ease({ x: 3, y: -4 }, Math.min(w / 100, (h - 30) / 62), dt);
