@@ -1,4 +1,4 @@
-import { centre, onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, reach, strength, trend, type Aircraft, type Cell, type Airport, type Alert, type Flight, type GroundData, type Moment, type Point, type RadarGround, type Shift } from '../../sim/src';
+import { centre, established, onGround, bearing, approachFrame, clamp, fromFrame, move, norm360, NM_M, RAD, reach, strength, trend, type Aircraft, type Cell, type Airport, type Alert, type Flight, type GroundData, type Moment, type Point, type RadarGround, type Shift } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { airliner, drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
@@ -12,6 +12,10 @@ const GROUND_FROM = 90, GROUND_FULL = 160, /** Taxiing aircraft have their names
 type G = CanvasRenderingContext2D;
 
 /** The map: x is east, y is north, in NM. scale is pixels per NM. */
+/** An arrival on final that has asked for Tower and not been handed over yet. */
+const waitsForTower = (f: Flight) => !f.exit && !f.tower && f.asked && established(f.a);
+/** Players who ask for less motion see the red without the blinking. */
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 export class Scope {
   center: Point = { x: 3, y: -4 }; scale = 7; follow = false; private ready = false; private whole = true;
   /** In a replay: keep the aircraft of the moment in view. */ watch = false;
@@ -110,7 +114,7 @@ export class Scope {
     for (const s of seen) this.trail(g, c, s.trail, s.f.a.callsign === v.selected, close);
     for (const f of shift.flights) if (f.storm) this.way(g, c, f, String(shift.magnetic(f.storm.heading)).padStart(3, '0'));
     if (picked) this.intent(g, c, picked, v.draftHeading);
-    for (const s of seen) { const level = levelOf(shift.alerts, s.f.a.callsign); this.plane(g, c, s.f.a, s.pos, s.heading, s.f.a.callsign === v.selected, level, close); }
+    for (const s of seen) { const level = levelOf(shift.alerts, s.f.a.callsign); this.plane(g, c, s.f.a, s.pos, s.heading, s.f.a.callsign === v.selected, level, close, waitsForTower(s.f)); }
     placeLabels(this.labels, this.planes, SPOTS, [LABEL_W, LABEL_H], this.w, this.h); for (const s of seen) this.label(g, c, s.f, s.alt, s.gate, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
     this.bar(g, c); if (detail) this.text(g, this.ground.credit.split(',')[0], w - 10, 18, c.soft, 11, 'right');
   }
@@ -204,13 +208,15 @@ export class Scope {
     g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.strokeStyle = color; g.lineWidth = a.level === 'red' ? 3 : 1.5; g.setLineDash(a.level === 'red' ? [] : [4, 4]); g.stroke(); g.setLineDash([]);
     this.text(g, a.level === 'red' ? `${a.gap.toFixed(1)} of ${a.need} NM` : `conflict in ${a.seconds} s`, (p[0] + q[0]) / 2, Math.min(p[1], q[1]) - 24, color, 13, 'center', true);
   }
-  private plane(g: G, c: Colors, a: Aircraft, pos: Point, heading: number, picked: boolean, level: Alert['level'] | null, close: boolean) {
-    const [x, y] = this.at(pos), airborne = !onGround(a), color = picked ? c.mag : c.ink;
+  /** waiting: it has asked to go to Tower and is still with you. It blinks red, and has a ring as in the tower and on the ground. */
+  private plane(g: G, c: Colors, a: Aircraft, pos: Point, heading: number, picked: boolean, level: Alert['level'] | null, close: boolean, waiting: boolean) {
+    const [x, y] = this.at(pos), airborne = !onGround(a), color = picked ? c.mag : c.ink, blink = waiting && (still.matches || Math.floor(performance.now() / 500) % 2 === 0);
     if (airborne && !close) { const [vx, vy] = this.at(move(pos, a.track, a.groundSpeed / 60)); g.beginPath(); g.moveTo(x, y); g.lineTo(vx, vy); g.strokeStyle = color; g.lineWidth = 1.4; g.stroke(); }
     const L = Math.max(close ? 28 : { M: 15, H: 19, J: 22 }[a.perf.wake] ?? 15, a.perf.lengthM / NM_M * this.scale);
     const shape = (dx: number, dy: number, fill: string, stroke?: string) => { g.save(); g.translate(x + dx, y + dy); g.rotate(heading * RAD); g.scale(L, L); airliner(g); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 3 / L; g.lineJoin = 'round'; g.stroke(); } g.fillStyle = fill; g.fill(); g.restore(); };
     if (close && airborne) { const d = clamp((a.altitude - 27) / 40, 1, 26); shape(d, d, alpha(c.ink, 0.22)); }
-    shape(0, 0, color, c.paper);
+    shape(0, 0, blink ? c.red : color, c.paper);
+    if (waiting) { g.beginPath(); g.arc(x, y, Math.max(15, L / 2 + (level ? 13 : 6)), 0, 7); g.strokeStyle = c.amber; g.lineWidth = 2.5; g.stroke(); } // outside any conflict mark
     // Warnings differ in shape as well as colour: a dashed circle soon, a solid square now.
     if (level) { const R = L / 2 + 7; g.strokeStyle = level === 'red' ? c.red : c.amber; g.lineWidth = level === 'red' ? 3 : 2; g.beginPath(); if (level === 'red') g.rect(x - R, y - R, 2 * R, 2 * R); else { g.setLineDash([4, 3]); g.arc(x, y, R, 0, 7); } g.stroke(); g.setLineDash([]); }
   }
