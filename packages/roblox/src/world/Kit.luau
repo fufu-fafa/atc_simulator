@@ -210,9 +210,10 @@ function Kit.solid(parent: Instance, triangles: { { Vector2 } }, low: number, ta
 	end
 end
 
---- Words on the top of a flat part, read by someone who looks along `heading`.
+--- Words on the ground, read by someone who looks the way `at` does.
 function Kit.paint(parent: Instance, words: string, wide: number, long: number, at: CFrame, color: Color3)
-	local p = Kit.box(parent, Vector3.new(wide, 0.05, long), at, { color = color, clear = 1 })
+	-- What is written on the top of a part runs along its front, not across it, so the part lies on its side.
+	local p = Kit.box(parent, Vector3.new(long, 0.05, wide), at * CFrame.Angles(0, -math.pi / 2, 0), { color = color, clear = 1 })
 	local g = Instance.new("SurfaceGui")
 	g.Face = Enum.NormalId.Top
 	g.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize

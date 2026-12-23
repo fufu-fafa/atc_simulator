@@ -2,6 +2,7 @@
 -- The shift that everyone in the tower works together. Players sit down and pick one; the one with the most picks begins. From then on the
 -- server keeps the time: it puts the messages of all desks in order, works the shift out for itself, and tells everyone how far it has got.
 -- The players' devices work out the same from the same messages (see Team.luau there), so only the messages have to travel.
+-- A crew that comes from the lobby has picked its first shift there. That one begins by itself as soon as everyone has arrived.
 --
 -- What everybody may know is kept in attributes, which reach late-comers by themselves:
 --   on a player:  Desk (where they work), Pick ("cgk|4"), Rules, Speed (the pace they ask for), Solo (busy with a shift of their own), Away
@@ -24,6 +25,8 @@ local Team = {}
 local PICK_S, READY_S, CHANGE_S = 30, 5, 5
 --- How long to wait for slow devices, without a sign of life from a player, and for someone to come back to an empty tower.
 local LOAD_S, AWAY_S, EMPTY_S = 25, 180, 120
+--- How long to wait for a crew that is on its way from the lobby, all of it.
+local ARRIVE_S = 60
 --- How often the others hear how far the shift is, and how much of each frame it may be worked out in.
 local SEND_S, STEP_S, THINK_S = 0.1, 0.008, 0.006
 --- Messages a second from one player.
@@ -32,8 +35,9 @@ local SPEEDS = { [0] = true, [1] = true, [2] = true, [4] = true, [8] = true }
 local USUAL = 2
 Team.DESKS = sim.DESKS
 
---- folder: where the remotes are. done(player, key, total): a shift was finished with this player at a desk.
-function Team.new(folder: Folder, done: (Player, string, number) -> ())
+--- folder: where the remotes are. done(player, key, total): a shift was finished with this player at a desk. record: what the lobby has written
+--- down about the crew that comes here (see Record.luau). nil without a lobby.
+function Team.new(folder: Folder, done: (Player, string, number) -> (), record)
 	local state = Instance.new("Configuration")
 	state.Name = "Crew"
 	local function remote(class: string, name: string)
@@ -117,7 +121,7 @@ function Team.new(folder: Folder, done: (Player, string, number) -> ())
 	local function begin(place, id: string, realistic: boolean)
 		serial += 1
 		local seed = Places.crewed(place, id).seed
-		shift = { serial = serial, place = place, id = id, realistic = realistic, seed = seed, owed = 0, told = 0, tick = -1, at = os.clock(), empty = 0, later = {}, key = `{place.id}-crew{id}-{if realistic then "realistic" else "relaxed"}` }
+		shift = { serial = serial, place = place, id = id, realistic = realistic, seed = seed, owed = 0, told = 0, tick = -1, at = os.clock(), empty = 0, later = {}, awaits = {}, key = `{place.id}-crew{id}-{if realistic then "realistic" else "relaxed"}` }
 		local mine = shift
 		mine.job = coroutine.create(function()
 			mine.made = Places.crew(place, id, seed, realistic)
@@ -178,10 +182,18 @@ function Team.new(folder: Folder, done: (Player, string, number) -> ())
 				end
 				shift.job = nil
 			end
-			-- It begins when everyone at a desk is ready for it.
-			for _, p in crew() do
-				if of(p).ready < shift.serial and now - shift.at < LOAD_S then
-					return
+			-- It begins when everyone at a desk is ready for it, and everyone who is still to come from the lobby.
+			if now - shift.at < (if next(shift.awaits) then ARRIVE_S else LOAD_S) then
+				for _, p in crew() do
+					if of(p).ready < shift.serial then
+						return
+					end
+				end
+				for user in shift.awaits do
+					local p = Players:GetPlayerByUserId(user)
+					if not p or of(p).ready < shift.serial then
+						return
+					end
 				end
 			end
 			for _, k in known do
@@ -405,6 +417,9 @@ function Team.new(folder: Folder, done: (Player, string, number) -> ())
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		known[player] = nil
+		if shift then
+			shift.awaits[player.UserId] = nil
+		end
 		task.defer(changed)
 	end)
 
@@ -443,6 +458,13 @@ function Team.new(folder: Folder, done: (Player, string, number) -> ())
 			end
 		end
 	end)
+	local place = record and Places.find(record.place)
+	if place and Places.crewed(place, record.id) then
+		begin(place, record.id, record.realistic == true)
+		for _, c in record.crew do
+			shift.awaits[c.user] = true
+		end
+	end
 	state.Parent = ATC
 	return { state = state, current = function()
 		return shift

@@ -107,6 +107,17 @@ function Places.crewed(p, id: string)
 	end
 	return nil
 end
+--- All of them at this airport, in their order.
+function Places.crews(p)
+	local list = {}
+	for _, s in p.shifts do
+		local data = Places.crewed(p, s.id)
+		if data then
+			table.insert(list, data)
+		end
+	end
+	return list
+end
 --- A fresh one, at the moment it begins. The same place, shift, seed and rules give the same one on every device.
 function Places.crew(p, id: string, seed: number, realistic: boolean)
 	local data, extra = Places.crewed(p, id)

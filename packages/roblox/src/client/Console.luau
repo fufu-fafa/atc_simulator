@@ -526,6 +526,9 @@ function Console:lesson()
 			self.on.quit()
 			self:openMenu()
 		end)
+		if self.on.home then
+			add("Back to the lobby", false, self.on.home)
+		end
 	else
 		if c:get_reads() and not broken then
 			add("Next", true, function()
@@ -640,6 +643,9 @@ function Console:showSummary(record: string?)
 		add("Choose a shift", 140, "plain", function()
 			self:openMenu()
 		end)
+	end
+	if self.on.home then
+		add("Back to the lobby", 156, "plain", self.on.home)
 	end
 	add("Stand up", 104, "plain", self.on.leave)
 	self:arrange()

@@ -3,7 +3,6 @@
 -- that a player works alone runs on their own computer. Its score is not taken on trust: the server flies the shift again from the messages the
 -- player sent, and keeps what comes out.
 
-local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +10,11 @@ local RunService = game:GetService("RunService")
 local ATC = ReplicatedStorage:WaitForChild("ATC")
 local rt = require(ATC.Sim.rt)
 local Places = require(ATC.Places)
+local TowerModel = require(ATC.World.TowerModel)
 local Check = require(script.Parent.Check)
+local Crew = require(script.Parent.Crew)
+local Kept = require(script.Parent.Kept)
+local Record = require(script.Parent.Record)
 local Team = require(script.Parent.Team)
 
 local remotes = Instance.new("Folder")
@@ -27,25 +30,51 @@ local load, finished, taught, chosen, beside = remote("RemoteFunction", "Load"),
 -- The place may come with the tower in it, to be seen while editing. Where it does not, it is built now.
 local tower = workspace:FindFirstChild("ControlTower")
 if not tower then
-	tower = require(ATC.World.TowerModel).build()
+	tower = TowerModel.build()
 	tower.Parent = workspace
 end
 
 -- Chairs. Nobody sits down by bumping into one: they are offered. Where someone already sits, others can work standing behind them: in the
 -- crew's shift they share the desk, and in a shift of their own nobody is in anybody's way, since everyone sees their own on the screens.
+local seats, given = {}, {}
+--- Someone works standing. Their own device keeps them behind the chair, and once it has said so, they are held there on the server too: otherwise
+--- everyone else would still see them where they came from.
+local function hold(player: Player, root: BasePart, seat: Seat)
+	local desk, since = seat:GetAttribute("Position"), os.clock()
+	while player:GetAttribute("Desk") ~= desk do
+		if os.clock() - since > 30 or not player.Parent then
+			return
+		end
+		task.wait(0.1)
+	end
+	root.CFrame, root.Anchored = TowerModel.behind(seat, player.UserId), true
+	while player:GetAttribute("Desk") == desk and player.Parent do
+		task.wait(0.1)
+	end
+	root.Anchored = false
+end
+local function take(player: Player, seat: Seat)
+	local human = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not human or human.Health <= 0 or not human.RootPart then
+		return
+	end
+	if seat.Occupant or given[seat] then
+		beside:FireClient(player, seat)
+		task.spawn(hold, player, human.RootPart, seat)
+	else
+		given[seat] = true -- it takes a moment until the chair knows who sits in it
+		task.delay(1, function()
+			given[seat] = nil
+		end)
+		seat:Sit(human)
+	end
+end
 for _, seat in tower:GetDescendants() do
 	if seat:IsA("Seat") and seat:GetAttribute("Position") then
+		seats[seat:GetAttribute("Position")] = seat
 		local prompt = seat:FindFirstChildOfClass("ProximityPrompt")
 		prompt.Triggered:Connect(function(player)
-			local human = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if not human or human.Health <= 0 then
-				return
-			end
-			if seat.Occupant then
-				beside:FireClient(player, seat)
-			else
-				seat:Sit(human)
-			end
+			take(player, seat)
 		end)
 		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 			prompt.ActionText = if seat.Occupant then "Work here, standing" else "Sit down"
@@ -53,54 +82,35 @@ for _, seat in tower:GetDescendants() do
 	end
 end
 
--- What is kept for a player: { best = { [shift] = points }, done = { [lesson] = true }, realistic = boolean }.
-local store = nil
-do
-	local ok, got = pcall(function()
-		return DataStoreService:GetDataStore("Shifts")
-	end)
-	store = if ok then got else nil
-end
+-- What is kept for each player, as long as they are here (see Kept.luau).
 local kept: { [Player]: any } = {}
-local function key(player: Player): string
-	return `User_{player.UserId}`
-end
 local function read(player: Player)
 	if kept[player] then
 		return kept[player]
 	end
 	local mine = { best = {}, done = {}, realistic = false }
 	kept[player] = mine
-	if store then
-		local ok, got = pcall(function()
-			return store:GetAsync(key(player))
-		end)
-		if ok and type(got) == "table" then
-			mine.best = got.best or {}
-			mine.done = got.done or {}
-			mine.realistic = got.realistic == true
-		elseif not ok then
-			mine.lost = true -- not read, so it must not be written over
-			warn(`Scores of {player.Name} could not be read and will only last for this visit: {got}`)
-		end
+	local got, known = Kept.read(player)
+	if got then
+		mine.best = got.best or {}
+		mine.done = got.done or {}
+		mine.realistic = got.realistic == true
 	end
+	mine.lost = not known -- it must not be written over then, and only lasts for this visit
 	return mine
 end
 local function write(player: Player)
 	local mine = kept[player]
-	if not store or not mine or mine.lost or not mine.changed then
+	if not mine or mine.lost or not mine.changed then
 		return
 	end
 	mine.changed = false
-	local ok, err = pcall(function()
-		store:UpdateAsync(key(player), function(old)
-			old = if type(old) == "table" then old else {}
-			local best = old.best or {}
-			for k, v in mine.best do
-				best[k] = math.max(best[k] or -math.huge, v)
-			end
-			return { best = best, done = mine.done, realistic = mine.realistic }, { player.UserId }
-		end)
+	local ok, err = Kept.write(player, function(old)
+		local best = old.best or {}
+		for k, v in mine.best do
+			best[k] = math.max(best[k] or -math.huge, v)
+		end
+		return { best = best, done = mine.done, realistic = mine.realistic }
 	end)
 	if not ok then
 		mine.changed = true
@@ -157,10 +167,28 @@ game:BindToClose(function()
 	end
 end)
 
--- The shift that everyone works together.
-Team.new(remotes, function(player, name, total)
+-- The shift that everyone works together. A crew from the lobby has chosen it there, and its desks as well: whoever is ready to sit down is taken
+-- to theirs, once. In the same way someone comes for a lesson, which their own device begins (ATC.Crew has it as Lesson, "cgk|L1"). Without a lobby
+-- there is no record, and everyone picks and sits down as they like.
+local arrived, record = remote("RemoteEvent", "Arrived"), Record.read()
+local team = Team.new(remotes, function(player, name, total)
 	task.spawn(keep, player, name, total)
-end)
+end, record)
+if record then
+	Crew.new(team.state, remotes, record)
+	team.state:SetAttribute("Lesson", record.lesson and `{record.place}|{record.lesson}`)
+	local desks = {}
+	for _, c in record.crew do
+		desks[c.user] = c.desk
+	end
+	arrived.OnServerEvent:Connect(function(player)
+		local seat = seats[desks[player.UserId]]
+		desks[player.UserId] = nil
+		if seat then
+			take(player, seat)
+		end
+	end)
+end
 remotes.Parent = ATC
 
 -- Checking the score of someone who has worked alone.

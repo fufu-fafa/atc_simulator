@@ -5,7 +5,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -19,8 +18,10 @@ local Team = require(here:WaitForChild("Team"))
 local Console = require(here:WaitForChild("Console"))
 local Traffic = require(here:WaitForChild("Traffic"))
 local Boards = require(here:WaitForChild("Boards"))
+local CrewBar = require(here:WaitForChild("CrewBar"))
 local Sounds = require(here:WaitForChild("Sounds"))
 local Menu = require(here:WaitForChild("Menu"))
+local part = require(here:WaitForChild("Frames"))
 local Places = require(ATC.Places)
 local Sky = require(ATC.World.Sky)
 local Words = require(ATC.Words)
@@ -324,6 +325,11 @@ walk = Walk.new(screens, {
 		seated = kind
 		team:tell("desk", kind)
 		consoles[kind]:seat(true)
+		if mode == "team" and not team.crew then
+			-- The shift that the others work is still on its way to this device, so there is nothing to pick.
+			consoles[kind].menuOpen = false
+			consoles[kind]:arrange()
+		end
 	end,
 	stand = function()
 		local was = seated
@@ -373,6 +379,10 @@ end)
 walk.namesButton:style("on")
 walk:cover("Climbing the tower…")
 
+-- A crew that comes from the lobby has a host. Without a lobby there is none, and none of this.
+local crewed = team.board:GetAttribute("Host") ~= nil
+local crewBar = crewed and CrewBar.new(team.board, remotes:WaitForChild("Crew"))
+
 local holder = Ui.make("Folder", { Name = "Screens" }, playerGui)
 for _, d in TowerModel.DESKS do
 	consoles[d.id] = Console.new(screens[d.id], d.id, d.color, view(d.id), holder, {
@@ -391,6 +401,9 @@ for _, d in TowerModel.DESKS do
 		join = join,
 		word = function(n, id)
 			team:tell("word", { n = n, id = id })
+		end,
+		home = crewed and function()
+			crewBar:home(true)
 		end,
 		quit = rest,
 		leave = function()
@@ -527,27 +540,7 @@ local function listen()
 	end
 end
 
--- What happens in every frame, one part after the other. If one fails, the others go on, and it says why once.
-local parts = {}
-local function part(name: string, run: (number) -> (), failed: (() -> ())?)
-	table.insert(parts, { name = name, run = run, failed = failed, told = {} })
-end
-RunService.PreRender:Connect(function(dt: number)
-	dt = math.min(dt, 0.1)
-	for _, p in parts do
-		local ok, err = xpcall(p.run, debug.traceback, dt)
-		if not ok then
-			if not p.told[err] then
-				p.told[err] = true
-				warn(`{p.name}: {err}`)
-			end
-			if p.failed then
-				p.failed()
-			end
-		end
-	end
-end)
-
+-- What happens in every frame.
 local failures = 0
 part("Shift", function(dt)
 	if mode == "team" then
@@ -599,6 +592,19 @@ end)
 part("View", function(dt)
 	walk:update(dt, here_)
 end)
+if crewed then
+	part("Crew", function(dt)
+		crewBar:update(dt)
+	end)
+	remotes:WaitForChild("Notice").OnClientEvent:Connect(function(words: string)
+		if seated then
+			consoles[seated]:hear("", words)
+		else
+			walk:say(words, 8)
+		end
+		sounds:checkIn()
+	end)
+end
 local rotor = tower:FindFirstChild("Rotor", true)
 if rotor then
 	local hub, turn = rotor:GetPivot(), 0
@@ -704,13 +710,25 @@ task.spawn(function()
 	end
 end)
 
+local lesson = string.split(team.board:GetAttribute("Lesson") or "", "|")
 if team:now() then
 	join()
+elseif lesson[2] then
+	begin(Places.find(lesson[1]), lesson[2], 1) -- this is what they have come for
 else
 	background()
 end
+if crewed then
+	-- In the lobby they have claimed a desk. The server takes them there, once there is someone to take.
+	task.spawn(function()
+		while not walk.human do
+			task.wait()
+		end
+		remotes.Arrived:FireServer()
+	end)
+end
 task.delay(3, function()
-	if not seated then
+	if not seated and mode ~= "own" then
 		walk:say(if team:now() then "Welcome to the tower. The others are at work: sit down at a desk to help them, or take one that runs by itself. The door behind you leads to the balcony." else "Welcome to the tower. Sit down at a desk, radar, tower or ground, and pick a shift: whoever sits at the other desks works it with you. The door behind you leads to the balcony.", 14)
 	end
 end)

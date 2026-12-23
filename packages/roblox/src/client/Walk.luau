@@ -10,6 +10,7 @@ local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ATC = ReplicatedStorage:WaitForChild("ATC")
 local TowerModel = require(ATC.World.TowerModel)
+local Notes = require(script.Parent.Notes)
 local Ui = require(script.Parent.Ui)
 
 local C = Ui.C
@@ -129,9 +130,8 @@ function Walk:hud()
 	self.namesButton = Ui.button(tools, "Names  L", { Position = UDim2.fromOffset(156, 0), Size = UDim2.fromOffset(136, 44) }, function()
 		self.on.names()
 	end)
-	local hint = Ui.make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(560, 58), BackgroundColor3 = C.paper, BackgroundTransparency = 0.12, TextSize = 17, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, Visible = false }, gui)
-	Ui.corner(hint, 10)
-	self.hint = hint
+	self.notes = Notes.new(gui, "Climbing the tower…")
+	self.hint = self.notes.hint
 	local function keys()
 		local typed = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		self.zoomButton:text(if typed then "Binoculars  C" else "Binoculars")
@@ -139,45 +139,12 @@ function Walk:hud()
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(keys)
 	keys()
-	local fade = Ui.make("Frame", { Size = UDim2.new(1, 0, 1, 80), Position = UDim2.fromOffset(0, -80), BackgroundColor3 = Color3.fromRGB(8, 14, 18), ZIndex = 50, Active = true }, gui)
-	self.fade = fade
-	self.fadeText = Ui.make("TextLabel", { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 26, FontFace = Ui.bold, Text = "Climbing the tower…", ZIndex = 51 }, fade)
 end
 function Walk:say(words: string?, seconds: number?)
-	self.hint.Visible = words ~= nil
-	if words then
-		self.hint.Text = words
-		local mine = {}
-		self.saying = mine
-		if seconds then
-			task.delay(seconds, function()
-				if self.saying == mine then
-					self.hint.Visible = false
-				end
-			end)
-		end
-	end
+	self.notes:say(words, seconds)
 end
---- Covers the view while something large is being built.
 function Walk:cover(words: string?)
-	if words then
-		self.fadeText.Text = words
-		self.fade.Visible = true
-		self.fade.BackgroundTransparency, self.fadeText.TextTransparency = 0, 0
-		self.covered = true
-	elseif self.covered then
-		self.covered = false
-		task.spawn(function()
-			for i = 1, 24 do
-				if self.covered then
-					return
-				end
-				self.fade.BackgroundTransparency, self.fadeText.TextTransparency = i / 24, i / 24
-				task.wait()
-			end
-			self.fade.Visible = false
-		end)
-	end
+	self.notes:cover(words)
 end
 
 -- Sitting.
@@ -196,7 +163,7 @@ function Walk:beside(seat: Seat)
 		return
 	end
 	self.standing = true
-	root.CFrame = seat.CFrame * CFrame.new((math.random() - 0.5) * 4, 1.2, 4.2)
+	root.CFrame = TowerModel.behind(seat, player.UserId)
 	root.Anchored = true -- or typing would make them walk away
 	self:sit(seat:GetAttribute("Position"), seat)
 end

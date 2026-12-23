@@ -1,5 +1,5 @@
 // Writes a Roblox place as XML (.rbxlx), which Studio opens like any other place. It holds the scripts and a few settings;
-// the airport and the tower are built by the scripts when the game starts.
+// the airport, the tower and the lobby are built by the scripts when the game starts.
 const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const cdata = s => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
 /** What is not as in an empty place: nothing is left out far away, the light is Roblox's newest, and phones are held sideways. The numbers are those of the enums. */

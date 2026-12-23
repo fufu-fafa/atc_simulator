@@ -262,6 +262,11 @@ local function desk(parent: Instance, d)
 	return m
 end
 
+--- Where someone stands who works at a desk whose chair is taken: behind it, each a little to one side.
+function TowerModel.behind(seat: Seat, user: number): CFrame
+	return seat.CFrame * CFrame.new(user % 5 - 2, 1.2, 4.2)
+end
+
 --- Somewhere to sit when nobody needs you.
 local function corner(parent: Instance)
 	local m = model("Corner", parent)
@@ -303,13 +308,17 @@ local function corner(parent: Instance)
 	end
 end
 
-function TowerModel.build(): Model
+--- outside: only what is seen from far away, without the desks and the place to arrive at.
+function TowerModel.build(outside: boolean?): Model
 	local all = Instance.new("Model")
 	all.Name = "ControlTower"
 	shaft(all)
 	room(all)
 	windows(all)
 	balcony(all)
+	if outside then
+		return all
+	end
 	for _, d in TowerModel.DESKS do
 		desk(all, d)
 	end

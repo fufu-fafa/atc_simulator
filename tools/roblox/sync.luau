@@ -1,12 +1,12 @@
 -- Runs in the command bar of an open Studio, which gets it from tools/build-roblox.mjs --serve. Puts the scripts as they are now into the
--- place, in the folders called ATC, and builds the tower and the first airport from them, so that they can be seen while editing.
+-- place, in the folders called ATC, and builds the tower or the lobby from them, and the first airport, so that they can be seen while editing.
 local Http = game:GetService("HttpService")
-local HOST = "http://localhost:8765"
+local HOST, PLACE = "http://localhost:8765", "{PLACE}"
 
 local wanted = {}
-for line in string.gmatch(Http:GetAsync(HOST .. "/list"), "[^\n]+") do
+for line in string.gmatch(Http:GetAsync(`{HOST}/list?place={PLACE}`), "[^\n]+") do
 	local class, path = string.match(line, "^(%S+)\t(.+)$")
-	table.insert(wanted, { class = class, path = path, source = Http:GetAsync(`{HOST}/script?path={Http:UrlEncode(path)}`) })
+	table.insert(wanted, { class = class, path = path, source = Http:GetAsync(`{HOST}/script?place={PLACE}&path={Http:UrlEncode(path)}`) })
 end
 for _, where in { game.ReplicatedStorage, game.ServerScriptService, game.StarterPlayer.StarterPlayerScripts } do
 	local old = where:FindFirstChild("ATC")
@@ -32,18 +32,22 @@ for _, w in wanted do
 end
 
 local ATC = game.ReplicatedStorage.ATC
-local Places, AirportModel, TowerModel, Sky = require(ATC.Places), require(ATC.World.AirportModel), require(ATC.World.TowerModel), require(ATC.World.Sky)
-for _, name in { "Airport", "ControlTower" } do
+local Places, AirportModel, TowerModel, LobbyModel, Sky = require(ATC.Places), require(ATC.World.AirportModel), require(ATC.World.TowerModel), require(ATC.World.LobbyModel), require(ATC.World.Sky)
+for _, name in { "Airport", "ControlTower", "Terminal" } do
 	local old = workspace:FindFirstChild(name)
 	if old then
 		old:Destroy()
 	end
 end
-TowerModel.build().Parent = workspace
+local lobby = PLACE == "lobby"
+TowerModel.build(lobby).Parent = workspace
+if lobby then
+	LobbyModel.build().Parent = workspace
+end
 AirportModel.build(Places.list[1]).Parent = workspace
 Sky.prepare()
 Sky.set("day", Places.list[1].look.haze)
 workspace.StreamingEnabled = false
 game:GetService("StarterGui").ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
-print(`{#wanted} scripts, the tower and the airport are up to date.`)
+print(`{#wanted} scripts of the {PLACE} and what they build are up to date.`)
 return #wanted

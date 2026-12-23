@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ATC = ReplicatedStorage:WaitForChild("ATC")
 local rt = require(ATC.Sim.rt)
 local Places = require(ATC.Places)
+local Cards = require(script.Parent.Cards)
 local Ui = require(script.Parent.Ui)
 local Team = require(script.Parent.Team)
 
@@ -43,35 +44,7 @@ function Menu.new(root: Frame, kind: string, on)
 
 	self.warning = Ui.label(g, W - 636, if Ui.compact then H - 27 else 70, 600, 20, { TextSize = 15, TextColor3 = C.amber, TextXAlignment = Enum.TextXAlignment.Right, Text = "" })
 
-	-- The airports, each with its runways as they lie, north up and to the same scale.
-	self.airports = {}
-	for i, p in Places.list do
-		local b = Ui.button(g, "", { Position = UDim2.fromOffset(36 + (i - 1) * 430, 98), Size = UDim2.fromOffset(418, 84) }, function()
-			on.browse(p)
-		end)
-		local box = Ui.frame(b.gui, 10, 8, 96, 68, { BackgroundTransparency = 1 })
-		local lines, x0, x1, y0, y1 = {}, math.huge, -math.huge, math.huge, -math.huge
-		for _, r in p.airport.data.runways do
-			local a, c = p.airport.ends[r.ends[1].id].start, p.airport.ends[r.ends[2].id].start
-			table.insert(lines, { a, c })
-			for _, v in { a, c } do
-				x0, x1, y0, y1 = math.min(x0, v.x), math.max(x1, v.x), math.min(y0, v.y), math.max(y1, v.y)
-			end
-		end
-		local bars = {}
-		for _, l in lines do
-			local ax, ay = 48 + (l[1].x - (x0 + x1) / 2) * 28, 34 - (l[1].y - (y0 + y1) / 2) * 28
-			local bx, by = 48 + (l[2].x - (x0 + x1) / 2) * 28, 34 - (l[2].y - (y0 + y1) / 2) * 28
-			table.insert(bars, Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2), Size = UDim2.fromOffset(math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2), 3), Rotation = math.deg(math.atan2(by - ay, bx - ax)), BackgroundColor3 = C.ink }, box))
-		end
-		local d = p.airport.data
-		local words = {
-			Ui.label(b.gui, 118, 8, 290, 26, { Text = `{d.city}, {d.iata}`, TextSize = 21, FontFace = Ui.bold }),
-			Ui.label(b.gui, 118, 34, 290, 18, { Text = d.name, TextSize = 15 }),
-			Ui.label(b.gui, 118, 54, 296, 18, { Text = p.about, TextSize = 13, TextColor3 = C.soft }),
-		}
-		self.airports[p.id] = { b = b, bars = bars, words = words }
-	end
+	self.light = Cards.airports(g, 36, 98, on.browse)
 	-- The rules.
 	local x = 36 + 430 * 2 + 10
 	self.relaxed = Ui.button(g, "Relaxed", { Position = UDim2.fromOffset(x, 98), Size = UDim2.fromOffset(112, 38), TextSize = 16 }, function()
@@ -114,16 +87,7 @@ function Menu:show(info)
 		t:style(if name == info.tab then "on" else "plain")
 	end
 	self.about.Text = if together then "Everyone picks a shift and works it together: Radar brings the aircraft in, Tower lands them, Ground takes them to their gates, and the same the other way round." else ABOUT[self.kind].text
-	for id, a in self.airports do
-		local on = id == place.id
-		a.b:style(if on then "on" else "quiet")
-		for _, b in a.bars do
-			b.BackgroundColor3 = if on then C.paper else C.ink
-		end
-		for i, w in a.words do
-			w.TextColor3 = if on then C.paper elseif i == 3 then C.soft else C.ink
-		end
-	end
+	self.light(place)
 	self.relaxed:style(if realistic then "plain" else "on")
 	self.real:style(if realistic then "on" else "plain")
 	self.rules.Text = rulesText(self.kind, place, realistic)
@@ -165,26 +129,9 @@ function Menu:show(info)
 		Ui.label(g, 142, ch - 48, cw - 156, 36, { Text = if score then `Best score {Ui.number(score)}` else "Not finished yet", TextSize = 14, TextColor3 = C.soft })
 	end)
 end
---- Lays the shifts out as cards, below what is there already. fill: puts the words and the button on one of them.
+--- Lays the shifts out as cards, below what is there already.
 function Menu:deal(list, top: number, fill)
-	local W = self.W - 72
-	local columns = if #list > 5 then 4 elseif #list == 5 then 3 else 2
-	local rows = math.ceil(#list / columns)
-	local gap = 14
-	local cw, ch = (W - gap * (columns - 1)) / columns, math.max(176, (self.H - 232 - top - gap * (rows - 1)) / rows)
-	local small = ch < 270
-	self.cards.CanvasSize = UDim2.fromOffset(0, top + rows * (ch + gap) - gap)
-	for i, s in list do
-		local g = Ui.frame(self.cards, ((i - 1) % columns) * (cw + gap), top + (i - 1) // columns * (ch + gap), cw, ch, { BackgroundColor3 = C.deep })
-		Ui.corner(g, 8)
-		Ui.stroke(g, C.line)
-		Ui.label(g, 16, 10, cw - 30, 26, { Text = `{s.id}. {s.name}`, TextSize = 19, FontFace = Ui.bold })
-		local text = Ui.scroll(g, 16, 37, cw - 22, ch - 92, if small then 3 else 4, { ScrollBarThickness = 5 })
-		fill(g, function(words: string, color: Color3, bold: boolean?)
-			local first = #text:GetChildren() == 1
-			Ui.make("TextLabel", { Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Text = words, TextColor3 = color, TextSize = if not small then 16 elseif first then 14 else 13.5, FontFace = if bold then Ui.bold else Ui.plain, LayoutOrder = #text:GetChildren() }, text)
-		end, s, cw, ch)
-	end
+	Cards.deal(self.cards, self.W - 72, self.H - 232, list, top, fill)
 end
 
 -- Together.
@@ -251,13 +198,7 @@ function Menu:crew(info)
 		Ui.button(g, `Join at {Team.NAMES[self.kind]}`, { Position = UDim2.fromOffset(W - 196, 10), Size = UDim2.fromOffset(182, 42), TextSize = 17 }, self.on.join):style("main")
 	end
 	self:tick()
-	local list, me = {}, Players.LocalPlayer:GetAttribute("Pick")
-	for _, s in place.shifts do
-		local data = Places.crewed(place, s.id)
-		if data then
-			table.insert(list, data)
-		end
-	end
+	local list, me = Places.crews(place), Players.LocalPlayer:GetAttribute("Pick")
 	local at = table.find(DESKS, self.kind)
 	self:deal(list, 74, function(card, add, s, cw, ch)
 		add(s.teaches, C.soft)

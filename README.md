@@ -19,11 +19,11 @@ For entertainment only, not for navigation.
     npm test         # flight, commands, separation, traffic, taxiing, and bots that play every shift
     npm run check    # type check
     npm run build    # writes dist/index.html, the whole game as one page
-    npm run roblox   # writes dist/roblox/atc-tower.rbxlx, the same game in a 3D control tower for Roblox
+    npm run roblox   # writes dist/roblox/atc-tower.rbxlx, the same game in a 3D control tower for Roblox, and atc-lobby.rbxlx, where crews meet
 
 Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
 
-In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. It uses the same simulation and data; see [its README](packages/roblox/README.md).
+In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. Crews meet in a lobby first, a hall of the terminal. It uses the same simulation and data; see [its README](packages/roblox/README.md).
 
 ## Tutorial
 
