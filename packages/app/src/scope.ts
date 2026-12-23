@@ -4,7 +4,7 @@ import { drawPlane, reachOf, sizeOf } from './planes';
 import { drawGround, drawRunway, parkedAt, placeLabels, taxiways, type Label, type Taxiway } from './shapes';
 
 export interface Trail { pos: Point; alt: number; along: number; time: number; heading: number }
-export interface View { shift: Shift; /** Who taxies, and where. */ ground: RadarGround; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null; /** In a replay: the moment being watched. */ moment?: Moment | null }
+export interface View { shift: Shift; /** Who taxies, and where. */ ground: RadarGround; trails: Map<string, Trail[]>; selected: string | null; draftHeading: number | null; /** In a replay: the moment being watched. */ moment?: Moment | null; /** In a lesson: a place to aim for. */ mark?: { at: Point; text: string } | null }
 /** What the player did on the map. */
 export interface ScopeEvents { select(id: string): void; heading(id: string, trueDeg: number, done: boolean): void; direct(fix: string): void; hold(fix: string): void; approach(runway: string): void; tower(id: string): void; moved(): void }
 const LABEL_W = 92, LABEL_H = 46, SPOTS = [[16, -54], [16, 12], [-108, -54], [-108, 12], [24, -22], [-116, -22], [-46, -66], [-46, 18], [40, -84], [40, 40], [-132, -84], [-132, 40]];
@@ -115,7 +115,7 @@ export class Scope {
     if (v.moment) this.focus(g, c, shift, v.moment);
     for (const s of seen) this.trail(g, c, s.trail, s.f.a.callsign === v.selected, close);
     for (const f of shift.flights) if (f.storm) this.way(g, c, f, String(shift.magnetic(f.storm.heading)).padStart(3, '0'));
-    if (picked) this.intent(g, c, picked, v.draftHeading);
+    if (picked) this.intent(g, c, picked, v.draftHeading); if (v.mark) this.aim(g, c, v.mark);
     for (const s of seen) { const level = levelOf(shift.alerts, s.f.a.callsign); this.plane(g, c, s.f.a, s.pos, s.heading, s.f.a.callsign === v.selected, level, close, waitsForTower(s.f)); }
     placeLabels(this.labels, this.planes, SPOTS, [LABEL_W, LABEL_H], this.w, this.h); for (const s of seen) this.label(g, c, s.f, s.alt, s.gate, s.f.a.callsign === v.selected, levelOf(shift.alerts, s.f.a.callsign));
     this.bar(g, c); if (detail || mapCredit) this.text(g, mapCredit ?? this.ground.credit.split(',')[0], w - 10, 18, c.soft, 11, 'right');
@@ -194,6 +194,11 @@ export class Scope {
     if (draft !== null) { const s = Math.sin(draft * RAD), k = Math.cos(draft * RAD), L = this.line ? Math.max(60, Math.hypot(this.line.x - x, this.line.y - y)) : 90; g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * L, y - k * L); g.stroke(); const m = Math.round(norm360(draft - this.airport.data.variationDeg)) || 360; this.text(g, String(m).padStart(3, '0'), x + s * (L + 18), y - k * (L + 18) + 5, c.mag, 14, 'center', true); }
     else if (d) { g.beginPath(); g.moveTo(x, y); g.lineTo(...this.at(d)); g.stroke(); }
     g.setLineDash([]);
+  }
+  /** The place a lesson asks the player to aim for: a ring that breathes, or stays still for those who ask for less motion. */
+  private aim(g: G, c: Colors, m: { at: Point; text: string }) {
+    const [x, y] = this.at(m.at), r = 15 + (still.matches ? 0 : 3 * Math.sin(performance.now() / 300)); g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = c.amber; g.lineWidth = 3; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+    this.text(g, m.text, x, y - 26, c.amber, 14, 'center', true);
   }
   /** The aircraft of a replayed moment, ringed, and for a pair the distance and height between them now. */
   private focus(g: G, c: Colors, shift: Shift, m: Moment) {

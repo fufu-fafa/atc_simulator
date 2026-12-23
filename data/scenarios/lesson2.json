@@ -1,0 +1,14 @@
+{
+  "id": "L2", "name": "Tower lesson", "position": "Tower North",
+  "teaches": "Clear a landing, a take-off and a runway crossing step by step, then run the runways yourself.",
+  "brief": [],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 1,
+  "arrivals": [{ "runway": "24", "flights": 2, "perHour": 20, "mix": [] }],
+  "departures": [{ "runway": "25R", "flights": 2, "perHour": 20, "mix": [] }],
+  "traffic": [
+    { "at": 10, "callsign": "GIA208", "spoken": "Indonesia 208", "type": "B738", "runway": "25R", "terminal": "T3", "arriving": false, "gate": "17" },
+    { "at": 110, "callsign": "BTK551", "spoken": "Batik 551", "type": "A320", "runway": "24", "terminal": "T2", "arriving": true, "gate": "" },
+    { "at": 290, "callsign": "AWQ349", "spoken": "Wagon Air 349", "type": "A320", "runway": "25R", "terminal": "T2", "arriving": false, "gate": "F4" },
+    { "at": 380, "callsign": "GIA630", "spoken": "Indonesia 630", "type": "B738", "runway": "24", "terminal": "T3", "arriving": true, "gate": "" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "L1", "name": "Radar lesson",
+  "teaches": "Guide one aircraft onto runway 25L step by step, then bring in a second one yourself.",
+  "brief": [],
+  "runways": ["25L"],
+  "wind": { "surface": [250, 8], "at10000": [270, 20] },
+  "perHour": 10, "flights": 2, "seed": 1, "freeMessages": 12,
+  "entries": { "east": 1, "south": 1 }, "mix": [],
+  "traffic": [
+    { "at": 0, "callsign": "GIA412", "spoken": "Indonesia 412", "type": "B738", "runway": "25L", "entry": "east", "altitudeFt": 7000, "ias": 230, "rangeNm": 28 },
+    { "at": 560, "callsign": "CTV207", "spoken": "Supergreen 207", "type": "A320", "runway": "25L", "entry": "south", "altitudeFt": 8000, "ias": 230, "rangeNm": 26 }
+  ]
+}

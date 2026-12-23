@@ -50,6 +50,8 @@ export class Desk {
   }
   /** The first thing the player would normally say to this flight, for the Enter key. */
   usual(tower: Tower, id: string | null) { const f = tower.find(id); if (!f) return null; const { list, why } = this.options(tower, f); return list.find((a, i) => a.main && a.say && !why[i])?.say ?? null; }
+  /** Is the route being put together complete? */
+  get complete() { return !!this.plan.route; }
   /** Forgets the route being put together. Returns whether there was one. */
   forget() { const had = this.plan.on || this.plan.ways.length > 0; this.plan = blank(); return had; }
   /** Adds one of the next taxiways to the route. */

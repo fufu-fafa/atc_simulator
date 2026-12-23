@@ -1,0 +1,14 @@
+{
+  "id": "L3", "name": "Ground lesson", "position": "Ground South", "ground": true, "view": [-2650, 1950, -2150, 450],
+  "teaches": "Push back a departure and send an arrival to its gate step by step, then handle two more yourself.",
+  "brief": [],
+  "wind": { "surface": [245, 8], "at10000": [265, 20] }, "seed": 1,
+  "arrivals": [{ "runway": "25L", "flights": 2, "perHour": 14, "mix": [] }],
+  "departures": [{ "runway": "25L", "flights": 2, "perHour": 14, "mix": [] }],
+  "traffic": [
+    { "at": 0, "callsign": "CTV149", "spoken": "Supergreen 149", "type": "A320", "runway": "25L", "terminal": "T1", "arriving": false, "gate": "B5" },
+    { "at": 355, "callsign": "LNI823", "spoken": "Lion 823", "type": "B738", "runway": "25L", "terminal": "T1", "arriving": true, "gate": "" },
+    { "at": 470, "callsign": "LNI614", "spoken": "Lion 614", "type": "B738", "runway": "25L", "terminal": "T1", "arriving": false, "gate": "C3" },
+    { "at": 560, "callsign": "CTV382", "spoken": "Supergreen 382", "type": "A320", "runway": "25L", "terminal": "T1", "arriving": true, "gate": "" }
+  ]
+}

@@ -1,15 +1,16 @@
-import { Ground, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseGround, parseTower, RadarGround, Shift, TICK, Tower, type Flight, type Instruction, type PlayerEntry, type ScoreKind, type Moment, type FieldInstruction, type TowerShiftData } from '../../sim/src';
+import { Ground, makeDepartures, makeTowerTraffic, makeTraffic, norm360, onGround, parseCommand, parseGround, parseTower, RadarGround, Shift, TICK, Tower, type Flight, type Instruction, type PlayerEntry, type ScoreKind, type Moment, type FieldInstruction, type TowerPlan, type TowerShiftData } from '../../sim/src';
 import airlines from '../../../data/aircraft/airlines.json';
 import { watchColors } from './colors';
 import { BOARD_ROW, Desk } from './desk';
 import { Finals, finalsHeight } from './finals';
 import { headingDial, tape } from './instruments';
+import { Coach } from './lessons';
 import { fleet, PLACES, type Place } from './places';
 import { Profile } from './profile';
 import { Scope, type Trail } from './scope';
 import { play, sound } from './sound';
 
-interface Saved { airport?: string; shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | FieldInstruction>[]; speed?: number }
+interface Saved { airport?: string; shift?: string; realistic?: boolean; seed?: number; ticks?: number; player?: PlayerEntry<Instruction | FieldInstruction>[]; speed?: number; /** The step of the lesson. */ lesson?: number }
 interface Draft { heading: number | null; altitude: number | null; speed: number | null; approach: string | null; direct: string | null; hold: string | null | undefined }
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const colors = watchColors(), SWEEP = 4, SPEEDS = [0, 1, 2, 4, 8, 16];
@@ -22,6 +23,8 @@ let here = PLACES.find(p => p.id === store.get('airport')) ?? PLACES[0], browsin
 let shift!: Shift, taxiing!: RadarGround, tower: Tower | null = null, selected: string | null = null, draft = noDraft(), trails = new Map<string, Trail[]>(), speed = 0, owed = 0, written = 0, realistic = store.get('mode') === 'realistic', said: string[] = [], recall = 0, warned = new Set<string>();
 /** Watching a finished radar shift again: the shift as it ended, its moments, which one is on, how far through the player's messages the replay is, and whether it has reached the moment yet. */
 let replay: { of: Shift | Tower; taxi: RadarGround; trails: Map<string, Trail[]>; moments: Moment[]; i: number; p: number; reached: boolean } | null = null;
+/** The lesson under way, if the player is in the tutorial. */
+let lesson: Coach | null = null;
 /** Seconds of the run-up to a moment. */
 const LEAD = 45;
 const picked = () => shift.find(selected), now = (): Shift | Tower => tower ?? shift;
@@ -44,14 +47,15 @@ function step() {
   if (replay) { const log = replay.of.playerLog, s = now(); while (log[replay.p]?.tick === s.ticks) { const c = log[replay.p++]; tower ? tower.command(c.callsign, c.instructions as FieldInstruction[]) : shift.command(c.callsign, c.instructions as Instruction[]); } } // the player's own messages, at the same moments
   if (tower) { tower.step(); return; }
   const n = shift.flights.length; shift.step(); taxiing.step(); if (shift.ticks % (SWEEP / TICK) === 0 || shift.flights.length > n) sweep(); }
-const makeTower = ({ airport, net, rules }: Place, data: TowerShiftData, seed: number) => new (data.ground ? Ground : Tower)(airport, net, rules, data, fleet, makeTowerTraffic(data, airport, fleet, rules, airlines, net.gates(data.departures.map(d => d.runway)), seed), seed, realistic);
+const makeTower = ({ airport, net, rules }: Place, data: TowerShiftData, seed: number, plans?: TowerPlan[]) => new (data.ground ? Ground : Tower)(airport, net, rules, data, fleet, plans ?? makeTowerTraffic(data, airport, fleet, rules, airlines, net.gates(data.departures.map(d => d.runway)), seed), seed, realistic && !plans);
 /** Everything on screen that belongs to the shift before. */
-function clear(name: string) { selected = null; draft = noDraft(); trails = new Map(); warned.clear(); owed = written = 0; $('log').replaceChildren(); $('strips').replaceChildren(); $('say').textContent = ''; $('shift-name').textContent = `${name}, ${realistic ? 'realistic' : 'relaxed'}`; }
+function clear(name: string) { selected = null; draft = noDraft(); trails = new Map(); warned.clear(); owed = written = 0; $('log').replaceChildren(); $('strips').replaceChildren(); $('say').textContent = ''; $('shift-name').textContent = lesson ? name : `${name}, ${realistic ? 'realistic' : 'relaxed'}`; }
 function start(id: string, seed: number, watching = false) {
-  if (!watching) replay = null; showReplay();
-  const { airport } = here, { iata, city, name } = airport.data, runways = [...here.towers, ...here.grounds].find(s => s.id === id), { linked } = airport.arrivals!.departures, crossing = runways?.departures.map(d => d.runway).find(r => here.rules.crossings[linked[r]?.runway]); document.body.classList.toggle('tower', !!runways); $('position').textContent = `${iata} ${runways ? runways.ground ? 'ground' : 'tower' : 'approach radar'}`; for (const [canvas, words] of [['scope', `Radar map of ${city}. The flight list`], ['field', `Airport map of ${name}. The flight strips`]] as const) $(canvas).setAttribute('aria-label', `${words} and command line give the same information and controls as text.`); $('whole').textContent = runways ? 'Whole airport' : 'Whole area'; $<HTMLInputElement>('line').placeholder = runways ? runways.ground ? 'Type a command: PUSH, TAXI, HOLD, GO' : `Type a command: LAND, ${crossing ? `X${crossing}` : here.examples.cross}, LU, TO` : 'Type a command: H230 A30 S180';
-  if (runways) { tower = makeTower(here, runways, seed); clear(runways.name); desk.start(tower); showFollow(); document.body.style.setProperty('--finals', `${tower.runways.length * BOARD_ROW}px`); step(); select(tower.flights[0]?.a.callsign ?? null); return; }
-  tower = null; const data = here.shifts.find(s => s.id === id)!, arrivals = makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures, leaving = makeDepartures(data, arrivals, airlines, seed); shift = new Shift(airport, data, fleet, arrivals, seed, realistic, leaving); taxiing = new RadarGround(shift, here.net, here.rules, leaving); scope.load(airport, here.coast, here.ground);
+  if (!watching) replay = null; showReplay(); const taught = here.lessons.find(l => l.id === id); // lessons are always relaxed
+  lesson = taught ? new Coach(taught, now, () => ({ drafted: drafted().map(i => Object.keys(i)[0]), route: !!tower && desk.complete })) : null; shown = '';
+  const { airport } = here, { iata, city, name } = airport.data, runways = taught ? taught.field : [...here.towers, ...here.grounds].find(s => s.id === id), { linked } = airport.arrivals!.departures, crossing = runways?.departures.map(d => d.runway).find(r => here.rules.crossings[linked[r]?.runway]); document.body.classList.toggle('tower', !!runways); $('position').textContent = `${iata} ${runways ? runways.ground ? 'ground' : 'tower' : 'approach radar'}`; for (const [canvas, words] of [['scope', `Radar map of ${city}. The flight list`], ['field', `Airport map of ${name}. The flight strips`]] as const) $(canvas).setAttribute('aria-label', `${words} and command line give the same information and controls as text.`); $('whole').textContent = runways ? 'Whole airport' : 'Whole area'; $<HTMLInputElement>('line').placeholder = runways ? runways.ground ? 'Type a command: PUSH, TAXI, HOLD, GO' : `Type a command: LAND, ${crossing ? `X${crossing}` : here.examples.cross}, LU, TO` : 'Type a command: H230 A30 S180';
+  if (runways) { tower = makeTower(here, runways, seed, taught?.field?.traffic); clear(runways.name); desk.start(tower); showFollow(); document.body.style.setProperty('--finals', `${tower.runways.length * BOARD_ROW}px`); step(); select(tower.flights[0]?.a.callsign ?? null); return; }
+  tower = null; const data = taught?.radar ?? here.shifts.find(s => s.id === id)!, arrivals = taught?.radar?.traffic ?? makeTraffic(data, airport, fleet, airlines, seed), out = !!data.departures, leaving = makeDepartures(data, arrivals, airlines, seed); shift = new Shift(airport, data, fleet, arrivals, seed, realistic && !taught, leaving); taxiing = new RadarGround(shift, here.net, here.rules, leaving); scope.load(airport, here.coast, here.ground);
   $('col-to').textContent = out ? 'To' : 'Rwy'; $('col-due').textContent = out ? 'Due' : 'Land by';
   clear(data.name); scope.reset(); showFollow(); finalsNow = 0; fitFinals();
   $('approaches').innerHTML = shift.allRunways.map(r => `<button data-r="${r}">Clear ${r}</button>`).join('');
@@ -61,10 +65,13 @@ function start(id: string, seed: number, watching = false) {
 /** The finals strip has a line for each runway someone may be landing on, which changes during a runway change, and one for departures. */
 let finalsNow = 0;
 function fitFinals() { const px = finalsHeight(shift); if (px !== finalsNow) { finalsNow = px; document.body.style.setProperty('--finals', `${px}px`); } }
-function setSpeed(v: number) { speed = v; for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number((b as HTMLElement).dataset.v) === v)); }
+function setSpeed(v: number) { if (lesson?.holds || lesson?.broken) v = 0; speed = v; // a lesson stops time until the player has done the step
+  for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number((b as HTMLElement).dataset.v) === v)); }
 function select(id: string | null) { if (id !== selected) { selected = id; draft = noDraft(); } if (!tower) panel(); }
 /** Sends a message and shows why if it cannot go out. */
-function tell(id: string, list: (Instruction | FieldInstruction)[]) { if (replay) { $('say').textContent = 'This is a replay. Choose Back to summary to fly the shift again.'; return false; } const no = tower ? tower.command(id, list as FieldInstruction[]) : shift.command(id, list as Instruction[]); $('say').textContent = no ?? ''; if (!tower) panel(); return !no; }
+function tell(id: string, list: (Instruction | FieldInstruction)[]) { if (replay) { $('say').textContent = 'This is a replay. Choose Back to summary to fly the shift again.'; return false; }
+  const early = lesson?.refuses(id, list); if (early) { $('say').textContent = $('lesson-no').textContent = early; return false; }
+  const no = tower ? tower.command(id, list as FieldInstruction[]) : shift.command(id, list as Instruction[]); $('say').textContent = no ?? ''; if (!no && lesson) { lesson.heard(list); follow(); } if (!tower) panel(); return !no; }
 
 // The three gauges, in screen order: speed, heading, altitude, as on an airliner's main display. Heading is magnetic.
 const variation = () => here.airport.data.variationDeg, fixName = (id: string) => here.airport.beacons[id].name;
@@ -106,7 +113,7 @@ function drafted(): Instruction[] {
   if (d.heading !== null) c.push({ heading: norm360(d.heading + variation()) }); if (d.direct) c.push({ direct: d.direct }); if (d.hold !== undefined) c.push({ hold: d.hold });
   if (d.altitude !== null) c.push({ altitude: d.altitude }); if (d.speed !== null) c.push({ speed: d.speed }); if (d.approach) c.push({ approach: d.approach }); return c;
 }
-function send() { if (tower) { const a = desk.usual(tower, selected); if (a && selected && tell(selected, [a])) desk.forget(); return; } const c = drafted(); if (selected && c.length && tell(selected, c)) { draft = noDraft(); panel(); } }
+function send() { if (lesson?.reads) { lesson.next(); follow(); return; } if (tower) { const a = desk.usual(tower, selected); if (a && selected && tell(selected, [a])) desk.forget(); return; } const c = drafted(); if (selected && c.length && tell(selected, c)) { draft = noDraft(); panel(); } }
 $('send').addEventListener('click', send);
 /** The way round a storm that the crew asks for. */
 $('round').addEventListener('click', () => { const f = picked(); if (f?.storm && tell(f.a.callsign, [{ heading: f.storm.heading }])) { draft = { ...draft, heading: null, direct: null, hold: undefined }; panel(); } });
@@ -192,7 +199,7 @@ function sketch({ data, proj }: Place['airport']) {
 $('airports').innerHTML = PLACES.map(({ id, about, airport }) => `<button data-id="${id}">${sketch(airport)}<b>${airport.data.city}, ${airport.data.iata}</b><span>${airport.data.name}</span><small>${about}</small></button>`).join('');
 for (const b of $('airports').children as Iterable<HTMLElement>) b.addEventListener('click', () => browse(PLACES.find(p => p.id === b.dataset.id)!));
 /** Shows another airport's shifts. While no shift is under way, its map comes up behind the menu as well. */
-function browse(p: Place) { browsing = p; store.set('airport', p.id); if (p !== here && (now().ticks < 2 || now().over)) { here = p; replay = null; start(p.shifts[0].id, p.shifts[0].seed); } const r = resume; openMenu(); resume = r; }
+function browse(p: Place) { browsing = p; store.set('airport', p.id); if (p !== here && (!lesson && now().ticks < 2 || now().over)) { here = p; replay = null; start(p.shifts[0].id, p.shifts[0].seed); } const r = resume; openMenu(); resume = r; }
 let resume = 0;
 function openMenu() {
   resume = speed; setSpeed(0); for (const [id, v] of [['relaxed', false], ['realistic', true]] as const) $(id).setAttribute('aria-pressed', String(realistic === v));
@@ -206,12 +213,39 @@ function openMenu() {
   const slow = and(shifts.filter(s => s.lateSeconds).map(s => s.id)), long = and(shifts.filter(s => s.freeMessages).map(s => s.id));
   $('how-type').textContent = `Radar: ${e.flight} H${e.heading} A${e.feet / 100} S180 means heading ${e.heading}, ${e.feet.toLocaleString('en-US')} ft, 180 kt. Also D ${e.fix}, HOLD, APP ${e.runway}, TWR, CTL and GA. Tower: LAND, ${e.cross}, LU, TO, HOLD and GA. Ground: PUSH, TAXI ${e.route} naming every taxiway, HOLD and GO.`;
   $('how-time').textContent = `Each flight shows the time it is due. After that it costs 1 point for every 10 seconds, or every 20 seconds in shifts ${slow}.`; $('how-messages').textContent = `Each flight gets six messages, or twelve in shifts ${long}. Every one after that costs 5 points.`;
-  $('back').hidden = !now() || now().ticks < 2 || !!now().over; const m = $<HTMLDialogElement>('menu'); if (!m.open) m.showModal();
+  // The tutorial, at the airport that has one.
+  $('tutorial').hidden = !browsing.lessons.length; $('lessons').replaceChildren(...browsing.lessons.map((l, i) => { const li = document.createElement('li'), h = document.createElement('h4'), p = document.createElement('p'), row = document.createElement('div'), b = document.createElement('button'), note = document.createElement('span'); h.textContent = `${i + 1}. ${l.name}`; p.textContent = l.about; b.textContent = `Start lesson ${i + 1}`; b.className = 'begin'; b.addEventListener('click', () => { $<HTMLDialogElement>('menu').close(); teach(l.id); }); note.textContent = store.get(`lesson-${l.id}`) ? 'Done' : `About ${l.minutes} minutes`; row.append(b, note); li.append(h, p, row); return li; }));
+  $('back').textContent = lesson ? 'Back to the lesson' : 'Back to the shift'; $('back').hidden = !now() || !lesson && now().ticks < 2 || !!now().over; const m = $<HTMLDialogElement>('menu'); if (!m.open) m.showModal();
 }
 for (const [id, v] of [['relaxed', false], ['realistic', true]] as const) $(id).addEventListener('click', () => { realistic = v; store.set('mode', id); const r = resume; openMenu(); resume = r; });
 $('open-menu').addEventListener('click', () => { browsing = here; openMenu(); }); $('back').addEventListener('click', () => $<HTMLDialogElement>('menu').close());
 $('menu').addEventListener('close', () => { if (now().ticks > 1 && !now().over && !speed) setSpeed(resume); });
 $('menu').addEventListener('cancel', e => { if ($('back').hidden) e.preventDefault(); });
+// The tutorial: a card on the map that says what to do now, and rings that show where.
+function teach(id: string) { here = browsing.lessons.length ? browsing : PLACES[0]; start(id, 1); shownStep = -1; follow(); }
+/** After every message or change of step in a lesson. A new step selects the flight it is about, and stops or starts time. */
+function follow() {
+  if (!lesson) return; const { step, i } = lesson; $('lesson-no').textContent = $('say').textContent = ''; if (i === shownStep) return; shownStep = i; if (step.who && now().find(step.who)) select(step.who);
+  if (lesson.finished) store.set(`lesson-${lesson.lesson.id}`, 'done'); setSpeed(step.speed ?? 2); // stays at 0 while the step holds time
+}
+/** What the card shows now, what it points at, and the step for which time was last set. */
+let shown = '', shownLook: string | null = null, shownStep = -1;
+function showLesson() {
+  const box = $<HTMLElement>('lesson'), l = lesson; box.hidden = !l; document.body.classList.toggle('learning', !!l); const look = l && !l.broken ? l.look : null, at = look ? [...document.querySelectorAll(look)] : [];
+  for (const e of document.querySelectorAll('.look')) if (!at.includes(e)) e.classList.remove('look'); for (const e of at) e.classList.add('look');
+  for (const b of $('speeds').children as Iterable<HTMLButtonElement>) b.disabled = !!l && (l.holds || l.broken); if (!l) return;
+  const { step, i, lesson: { name, steps } } = l; setText('lesson-step', `${name} lesson, step ${i + 1} of ${steps.length}`); setText('lesson-title', l.broken ? 'The lesson has stopped' : step.title); setText('lesson-text', l.broken ? 'The shift ended before the lesson did. Start it again to have another try.' : l.text);
+  // On a small screen what to press next may be further down the page.
+  if (innerWidth <= 860 && look !== shownLook) { shownLook = look; document.body.style.setProperty('--lesson', `${box.offsetHeight}px`); const first = at.find(e => !e.closest('main')); if (first) first.scrollIntoView({ block: 'nearest' }); }
+  const key = `${l.lesson.id} ${i} ${l.broken}`; if (key === shown) return; shown = key; // from here on, only when the step has changed
+  const button = (label: string, main: boolean, go: () => void) => { const b = document.createElement('button'); b.textContent = label; if (main) b.className = 'main'; b.addEventListener('click', go); return b; }, all = here.lessons, next = all[all.indexOf(l.lesson) + 1], again = () => teach(l.lesson.id);
+  const shiftOf = () => { const s = [...here.shifts, ...here.towers, ...here.grounds].find(s => s.id === l.lesson.shift)!; start(s.id, s.seed); setSpeed(2); };
+  $('lesson-buttons').replaceChildren(...l.finished ? [...next ? [button(`Next lesson: ${next.name}`, true, () => teach(next.id))] : [], button(`Start shift ${l.lesson.shift}`, !next, shiftOf), button('Start again', false, again), button('Choose a shift', false, leave)]
+    : [...l.reads && !l.broken ? [button('Next', true, () => { l.next(); follow(); })] : [], button('Start again', l.broken, again), button('End the lesson', false, leave)]);
+  document.body.style.setProperty('--lesson', `${box.offsetHeight}px`);
+}
+/** Out of the tutorial, to the menu with the first shift behind it. */
+function leave() { const [s] = here.shifts; start(s.id, s.seed); setSpeed(0); browsing = here; openMenu(); }
 const LINES: [ScoreKind, string][] = [['landed', 'Landings'], ['departed', 'Departures handed to Control'], ['tight', 'Gaps close to the minimum'], ['delay', 'Late flights'], ['commands', 'Messages beyond the free ones'], ['goAround', 'Go-arounds'], ['left', 'Flights that left your airspace'], ['storm', 'Storms dealt with too late'], ['loss', 'Separation lost']];
 function finish() {
   const s = now(), complete = s.over === 'complete', key = bestKey(here, s.data.id, s.realistic), old = store.get(key), record = complete && (old === null || s.total > Number(old)); if (record) store.set(key, String(s.total));
@@ -265,31 +299,34 @@ $('sound').addEventListener('click', () => { sound.on = !sound.on; store.set('so
 let last = 0;
 function frame(t: number) {
   const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; owed += dt * speed;
-  while (owed >= TICK && !now().over) { owed -= TICK; step(); }
+  while (owed >= TICK && !now().over) { owed -= TICK; step(); if (lesson?.watch()) { follow(); if (!speed) owed = 0; } }
   if (selected && !now().find(selected)) { select(null); if (map().follow) { map().home(); showFollow(); } }
   const s = now(), wind = s instanceof Shift ? s.wind.surface : s.data.wind.surface, hits = `${s.losses.length ? `, ${s.losses.length} of 3 ${tower ? tower.ground ? 'jams' : 'rules broken' : 'conflicts'}` : ''}`;
   if (tower) desk.draw(tower, selected, dt, replay?.moments[replay.i] ?? null);
   else {
-    fitFinals(); const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + variation()), moment: replay?.moments[replay.i] ?? null }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
+    fitFinals(); const trail = trails.get(selected ?? '') ?? []; scope.draw({ shift, ground: taxiing, trails, selected, draftHeading: draft.heading === null ? null : norm360(draft.heading + variation()), moment: replay?.moments[replay.i] ?? null, mark: lesson?.mark ?? null }, dt); finals.draw(shift, selected); profile.draw(shift, picked(), trail, dt);
     panel(); strips(); warnings();
   }
   writeLog(); setText('clock', `${clock(s.time)}, wind ${Math.round(wind[1]) < 1 ? 'calm' : `${String(Math.round(wind[0]) || 360).padStart(3, '0')}° at ${Math.round(wind[1])} kt`}`); setText('score', `${s.total.toLocaleString('en-US').replace('-', '−')} points`);
   setText('progress', `${s.score.landed.count} of ${tower ? tower.planned.arrivals : shift.data.flights} ${tower?.ground ? 'at the gate' : 'landed'}${tower || shift.data.departures ? `, ${s.score.departed.count} of ${tower ? tower.planned.departures : shift.data.departures!.flights} ${tower?.ground ? 'at the runway' : 'departed'}` : ''}${hits}`);
+  showLesson();
   if (replay) { const m = replay.moments[replay.i]; if (!replay.reached && (s.time >= m.time || s.over) || s.over && speed) { replay.reached = true; setSpeed(0); showReplay(); } }
-  else if (s.over && !document.querySelector('dialog[open]')) finish();
+  else if (s.over && !lesson && !document.querySelector('dialog[open]')) finish();
   requestAnimationFrame(frame);
 }
 /** A new version of the page reloads it. Replaying the player's log puts the same shift back. */
 function boot(d: Saved) {
+  if (d.lesson !== undefined && !PLACES[0].lessons.some(l => l.id === d.shift)) d = {};
   if (d.shift) here = PLACES.find(p => p.id === d.airport) ?? PLACES[0]; browsing = here; // a shift without an airport is from before there was a choice
-  const known = [...here.shifts, ...here.towers, ...here.grounds].find(s => s.id === d.shift); if (d.realistic !== undefined) realistic = d.realistic;
+  const known = [...here.shifts, ...here.towers, ...here.grounds, ...here.lessons.map(l => (l.radar ?? l.field)!)].find(s => s.id === d.shift); if (d.realistic !== undefined && d.lesson === undefined) realistic = d.realistic; // a lesson is relaxed whatever the player chose
+ 
   start(known?.id ?? '1', d.seed ?? known?.seed ?? here.shifts[0].seed); setSpeed(0);
   for (let p = 0; known && now().ticks < Math.min(d.ticks ?? 0, 60000) && !now().over;) { while (d.player?.[p]?.tick === now().ticks) { const c = d.player[p++]; tower ? tower.command(c.callsign, c.instructions as FieldInstruction[]) : shift.command(c.callsign, c.instructions as Instruction[]); } step(); }
-  if (known && (d.ticks ?? 0) > 2) setSpeed(d.speed ?? 0); else openMenu();
+  if (lesson) { lesson.to(d.lesson ?? 0); follow(); setSpeed(d.speed ?? 0); } else if (known && (d.ticks ?? 0) > 2) setSpeed(d.speed ?? 0); else openMenu();
 }
 // For trying things out on the dev server; the built game leaves this out.
-if (import.meta.env.DEV) Object.assign(window, { game: { boot, shift: () => now(), run: (seconds: number) => { for (let i = 0; i < seconds / TICK && !now().over; i++) step(); } } });
+if (import.meta.env.DEV) Object.assign(window, { game: { boot, scope, lesson: () => lesson, shift: () => now(), run: (seconds: number) => { for (let i = 0; i < seconds / TICK && !now().over; i++) { step(); if (lesson?.watch()) { follow(); if (!speed) break; } } } } });
 const hot = (window as any).claude?.hot;
-hot?.snapshot?.((): Saved => { const s = now(); return { airport: here.id, shift: s.data.id, realistic: s.realistic, seed: s.seed, ticks: s.ticks, player: s.playerLog, speed }; });
+hot?.snapshot?.((): Saved => { const s = now(); return { airport: here.id, shift: s.data.id, realistic: s.realistic, seed: s.seed, ticks: s.ticks, player: s.playerLog, speed, ...lesson ? { lesson: lesson.i } : {} }; });
 const begin = (d: Saved) => { boot(d); requestAnimationFrame(frame); };
 if (hot?.ready) hot.ready(begin); else begin(hot?.data ?? {});

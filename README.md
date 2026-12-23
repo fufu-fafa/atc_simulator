@@ -6,6 +6,8 @@ Phase 3. Choose an airport at the top of the menu: Jakarta (CGK) or Dubai (DXB).
 - **Tower (shifts T1 to T5):** clear landings, fit take-offs between them, and let aircraft cross the take-off runway to reach their gates. Everyone taxies by themselves. T5 is the busiest hour, as in radar shift 8: the Mudik peak at Jakarta, with all three runways at about 76 movements an hour, and the midnight wave at Dubai.
 - **Ground (shifts G1 to G4):** approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself. G4 is the same traffic as T5 on the taxiways.
 
+New players start with the [tutorial](#tutorial): three short lessons at Jakarta, one for each place to work.
+
 The rules below are written for Jakarta's runways. What is different at Dubai has [its own section](#dubai).
 
 For entertainment only, not for navigation.
@@ -19,6 +21,18 @@ For entertainment only, not for navigation.
     npm run build    # writes dist/index.html, the whole game as one page
 
 Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
+
+## Tutorial
+
+The menu for Jakarta opens with three lessons. Each is a real shift with a few fixed flights, always in relaxed mode. First every step is guided, and time stands still until it is done, so nobody can be too late. Then the player handles the rest alone, with a tip on the card that follows the traffic.
+
+| Lesson | Guided | Alone |
+| --- | --- | --- |
+| 1. Radar, about 7 minutes | Bring one aircraft onto 25L: heading, altitude, speed, approach clearance, Tower | A second one, from the south |
+| 2. Tower, about 6 minutes | A landing on 24, a take-off from 25R, a crossing between them | One more of each |
+| 3. Ground, about 4 minutes | A route, a pushback, and a landing's way to its gate | One departure and one arrival |
+
+A card on the map says what to do, and an amber ring shows where. A message that does not fit the step is held back, and the card says what to send instead. Enter goes on from a step that is only to be read. Lessons have no best score, only a mark when they are done.
 
 ## Radar commands
 
@@ -123,8 +137,8 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 ## Folders
 
 - `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
-- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board. `places.ts` lists the airports to choose from, each with its files and shifts. `planes.ts` holds the shape of each aircraft type from above: small icons show it with larger engines and propellers, and its flaps, windows and fin come up as you zoom in.
-- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code.
+- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board. `places.ts` lists the airports to choose from, each with its files and shifts. `lessons.ts` holds the tutorial: the steps of each lesson, what each one waits for, and the tips; it never touches the screen, and its test plays every lesson by doing what the card says. `planes.ts` holds the shape of each aircraft type from above: small icons show it with larger engines and propellers, and its flaps, windows and fin come up as you zoom in.
+- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, with the traffic of the lessons in `lesson1.json` to `lesson3.json`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code.
 - `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap. Both take the airport's folder name, and say at the top how to get their input.
 
 ## Where the data comes from

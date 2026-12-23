@@ -1,5 +1,6 @@
 // The airports there are to work at: each with its map, its rules and its shifts.
 import { GroundNet, loadAirport, type Airport, type AirportData, type ArrivalData, type Fleet, type GroundData, type ShiftData, type TowerRules, type TowerShiftData } from '../../sim/src';
+import { LESSONS, type Lesson } from './lessons';
 import a320 from '../../../data/aircraft/a320.json';
 import a333 from '../../../data/aircraft/a333.json';
 import a359 from '../../../data/aircraft/a359.json';
@@ -56,16 +57,16 @@ import dxbG4 from '../../../data/scenarios/dxb/ground4.json';
 interface Examples { flight: string; heading: number; feet: number; fix: string; runway: string; cross: string; route: string }
 export interface Place {
   /** In saved scores and shifts. */ id: string; airport: Airport; coast: number[][][]; ground: GroundData; rules: TowerRules;
-  shifts: ShiftData[]; towers: TowerShiftData[]; grounds: TowerShiftData[]; /** What sets it apart, for the menu. */ about: string; examples: Examples;
+  shifts: ShiftData[]; towers: TowerShiftData[]; grounds: TowerShiftData[]; /** The tutorial, where there is one. */ lessons: Lesson[]; /** What sets it apart, for the menu. */ about: string; examples: Examples;
   /** The taxiway network, put together when it is first needed. */ readonly net: GroundNet;
 }
-function place(id: string, about: string, examples: Examples, data: AirportData, arrivals: unknown, coast: number[][][], ground: unknown, rules: unknown, shifts: unknown[], towers: unknown[], grounds: unknown[]): Place {
+function place(id: string, about: string, examples: Examples, data: AirportData, arrivals: unknown, coast: number[][][], ground: unknown, rules: unknown, shifts: unknown[], towers: unknown[], grounds: unknown[], lessons: Lesson[] = []): Place {
   const airport = loadAirport(data, arrivals as ArrivalData); let net: GroundNet | null = null;
-  return { id, about, examples, airport, coast, ground: ground as GroundData, rules: rules as TowerRules, shifts: shifts as ShiftData[], towers: towers as TowerShiftData[], grounds: grounds as TowerShiftData[], get net() { return net ??= new GroundNet(ground as GroundData, airport); } };
+  return { id, about, examples, airport, coast, ground: ground as GroundData, rules: rules as TowerRules, shifts: shifts as ShiftData[], towers: towers as TowerShiftData[], grounds: grounds as TowerShiftData[], lessons, get net() { return net ??= new GroundNet(ground as GroundData, airport); } };
 }
 export const PLACES: Place[] = [
   place('cgk', 'Three runways, far enough apart to work two sides at once.', { flight: 'GIA412', heading: 230, feet: 3000, fix: 'DKI', runway: '25L', cross: 'X25R', route: 'NC4 NP2 N1' },
-    cgkAirport, cgkArrivals, cgkCoast, cgkGround, cgkTower, [cgk1, cgk2, cgk3, cgk4, cgk5, cgk6, cgk7, cgk8], [cgkT1, cgkT2, cgkT3, cgkT4, cgkT5], [cgkG1, cgkG2, cgkG3, cgkG4]),
+    cgkAirport, cgkArrivals, cgkCoast, cgkGround, cgkTower, [cgk1, cgk2, cgk3, cgk4, cgk5, cgk6, cgk7, cgk8], [cgkT1, cgkT2, cgkT3, cgkT4, cgkT5], [cgkG1, cgkG2, cgkG3, cgkG4], LESSONS),
   place('dxb', 'Two runways side by side, one stream of A380s and 777s.', { flight: 'UAE412', heading: 280, feet: 2000, fix: 'GIRGO', runway: '30L', cross: 'X30R', route: 'Z L4 M M14A' },
     dxbAirport, dxbArrivals, dxbCoast, dxbGround, dxbTower, [dxb1, dxb2, dxb3, dxb4, dxb5, dxb6, dxb7, dxb8], [dxbT1, dxbT2, dxbT3, dxbT4, dxbT5], [dxbG1, dxbG2, dxbG3, dxbG4]),
 ];

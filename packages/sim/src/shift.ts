@@ -110,7 +110,7 @@ export class Shift extends Session<Instruction> {
 
   private spawn(p: Arrival) {
     const e = this.airport.arrivals!.entries.find(e => e.id === p.entry)!, b = this.airport.beacons[e.beacon], home = { x: 0, y: 0 }, heading = bearing(b, home);
-    const a: Aircraft = { callsign: p.callsign, perf: this.fleet[p.type], pos: move(home, bearing(home, b), e.rangeNm), altitude: p.altitudeFt, ias: p.ias, heading, bank: 0, vs: 0, groundSpeed: trueAirspeed(p.ias, p.altitudeFt), track: heading, phase: 'vectors', cleared: { heading, altitude: p.altitudeFt, speed: p.ias, approach: null } };
+    const a: Aircraft = { callsign: p.callsign, perf: this.fleet[p.type], pos: move(home, bearing(home, b), p.rangeNm ?? e.rangeNm), altitude: p.altitudeFt, ias: p.ias, heading, bank: 0, vs: 0, groundSpeed: trueAirspeed(p.ias, p.altitudeFt), track: heading, phase: 'vectors', cleared: { heading, altitude: p.altitudeFt, speed: p.ias, approach: null } };
     const c = this.data.change, normal = c?.runways.includes(p.runway) ? c.minutes[e.id] ?? e.minutes : minutesFrom(this.data, e);
     this.flights.push({ a, plan: p, due: this.time + (normal * e.ias / p.ias + (this.data.extraMinutes ?? 0)) * 60, runway: p.runway, tower: false, asked: false, sighted: false, messages: 0, touchdown: null, queue: [] });
     const size = { H: ' heavy', J: ' super' }[a.perf.wake] ?? '';

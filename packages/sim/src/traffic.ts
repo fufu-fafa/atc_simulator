@@ -34,7 +34,8 @@ export const allRunways = (shift: ShiftData) => shift.change ? [...new Set([...s
 /** When landings on this runway must stop: once the grace after a change is over, for a runway that is not in use after it. */
 export const closesAt = (shift: ShiftData, runway: string) => shift.change && !shift.change.runways.includes(runway) ? shift.change.at + shift.change.graceS : Infinity;
 export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }
-export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number }
+/** rangeNm: how far out it checks in, where that is not the entry's own distance. */
+export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number; rangeNm?: number }
 /** at: when it is ready at the runway. */
 export interface Departure extends Plan { exit: string }
 export type Fleet = Record<string, Performance>;
