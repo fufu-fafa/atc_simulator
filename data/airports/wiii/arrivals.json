@@ -1,5 +1,5 @@
 {
-  "note": "Entry beacons are real, the 45 NM entry points are invented. Terrain circles and their minimum altitudes are simplified for the game. Missed approach turns are invented. minutes: normal time from check-in to landing, measured by flying the shifts with the test bot. Departures: exits use the arrival beacons and minutes run from being ready at the runway, also measured with the bot; climb, handoff, the 4 NM link between 25R and 24 (07L and 06 the other way) and the 4 NM a landing on the same runway must be out are game values.",
+  "note": "Entry beacons are real, the 45 NM entry points are invented. Terrain circles and their minimum altitudes are simplified for the game. Missed approach turns are invented. side: which runway an entry's arrivals use, the northern or the southern one. join: where their way in meets a final, for placing storms. minutes: normal time from check-in to landing, measured by flying the shifts with the test bot. Departures: exits use the arrival beacons and minutes run from being ready at the runway, also measured with the bot; climb, handoff, the 4 NM link between 25R and 24 (07L and 06 the other way) and the 4 NM a landing on the same runway must be out are game values.",
   "entries": [
     {
       "id": "east",
@@ -7,7 +7,13 @@
       "rangeNm": 45,
       "altitudeFt": 11000,
       "ias": 280,
-      "minutes": 15
+      "minutes": 15,
+      "side": "south",
+      "join": {
+        "runway": "25L",
+        "along": 17,
+        "lateral": -5
+      }
     },
     {
       "id": "south",
@@ -15,7 +21,13 @@
       "rangeNm": 45,
       "altitudeFt": 15000,
       "ias": 280,
-      "minutes": 16
+      "minutes": 16,
+      "side": "south",
+      "join": {
+        "runway": "25L",
+        "along": 17,
+        "lateral": -5
+      }
     },
     {
       "id": "north",
@@ -23,7 +35,13 @@
       "rangeNm": 45,
       "altitudeFt": 14000,
       "ias": 280,
-      "minutes": 21
+      "minutes": 21,
+      "side": "north",
+      "join": {
+        "runway": "24",
+        "along": 8,
+        "lateral": 8
+      }
     }
   ],
   "approaches": {
@@ -41,7 +59,8 @@
       "kind": "visual",
       "sightNm": 10,
       "maxWake": "H",
-      "missedTurnDeg": 30
+      "missedTurnDeg": 30,
+      "above": true
     },
     "06": {
       "kind": "visual",

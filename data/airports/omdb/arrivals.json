@@ -1,0 +1,38 @@
+{
+  "note": "Fixes, their altitudes, missed approach turns, the first climb to 4,000 ft and the wake table are Dubai's own, from the UAE AIP, AD 2 OMDB (AIRAC 12/2026): ICAO's enhanced wake separation, grouped as A380, other heavies and the rest. Its arrivals pass those fixes at 230 knots; here they appear a little further out, at 250. close: the finals are 385 m apart, so they count as one, and the second runway of each pair begins 1.9 km further on. That traffic for it needs no wake gap behind traffic for the first is a game rule, after Dubai's Approach Peak Offload. linked: with take-offs on one runway and landings on the other, the next landing must be 2 NM out; the 4 NM on one runway is a game value. rollM: take-offs begin around M14A and N10, or K4 and M7B. Terrain: the circle round the Burj Khalifa is as on the AIP's minimum altitude chart, the one for the mountains is simplified from it. minutes: normal time from check-in to landing on 30L, or from being ready to Control from 30R, measured with the test bot, with a minute or two to spare. join: where the way in meets a final, for placing storms.",
+  "entries": [
+    { "id": "northwest", "beacon": "VUTEB", "rangeNm": 42, "altitudeFt": 12000, "ias": 250, "minutes": 20, "join": { "runway": "30L", "along": 6, "lateral": 8 } },
+    { "id": "southwest", "beacon": "LORID", "rangeNm": 45, "altitudeFt": 15000, "ias": 250, "minutes": 18, "join": { "runway": "30L", "along": 14, "lateral": -8 } },
+    { "id": "north", "beacon": "PUVAL", "rangeNm": 36, "altitudeFt": 11000, "ias": 250, "minutes": 14, "join": { "runway": "30L", "along": 12, "lateral": 8 } },
+    { "id": "east", "beacon": "IMPED", "rangeNm": 45, "altitudeFt": 12000, "ias": 250, "minutes": 14, "join": { "runway": "30L", "along": 20, "lateral": 3 } }
+  ],
+  "approaches": {
+    "30L": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": -15 },
+    "30R": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": 15, "above": true },
+    "12L": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": -15, "above": true },
+    "12R": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": 15 }
+  },
+  "departures": {
+    "exits": [
+      { "id": "west", "beacon": "NABIX", "minutes": 10 },
+      { "id": "north", "beacon": "DAVMO", "minutes": 10 },
+      { "id": "east", "beacon": "IVURO", "minutes": 11 },
+      { "id": "southeast", "beacon": "ANVIX", "minutes": 11 },
+      { "id": "south", "beacon": "EMERU", "minutes": 11 }
+    ],
+    "rollM": { "30R": 450, "12R": 850 },
+    "climbFt": 4000,
+    "handoff": { "nm": 25, "altitudeFt": 10000 },
+    "linked": { "30R": { "runway": "30L", "nm": 2 }, "12R": { "runway": "12L", "nm": 2 } },
+    "sameNm": 4,
+    "afterSeconds": { "M": { "M": 90, "H": 90, "J": 90 }, "H": { "M": 100, "H": 90, "J": 90 }, "J": { "M": 140, "H": 100, "J": 90 } }
+  },
+  "independent": [],
+  "close": [["30L", "30R"], ["12L", "12R"]],
+  "wakeNm": { "J": { "H": 4, "M": 5, "L": 8 }, "H": { "M": 4, "L": 7 }, "M": { "L": 4 } },
+  "ilsRange": { "localizerNm": 25, "glideNm": 10 },
+  "terrain": [
+    { "name": "Burj Khalifa", "lat": 25.19718, "lon": 55.27437, "radiusNm": 3, "minimumFt": 4000 },
+    { "name": "Hajar Mountains", "lat": 25.13, "lon": 56.27, "radiusNm": 12, "minimumFt": 6000 }
+  ]
+}

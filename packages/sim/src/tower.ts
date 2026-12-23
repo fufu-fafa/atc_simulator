@@ -1,18 +1,18 @@
-// One shift as Soekarno-Hatta Tower: landings, take-offs and runway crossings. Aircraft taxi by themselves.
-import { approachFrame, fromFrame, glideAltitude, type Airport } from './airport';
+// One shift as Tower: landings, take-offs and runway crossings. Aircraft taxi by themselves.
+import { aboveWake, approachFrame, fromFrame, glideAltitude, oneFinal, pastStart, type Airport } from './airport';
 import { goAround, stepAircraft, type Aircraft, type Wind } from './aircraft';
 import type { FieldInstruction, TowerInstruction } from './commands';
 import { clamp, distance, norm360, turn, NM_M, type Point } from './geo';
 import { GroundNet, GroundTraffic, secondsBetween, type Mover, type Path, type Strip, type Route } from './ground';
-import { onGround, wakeGap } from './rules';
+import { onGround, RADAR_NM, wakeGap } from './rules';
 import { FREE_MESSAGES, MAX_LOSSES, minutes, pickMoments, POINTS, Session, spokenRunway, TICK, type Moment, type ShiftLine } from './session';
 import { random, tooBigFor, type Fleet } from './traffic';
 
 type Mix = { type: string; weight: number; airlines: string[] }[];
 interface Stream { runway: string; flights: number; perHour: number; mix: Mix; include?: { type: string; airline: string }[] }
-export interface TowerShiftData { id: string; name: string; position: string; teaches: string; brief: string[]; wind: Wind; seed: number; arrivals: Stream[]; departures: Stream[]; /** The player is Ground: Tower runs itself. */ ground?: boolean }
-/** Which airline uses which terminal, and the distances and times Tower works with. */
-export interface TowerRules { terminals: Record<string, string[]>; finalNm: number; takeOffNm: number; slowKt: number; afterSeconds: Record<string, Record<string, number>>; crossings: Record<string, string[]>; allowance: { landedS: number; readyS: number; taxiInS: number; taxiOutS: number } }
+export interface TowerShiftData { id: string; name: string; position: string; teaches: string; brief: string[]; wind: Wind; seed: number; arrivals: Stream[]; departures: Stream[]; /** The player is Ground: Tower runs itself. */ ground?: boolean; /** The part of the airport to show, where it is not all the runways in use: metres west, east, south and north of the middle. */ view?: number[] }
+/** Which airline uses which terminal, and the distances and times Tower works with. linkedNm: how far out a landing on the runway beside must be for a take-off, where that is not takeOffNm. crossings: by landing runway, the taxiways that arrivals may cross the other runway by; an empty name means going round its end. views: the part of the airport to show for each runway, in metres west, east, south and north of the middle. */
+export interface TowerRules { terminals: Record<string, string[]>; views: Record<string, number[]>; finalNm: number; takeOffNm: number; linkedNm?: number; slowKt: number; afterSeconds: Record<string, Record<string, number>>; crossings: Record<string, string[]>; allowance: { landedS: number; readyS: number; taxiInS: number; taxiOutS: number } }
 /** at: when it should touch down, or be ready at the runway. In a Ground shift, when a departure asks for its pushback. */
 export interface TowerPlan { at: number; callsign: string; spoken: string; type: string; runway: string; terminal: string; arriving: boolean; gate: string }
 
@@ -27,27 +27,33 @@ export interface TowerFlight {
 }
 export interface TowerLoss { time: number; text: string }
 
-const KT = 0.514444, REPLY = 6, LINE_UP_S = 6, /** Already cleared for take-off, crews start to roll this far before the end of the line-up. */ ROLLING_M = 25;
+const KT = 0.514444, REPLY = 6, LINE_UP_S = 6, /** From the threshold until a landing has slowed down enough for a take-off beside it. */ SLOWED_S = 40, /** Already cleared for take-off, crews start to roll this far before the end of the line-up. */ ROLLING_M = 25;
 const inNm = (p: Point): Point => ({ x: p.x / NM_M, y: p.y / NM_M });
 /** A take-off counts as a close call when the next landing is less than this many NM outside the rule. */
 const CLOSE_NM = 1;
 const WAKE_NAME: Record<string, string> = { H: 'heavy ', J: 'super ' };
 
-export interface Gate { id: string; terminal: string; end: Point }
+export interface Gate { id: string; terminal: string; end: Point; longest?: number }
 /** Gates where this aircraft fits: free, and with room for its wings beside those that are taken. Its own terminal first, then any. */
 export function openGates(gates: Gate[], taken: { gate: string; type: string }[], type: string, terminal: string, fleet: Fleet): Gate[] {
-  const used = taken.map(t => ({ at: gates.find(g => g.id === t.gate)?.end, span: fleet[t.type].spanM })), fits = gates.filter(g => !taken.some(t => t.gate === g.id) && used.every(u => !u.at || Math.hypot(u.at.x - g.end.x, u.at.y - g.end.y) > (u.span + fleet[type].spanM) / 2 + 4)), own = fits.filter(g => g.terminal === terminal);
+  const used = taken.map(t => ({ at: gates.find(g => g.id === t.gate)?.end, span: fleet[t.type].spanM })), fits = gates.filter(g => !taken.some(t => t.gate === g.id) && fleet[type].lengthM <= (g.longest ?? Infinity) && used.every(u => !u.at || Math.hypot(u.at.x - g.end.x, u.at.y - g.end.y) > (u.span + fleet[type].spanM) / 2 + 4)), own = fits.filter(g => g.terminal === terminal);
   return own.length ? own : fits;
 }
+/** The terminal an airline uses. */
+export const terminalOf = (rules: TowerRules, airline: string) => { const all = Object.keys(rules.terminals); return all.find(t => rules.terminals[t].includes(airline)) ?? all[all.length - 1]; };
 /** The flights of one Tower shift. The same shift and seed always give the same list. */
 export function makeTowerTraffic(shift: TowerShiftData, airport: Airport, fleet: Fleet, rules: TowerRules, airlines: Record<string, string>, gates: Gate[], seed: number): TowerPlan[] {
   const rnd = random(seed * 4799 + 17), out: TowerPlan[] = [], numbers = new Set<number>();
+  /** Seconds a landing needs behind another one, on the same final or one that counts as one with it. */
+  const behind = (ahead: { runway: string; wake: string }, me: { runway: string; wake: string }) => ((aboveWake(airport, me.runway, ahead.runway) ? RADAR_NM : wakeGap(ahead.wake, me.wake, airport)) + 0.4) / 140 * 3600;
+  /** Later, if need be, until it is clear of everyone already on the final beside its own. */
+  const beside = (at: number, runway: string, wake: string) => { for (let again = true; again;) { again = false; for (const o of out) if (o.arriving && o.runway !== runway && oneFinal(airport, o.runway, runway)) { const it = { runway: o.runway, wake: fleet[o.type].wake }, me = { runway, wake }; if (at > o.at - behind(me, it) && at < o.at + behind(it, me)) { at = o.at + behind(it, me); again = true; } } } return at; };
   const stream = (s: Stream, arriving: boolean) => {
     let at = arriving ? 100 + rnd() * 40 : 40 + rnd() * 30, last = 'M'; const must = new Map<number, { type: string; airline: string }>(); for (const f of s.include ?? []) { let i; do i = 2 + Math.floor(rnd() * (s.flights - 3)); while (must.has(i)); must.set(i, f); }
     for (let i = 0; i < s.flights; i++) {
       const fits = s.mix.filter(m => !arriving || !tooBigFor(airport, s.runway, fleet[m.type].wake)); let r = rnd() * fits.reduce((t, m) => t + m.weight, 0); const kind = fits.find(m => (r -= m.weight) < 0) ?? fits[fits.length - 1], forced = must.get(i), type = forced?.type ?? kind.type, airline = forced?.airline ?? kind.airlines[Math.floor(rnd() * kind.airlines.length)];
-      let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n); const terminal = Object.keys(rules.terminals).find(t => rules.terminals[t].includes(airline)) ?? 'T3', wake = fleet[type].wake;
-      if (arriving && i) at = Math.max(at, out[out.length - 1].at + (wakeGap(last, wake) + 0.4) / 140 * 3600); last = wake;
+      let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n); const terminal = terminalOf(rules, airline), wake = fleet[type].wake;
+      if (arriving && i) at = Math.max(at, out[out.length - 1].at + behind({ runway: s.runway, wake: last }, { runway: s.runway, wake })); if (arriving) at = beside(at, s.runway, wake); last = wake;
       out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type, runway: s.runway, terminal, arriving, gate: '' }); at += 3600 / s.perHour * (0.65 + 0.7 * rnd());
     }
   };
@@ -79,7 +85,7 @@ export class Tower extends Session<FieldInstruction> {
   }
   protected planDeparture(p: TowerPlan, queued: Record<string, number>) {
     // Each departure takes the holding point with fewer aircraft before it. Heavy ones need the full runway.
-    const half = this.fleet[p.type].lengthM / 2, ways = this.net.entries(p.runway).flatMap(e => { const path = this.net.depart(p.runway, p.gate, e.way, half); return path ? [{ path, point: path.names.at(-1)! }] : []; }), pick = ways.filter((w, i) => this.fleet[p.type].wake === 'M' || !i).sort((a, b) => (queued[a.point] ?? 0) - (queued[b.point] ?? 0))[0]; queued[pick.point] = (queued[pick.point] ?? 0) + 1;
+    const half = this.fleet[p.type].lengthM / 2, ways = this.net.waysOut(p.runway, p.gate, half, this.fleet[p.type].wake !== 'M').map(path => ({ path, point: path.names.at(-1)! })), pick = ways.sort((a, b) => (queued[a.point] ?? 0) - (queued[b.point] ?? 0))[0]; queued[pick.point] = (queued[pick.point] ?? 0) + 1;
     this.coming.push({ start: p.at - secondsBetween(pick.path, 0, pick.path.strips[0].hold) - 40, plan: p, ...pick }); this.parked.push({ callsign: p.callsign, type: p.type, gate: p.gate, until: Infinity });
   }
   find(callsign: string | null) { return this.flights.find(f => f.a.callsign === callsign); }
@@ -98,9 +104,11 @@ export class Tower extends Session<FieldInstruction> {
   protected offAt(m: Mover, runway: string) { return m.path.strips.find(r => r.runway === runway)?.s1 ?? 0; }
   /** The runway it crosses on its way in. */
   protected across(f: TowerFlight): Strip | undefined { return f.mover?.path.strips.find(r => r.runway !== f.plan.runway); }
-  /** Metres beyond a runway's threshold. */
-  protected past(f: TowerFlight, runway: string) { return -approachFrame(this.airport.ends[runway], f.a.pos).along * NM_M; }
+  /** Metres from where a runway begins. */
+  protected past(f: TowerFlight, runway: string) { return pastStart(this.airport.ends[runway], f.a.pos); }
   protected linked(runway: string) { return this.airport.arrivals!.departures.linked[runway]?.runway ?? null; }
+  /** How far out the next landing on `lands` must be for a take-off from this runway. */
+  needNm(runway: string, lands: string | null) { return lands === runway ? this.rules.takeOffNm : this.rules.linkedNm ?? this.rules.takeOffNm; }
 
   /** Returns why the message could not be sent, or null once it is on the radio. In relaxed mode a clearance that would break a rule is held back too. */
   command(callsign: string, instructions: FieldInstruction[]): string | null {
@@ -151,9 +159,11 @@ export class Tower extends Session<FieldInstruction> {
     for (const o of this.flights) { if (o === f) continue; const id = o.a.callsign;
       if (o.plan.runway === rw && !o.plan.arriving && (o.stage === 'lining up' || o.stage === 'lined up' || o.stage === 'holding' && o.told.has('lineUp'))) return `${id} is ${o.stage === 'lined up' ? 'on the runway' : 'lining up'}.`;
       if (o.plan.runway === rw && (o.stage === 'rolling' || o.stage === 'landing') && this.past(o, rw) < at + 60) return `${id} has not passed it yet.`; }
-    const next = this.final(rw)[0]; if (next) { const when = Math.max(REPLY + this.toLineUp(f), this.freeIn(f)) + extra, gap = this.out(next) - when * next.a.groundSpeed / 3600; if (gap < this.rules.takeOffNm) return `${next.a.callsign} lands too soon.`; }
+    const next = this.final(rw)[0]; if (next) { const when = this.freeBeside(rw, Math.max(REPLY + this.toLineUp(f), this.freeIn(f)) + extra), gap = this.out(next) - when * next.a.groundSpeed / 3600; if (gap < this.rules.takeOffNm) return `${next.a.callsign} lands too soon.`; }
     return null;
   }
+  /** The first moment from this one on, in seconds from now, when no landing on the runway beside holds up a take-off. */
+  private freeBeside(rw: string, from: number) { const also = this.linked(rw); for (const l of also ? this.final(also) : []) { const v = Math.max(90, l.a.groundSpeed) / 3600; if (from > (this.out(l) - this.needNm(rw, also)) / v) from = Math.max(from, this.out(l) / v + SLOWED_S); } return from; }
   /** Seconds until a landing has left the runway and the take-off before is far enough ahead. */
   protected freeIn(f: TowerFlight) {
     const rw = f.plan.runway, before = this.lastOff.get(rw), down = this.flights.find(o => o.stage === 'landing' && o.plan.runway === rw)?.mover;
@@ -161,21 +171,21 @@ export class Tower extends Session<FieldInstruction> {
   }
   /** Rules for starting the take-off roll. The crew starts between `soon` and `late` seconds from now, plus the time to line up. */
   protected takeOffRule(f: TowerFlight, late: number, soon: number, slack = 0) {
-    const rw = f.plan.runway, also = this.linked(rw), need = this.rules.takeOffNm, up = this.toLineUp(f);
+    const rw = f.plan.runway, also = this.linked(rw), up = this.toLineUp(f);
     for (const o of this.flights) { if (o === f) continue; const id = o.a.callsign;
       if (this.crossing(o) === rw || o.stage === 'holding' && o.told.has('cross') && this.ahead(o)?.runway === rw) return `${id} is crossing.`;
       if (o.stage === 'landing' && o.plan.runway === rw) return `${id} is still on the runway.`;
       if (o.stage === 'landing' && o.plan.runway === also && o.a.groundSpeed > this.rules.slowKt) return `${id} is still slowing down on ${also}.`;
       if (o.stage === 'around' && (o.plan.runway === rw || o.plan.runway === also) && this.time - o.since < 60) return `${id} is going around.`; }
     const before = this.lastOff.get(rw); if (before && before.f !== f) { const wait = this.spacing(before.f, f) - (this.time - before.at) - soon - this.toLineUp(f, true); if (wait > 0.5) return `${Math.ceil(wait)} s more behind ${WAKE_NAME[before.f.a.perf.wake] ?? ''}${before.f.a.callsign}.`; }
-    for (const r of [rw, also]) { const next = r && this.final(r)[0]; if (!next) continue; const gap = this.out(next) - (late + up) * next.a.groundSpeed / 3600; if (gap < need - slack) return this.out(next) < need ? `${next.a.callsign} is ${Math.max(0, this.out(next)).toFixed(1)} NM from ${r}.` : `${next.a.callsign} will be inside ${need} NM of ${r} by then.`; }
+    for (const r of [rw, also]) { const next = r && this.final(r)[0], need = this.needNm(rw, r); if (!next) continue; const gap = this.out(next) - (late + up) * next.a.groundSpeed / 3600; if (gap < need - slack) return this.out(next) < need ? `${next.a.callsign} is ${Math.max(0, this.out(next)).toFixed(1)} NM from ${r}.` : `${next.a.callsign} will be inside ${need} NM of ${r} by then.`; }
     return null;
   }
   /** Seconds between two take-offs on one runway. */
   protected spacing(ahead: TowerFlight, behind: TowerFlight) { const s = this.rules.afterSeconds; return (s[ahead.a.perf.wake] ?? s.M)[behind.a.perf.wake] ?? 90; }
   /** Seconds until it stands on the runway, ready to roll: what to expect, or the soonest it could be. */
   protected toLineUp(f: TowerFlight, soonest = false) { const m = f.mover; if (!m || f.stage === 'lined up') return 0; return soonest ? secondsBetween(m.path, m.s, m.path.length - m.half - ROLLING_M) * 0.9 : secondsBetween(m.path, m.s, m.path.length - m.half) + (f.stage === 'holding' ? LINE_UP_S : 1); }
-  protected pastAt(p: Path, s: number, runway: string) { const i = clamp(Math.round(s / 4), 0, p.x.length - 1); return -approachFrame(this.airport.ends[runway], inNm({ x: p.x[i], y: p.y[i] })).along * NM_M; }
+  protected pastAt(p: Path, s: number, runway: string) { const i = clamp(Math.round(s / 4), 0, p.x.length - 1); return pastStart(this.airport.ends[runway], inNm({ x: p.x[i], y: p.y[i] })); }
   /** The runway it has started to cross and not yet left. */
   protected crossing(f: TowerFlight) { return f.stage === 'crossing' ? this.across(f)?.runway ?? null : null; }
   protected onStrip(f: TowerFlight, runway: string) { const m = f.mover; return !!m && m.path.strips.some(r => r.runway === runway && m.s + m.half > r.s0 && m.s - m.half < r.s1); }
@@ -188,7 +198,7 @@ export class Tower extends Session<FieldInstruction> {
     if (!this.data.departures.some(d => d.runway === runway)) { const next = this.final(runway)[0]; return { text: next ? `${next.a.callsign} lands in ${this.clock(this.out(next) / Math.max(90, next.a.groundSpeed) * 3600)}` : 'Free', state: 'open' }; }
     const probe = this.flights.filter(f => f.plan.runway === runway && !f.plan.arriving && ['holding', 'lining up', 'lined up'].includes(f.stage)).sort((a, b) => this.toLineUp(a) - this.toLineUp(b))[0], also = this.linked(runway);
     const why = probe && this.takeOffRule(probe, 0, 0); if (why) return { text: `${up}${/more behind/.test(why) ? `Wait ${why}` : why}`.replace(/\.$/, ''), state: 'closed' };
-    const next = [runway, also].flatMap(r => r && this.final(r)[0] || []).sort((a, b) => this.out(a) - this.out(b))[0], closes = next ? (this.out(next) - this.rules.takeOffNm) / next.a.groundSpeed * 3600 : Infinity;
+    const spare = (f: TowerFlight) => this.out(f) - this.needNm(runway, f.plan.runway), next = [runway, also].flatMap(r => r && this.final(r)[0] || []).sort((a, b) => spare(a) - spare(b))[0], closes = next ? spare(next) / next.a.groundSpeed * 3600 : Infinity;
     if (closes <= 0) return { text: `${up}${next.a.callsign} is ${Math.max(0, this.out(next)).toFixed(1)} NM from ${next.plan.runway}`, state: 'closed' }; return { text: `${up}Open for take-off${closes < 300 ? ` for ${this.clock(closes)}` : ''}`, state: 'open' };
   }
   protected clock(s: number) { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
@@ -223,7 +233,7 @@ export class Tower extends Session<FieldInstruction> {
     const perf = this.fleet[p.type]; return { callsign: p.callsign, perf, pos: inNm(at), altitude: this.airport.ends[p.runway].elevationFt, ias: 0, heading, bank: 0, vs: 0, groundSpeed: 0, track: heading, phase: 'taxi', cleared: { heading: 0, altitude: this.airport.arrivals!.departures.climbFt, speed: perf.maxBelow10000Kt, approach: null } };
   }
   protected checkIn(f: TowerFlight) {
-    const p = f.plan, who = `Soekarno Tower, ${p.spoken}${f.a.perf.wake === 'M' ? '' : ` ${WAKE_NAME[f.a.perf.wake].trim()}`}`; this.radio('pilot', p.arriving ? `${who}, ${Math.round(this.out(f))} miles, runway ${spokenRunway(p.runway)}.` : `${who}, holding point ${f.point}, ready for departure.`, p.callsign);
+    const p = f.plan, who = `${this.airport.data.radio.tower}, ${p.spoken}${f.a.perf.wake === 'M' ? '' : ` ${WAKE_NAME[f.a.perf.wake].trim()}`}`; this.radio('pilot', p.arriving ? `${who}, ${Math.round(this.out(f))} miles, runway ${spokenRunway(p.runway)}.` : `${who}, holding point ${f.point}, ready for departure.`, p.callsign);
   }
   protected freeGate(p: TowerPlan) {
     const taken = [...this.parked, ...this.flights.filter(f => f.plan.gate).map(f => f.plan)], all = [...this.net.stands.values()], list = openGates(all, taken, p.type, p.terminal, this.fleet); return (list[Math.floor(this.rnd() * list.length)] ?? all.find(g => !taken.some(t => t.gate === g.id))!).id;
@@ -248,9 +258,9 @@ export class Tower extends Session<FieldInstruction> {
   }
   /** Ways off the runway to the gate, best first: the first exit it can slow down for, and the crossing with the shortest line. */
   protected ways(f: TowerFlight, at: Point, v: number) {
-    const rw = f.plan.runway, a = f.a, e = this.airport.ends[rw], brake = a.perf.brakingMps2 * 1.15, past = -approachFrame(e, inNm(at)).along * NM_M, half = a.perf.lengthM / 2;
-    const exits = this.net.exits(rw).filter(x => x.past > past + 60 && (x.past - past) * 2 * brake > v * v - 26 ** 2), crossings = this.rules.crossings[rw] ?? ['']; let out: { path: Path; point: string; cost: number; ok: boolean }[] = [];
-    for (const [k, x] of exits.entries()) for (const c of crossings) { const path = this.net.arrive(rw, at, x.way, f.plan.gate, Math.max(v, 26) + 0.5, brake, half, c); if (!path) continue; const ok = path.v[0] >= v * 0.97; out.push({ path, point: c, ok, cost: path.t[path.t.length - 1] + k * 40 + (ok ? 0 : 1000) + 50 * this.flights.filter(o => o !== f && o.point === c && c && (o.stage === 'taxi in' || o.stage === 'landing' || o.stage === 'holding')).length }); }
+    const rw = f.plan.runway, a = f.a, e = this.airport.ends[rw], brake = a.perf.brakingMps2 * 1.15, past = pastStart(e, inNm(at)), half = a.perf.lengthM / 2;
+    const exits = this.net.exits(rw).filter(x => x.past > past + 60 && (x.past - past) * 2 * brake > v * v - 26 ** 2), crossings: (string | undefined)[] = this.rules.crossings[rw] ?? [undefined]; let out: { path: Path; point: string; cost: number; ok: boolean }[] = [];
+    for (const [k, x] of exits.entries()) { let round = false; for (const c of crossings) { const path = this.net.arrive(rw, at, x.way, f.plan.gate, Math.max(v, 26) + 0.5, brake, half, c); if (!path) continue; const ok = path.v[0] >= v * 0.97, over = path.strips.length > 1; if (!over && round) continue; round ||= !over; out.push({ path, point: over && c || '', ok, cost: path.t[path.t.length - 1] + k * 40 + (ok ? 0 : 1000) + this.net.contraflow(path) * 0.6 + 50 * this.flights.filter(o => o !== f && o.point === c && c && (o.stage === 'taxi in' || o.stage === 'landing' || o.stage === 'holding')).length }); } }
     return out.sort((p, q) => p.cost - q.cost);
   }
   /** Takes the best way that has room beyond the runway. While nothing has, it keeps the best one and looks again. */
@@ -294,8 +304,8 @@ export class Tower extends Session<FieldInstruction> {
   }
   /** A take-off that started with the next landing less than CLOSE_NM outside the rule. */
   private closeTakeOff(f: TowerFlight) {
-    const rw = f.plan.runway, need = this.rules.takeOffNm, id = f.a.callsign;
-    for (const r of [rw, this.linked(rw)]) { const next = r && this.final(r)[0]; if (!next) continue; const d = this.out(next); if (d - need >= CLOSE_NM) continue;
+    const rw = f.plan.runway, id = f.a.callsign;
+    for (const r of [rw, this.linked(rw)]) { const next = r && this.final(r)[0], need = this.needNm(rw, r); if (!next) continue; const d = this.out(next); if (d - need >= CLOSE_NM) continue;
       this.moment({ kind: 'close', a: id, b: next.a.callsign, gap: d, need, what: `${id} took off with ${next.a.callsign} ${d.toFixed(1)} NM out`, detail: `${id} started its take-off with ${next.a.callsign} ${d.toFixed(1)} NM from ${r}, ${(d - need).toFixed(1)} NM more than the ${need} NM needed.`, points: 0, margin: d - need }, this.closeCalls); }
   }
   protected wentAround(f: TowerFlight) { f.stage = 'around'; f.since = this.time; f.told.clear(); f.acts.clear(); this.add('goAround', POINTS.goAround); if (!this.ground) this.moment({ kind: 'goAround', a: f.a.callsign, what: `${f.a.callsign} went around: ${f.a.missed!.reason}`, points: POINTS.goAround }); this.write('pilot', `Going around, ${f.a.missed!.reason}, ${f.plan.spoken}.`, f.a.callsign); }
@@ -307,7 +317,7 @@ export class Tower extends Session<FieldInstruction> {
     for (const f of [...this.flights]) {
       const a = f.a;
       if (f.stage === 'final') { const along = this.out(f), eta = along / Math.max(60, a.groundSpeed) * 3600, why = !f.acts.has('land') && along < 1.5 ? 'no landing clearance' as const : along < 1 && a.phase !== 'flare' && this.busyFor(f) > Math.max(0, eta - 2) ? 'runway still occupied' as const : null; if (why) { goAround(a, this.airport, why); this.wentAround(f); } }
-      if (f.stage === 'airborne' && a.altitude > 1500) { this.done(f, 'in the air'); this.radio('Tower', `${f.plan.spoken}, contact Jakarta Departure.`, a.callsign); this.flights = this.flights.filter(o => o !== f); }
+      if (f.stage === 'airborne' && a.altitude > 1500) { this.done(f, 'in the air'); this.radio('Tower', `${f.plan.spoken}, contact ${this.airport.data.radio.departure}.`, a.callsign); this.flights = this.flights.filter(o => o !== f); }
       if (f.stage === 'around' && this.time - f.since > 75) this.again(f);
       f.paused = this.blocked(f); if (f.paused) f.due++;
     }

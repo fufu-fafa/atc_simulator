@@ -1,0 +1,21 @@
+{
+  "id": "G1",
+  "name": "Push and taxi",
+  "position": "Ground North",
+  "ground": true,
+  "teaches": "Pushbacks and routes around Terminal 2",
+  "brief": [
+    "The southern runway is being resurfaced, as in April and May 2019, so eight flydubai jets land on 30R and eight leave from it. Tower looks after the runway.",
+    "Approve each pushback when taxiway P behind the stand is free, then send the aircraft east to N8A, N9 or N10.",
+    "P and N run side by side: keep departures on one and arrivals on the other, and use the links P1 to P6 between them."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 1,
+  "view": [-1950, 2350, -850, 1700],
+  "arrivals": [
+    {"runway": "30R", "flights": 8, "perHour": 14, "mix": [{"type": "B738", "weight": 1, "airlines": ["FDB"]}]}
+  ],
+  "departures": [
+    {"runway": "30R", "flights": 8, "perHour": 14, "mix": [{"type": "B738", "weight": 1, "airlines": ["FDB"]}]}
+  ]
+}

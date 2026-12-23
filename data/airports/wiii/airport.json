@@ -1,6 +1,7 @@
 {
   "icao": "WIII",
   "iata": "CGK",
+  "city": "Jakarta",
   "name": "Soekarno-Hatta",
   "reference": [
     -6.123667,
@@ -11,6 +12,48 @@
   "transitionLevel": 130,
   "thresholdCrossingFt": 50,
   "glidePathDeg": 3,
+  "view": {
+    "x": 3,
+    "y": -4,
+    "widthNm": 100,
+    "heightNm": 62,
+    "name": [
+      -0.6,
+      2
+    ]
+  },
+  "radio": {
+    "arrival": "Jakarta Arrival",
+    "departure": "Jakarta Departure",
+    "control": "Jakarta Control",
+    "tower": "Soekarno Tower",
+    "ground": "Soekarno Ground"
+  },
+  "taxi": {
+    "fast": "^(N|S|W|E|M)(P|C)?\\d|^NP|^SP",
+    "main": {
+      "names": "^[NSM]P?\\d+M?$|^[EW]C\\d$",
+      "from": 0.19
+    },
+    "across": {
+      "24": "^N\\dM$",
+      "06": "^N\\dM$"
+    },
+    "arriving": {
+      "NP2": 1.3,
+      "SP2": 1.3,
+      "NPW": 2
+    },
+    "leaving": {
+      "NP1": 1.3,
+      "SP1": 1.3,
+      "NPW": 2
+    },
+    "rerouted": {
+      "N3M": 3,
+      "N4M": 3
+    }
+  },
   "runways": [
     {
       "lengthM": 3660,

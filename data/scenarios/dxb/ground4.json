@@ -1,0 +1,21 @@
+{
+  "id": "G4",
+  "name": "Midnight wave",
+  "position": "Ground North and South",
+  "ground": true,
+  "teaches": "Everything together, at the busiest hour of the night",
+  "brief": [
+    "Ground for the whole airport as one wave of long-haul flights comes in and the next one leaves: twenty-two arrivals and eighteen departures in under an hour.",
+    "Many are A380s and 777s. A pushback into a busy taxilane can hold up everyone behind it.",
+    "All departures from Terminals 1 and 3 meet at L4 and on M. A queue at the holding points reaches back a long way, so do not push everyone at once."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 4,
+  "arrivals": [
+    {"runway": "30L", "flights": 17, "perHour": 26, "mix": [{"type": "B77W", "weight": 4, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}, {"type": "A388", "weight": 2, "airlines": ["UAE"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "A333", "weight": 1, "airlines": ["THY", "DLH", "SVA", "CPA"]}]},
+    {"runway": "30R", "flights": 5, "perHour": 8, "mix": [{"type": "B738", "weight": 1, "airlines": ["FDB"]}]}
+  ],
+  "departures": [
+    {"runway": "30R", "flights": 18, "perHour": 26, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "B77W", "weight": 4, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}, {"type": "A388", "weight": 1.5, "airlines": ["UAE"]}, {"type": "A320", "weight": 2, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}]}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "T1",
+  "name": "Between the landings",
+  "position": "Tower",
+  "teaches": "Landings on 30L, take-offs from 30R and Terminal 2's crossings",
+  "brief": [
+    "Ten aircraft land on 30L and ten leave from 30R, 385 m beside it, an A380 each way among them. Clear each landing before 1.5 NM, or the crew goes around.",
+    "A take-off from 30R may start only while the next landing on 30L is 2 NM or more away and the last one has slowed down. After the A380 a smaller jet waits 140 seconds, until its wake is gone.",
+    "Terminal 2 lies north of both runways, so flydubai has to cross 30R to get there. Everyone else turns off to the south."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 1,
+  "arrivals": [
+    {"runway": "30L", "flights": 10, "perHour": 20, "mix": [{"type": "B738", "weight": 4, "airlines": ["FDB"]}, {"type": "A320", "weight": 2, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 1, "airlines": ["UAE"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ],
+  "departures": [
+    {"runway": "30R", "flights": 10, "perHour": 20, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 2, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 2, "airlines": ["UAE"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ]
+}

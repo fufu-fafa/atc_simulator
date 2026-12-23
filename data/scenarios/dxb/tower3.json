@@ -1,0 +1,19 @@
+{
+  "id": "T3",
+  "name": "Rush hour",
+  "position": "Tower",
+  "teaches": "Both runways full, with A380s",
+  "brief": [
+    "Sixteen landings on 30L and sixteen take-offs from 30R, about 48 movements an hour, two A380s each way among them.",
+    "Behind an A380 a smaller jet waits 140 seconds and a heavy one 100, so choose the order at the holding points.",
+    "Let several aircraft cross 30R together: while a queue waits there, taxiway M behind it is blocked."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 3,
+  "arrivals": [
+    {"runway": "30L", "flights": 16, "perHour": 24, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}], "include": [{"type": "A388", "airline": "UAE"}, {"type": "A388", "airline": "UAE"}]}
+  ],
+  "departures": [
+    {"runway": "30R", "flights": 16, "perHour": 24, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}], "include": [{"type": "A388", "airline": "UAE"}, {"type": "A388", "airline": "UAE"}]}
+  ]
+}

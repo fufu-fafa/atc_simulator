@@ -1,0 +1,29 @@
+{
+  "id": "6",
+  "name": "Morning fog",
+  "teaches": "Longer gaps when nobody can see the runway",
+  "brief": [
+    "Winter fog and a light wind from the south-east: land ten aircraft on 12L, coming in over the sea, while nine leave from 12R, an A380 each way among them.",
+    "In fog a landing takes more than two minutes to report the runway clear. Leave 6 NM between landings, which also covers the wake of the A380: if the runway is not clear when the next one is 1 NM out, it goes around.",
+    "Tower holds each take-off until the next landing is at least 4 NM out.",
+    "The airport faces the other way: traffic from the north-west now has the short way in, and traffic from the east flies past the airport first."
+  ],
+  "runways": ["12L"],
+  "wind": {"surface": [120, 3], "at10000": [250, 8]},
+  "visibilityNm": 0.2,
+  "fog": {"runwayS": 140, "finalNm": 6, "takeOffNm": 4},
+  "perHour": 14,
+  "flights": 10,
+  "seed": 6,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "include": ["A388"],
+  "minutes": {"northwest": 14, "southwest": 17, "north": 16, "east": 21},
+  "exitMinutes": {"west": 11, "north": 10, "east": 10, "southeast": 10, "south": 11},
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]},
+    {"type": "B77W", "weight": 3, "airlines": ["UAE"]},
+    {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}
+  ],
+  "departures": {"runway": "12R", "perHour": 16, "flights": 9, "exits": {"west": 4, "north": 1, "east": 2, "southeast": 3, "south": 1}, "include": ["A388"]}
+}

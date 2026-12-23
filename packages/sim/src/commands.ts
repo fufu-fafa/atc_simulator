@@ -50,12 +50,12 @@ function instructionsFrom(words: string[], callsign: string, c: ParseContext): P
   return { callsign, instructions: out };
 }
 
-/** What Tower can say. Typed: LAND, X25R, LU, TO, HOLD and GA. */
+/** What Tower can say. Typed: LAND, X or X25R, LU, TO, HOLD and GA. */
 export type TowerInstruction = { land: true } | { cross: true } | { lineUp: true } | { takeOff: true } | { holdPosition: true } | { goAround: true };
 const TOWER_WORDS: Record<string, TowerInstruction> = { LAND: { land: true }, X: { cross: true }, LU: { lineUp: true }, TO: { takeOff: true }, HOLD: { holdPosition: true }, GA: { goAround: true } };
 export function parseTower(line: string, c: { callsigns: string[]; selected: string | null }): { callsign: string; instructions: TowerInstruction[] } | { error: string } {
   const list = words(line); if (!list.length) return { error: 'Type a command, such as LAND or TO.' }; const to = addressee(list, c, 'LAND'); if ('error' in to) return to;
-  const out: TowerInstruction[] = []; for (const w of list) { const i = TOWER_WORDS[/^X\d\d[LR]?$/.test(w) ? 'X' : w]; if (i) out.push(i); else if (!/^\d\d[LR]?$/.test(w)) return { error: `“${w}” is not a Tower command. Use LAND, X25R, LU, TO, HOLD or GA.` }; }
+  const out: TowerInstruction[] = []; for (const w of list) { const i = TOWER_WORDS[/^X\d\d[LR]?$/.test(w) ? 'X' : w]; if (i) out.push(i); else if (!/^\d\d[LR]?$/.test(w)) return { error: `“${w}” is not a Tower command. Use LAND, X to cross, LU, TO, HOLD or GA.` }; }
   return { callsign: to.callsign, instructions: out };
 }
 

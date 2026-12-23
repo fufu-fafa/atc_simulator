@@ -1,0 +1,21 @@
+{
+  "id": "G2",
+  "name": "Round the end",
+  "position": "Ground South",
+  "ground": true,
+  "teaches": "The long way from Terminals 1 and 3 to 30R",
+  "brief": [
+    "Twelve aircraft come in from 30L and twelve go out to 30R, on the far side of it. Nobody crosses the landing runway.",
+    "Send departures west along Z or K, up L3 or L4 past the end of the runway, and back east along M between the runways to M13, M13A or M14A.",
+    "Keep K, Z, J and U one-way, towards the west, as Dubai does. Then aircraft follow each other instead of meeting."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 2,
+  "view": [-2600, 2450, -1550, 1350],
+  "arrivals": [
+    {"runway": "30L", "flights": 12, "perHour": 18, "mix": [{"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}]}
+  ],
+  "departures": [
+    {"runway": "30R", "flights": 12, "perHour": 18, "mix": [{"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}]}
+  ]
+}

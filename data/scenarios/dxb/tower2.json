@@ -1,0 +1,19 @@
+{
+  "id": "T2",
+  "name": "One runway for everyone",
+  "position": "Tower",
+  "teaches": "Landings and take-offs sharing 30L",
+  "brief": [
+    "The northern runway is being resurfaced, as in May and June 2022. Ten aircraft land on 30L and ten leave from it, an A380 each way among them, so every take-off has to fit between two landings.",
+    "Line the next departure up behind a landing, then clear it for take-off as soon as the runway is free and the next landing is at least 3 NM out.",
+    "Behind a heavy a smaller jet waits 100 seconds, and behind the A380 140. Several holding points lead onto the runway, so choose who goes first."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 2,
+  "arrivals": [
+    {"runway": "30L", "flights": 10, "perHour": 16, "mix": [{"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A320", "weight": 4, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "A333", "weight": 1, "airlines": ["THY", "DLH", "SVA", "CPA"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ],
+  "departures": [
+    {"runway": "30L", "flights": 10, "perHour": 16, "mix": [{"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A320", "weight": 4, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "A333", "weight": 1, "airlines": ["THY", "DLH", "SVA", "CPA"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ]
+}

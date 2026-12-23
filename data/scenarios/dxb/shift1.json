@@ -1,0 +1,20 @@
+{
+  "id": "1",
+  "name": "First shift",
+  "teaches": "Heading, altitude, speed and approach clearance",
+  "brief": [
+    "Land six aircraft on 30L, coming in over the desert from the south-east.",
+    "Bring each one down to about 2,000 ft, then meet the final line at 30° or less, well before the 6 NM mark.",
+    "Clear the approach, then hand it to Tower at about 8 NM."
+  ],
+  "runways": ["30L"],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "perHour": 10,
+  "flights": 6,
+  "seed": 1,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}
+  ]
+}

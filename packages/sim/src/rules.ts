@@ -1,12 +1,14 @@
 // Separation: how far apart two aircraft must be, and whether they are or soon will be too close.
-import { approachFrame, type Airport } from './airport';
+import { aboveWake, approachFrame, oneFinal, type Airport } from './airport';
 import { copyAircraft, stepAircraft, type Aircraft, type Wind } from './aircraft';
 import { bearing, distance, turn } from './geo';
 
 export const RADAR_NM = 3, VERTICAL_FT = 1000;
-/** ICAO wake distances in NM, [ahead][behind]. Anything not listed uses the radar minimum. */
+/** ICAO wake distances in NM, [ahead][behind]. Anything not listed uses the radar minimum. An airport may have its own table. */
 const WAKE: Record<string, Record<string, number>> = { J: { H: 5, M: 7, L: 8 }, H: { H: 4, M: 5, L: 6 }, M: { L: 5 } };
-export const wakeGap = (ahead: string, behind: string) => Math.max(RADAR_NM, WAKE[ahead]?.[behind] ?? 0);
+export const wakeGap = (ahead: string, behind: string, airport?: Airport) => Math.max(RADAR_NM, (airport?.arrivals?.wakeNm ?? WAKE)[ahead]?.[behind] ?? 0);
+/** The gap this one needs behind the other, each bound for these finals, if for any. Of two finals that count as one, whoever comes in above the wake of the other needs only the radar minimum. */
+export const gapBehind = (ahead: Aircraft, behind: Aircraft, airport: Airport, on = ahead.cleared.approach, to = behind.cleared.approach) => on && to && aboveWake(airport, to, on) ? RADAR_NM : wakeGap(ahead.perf.wake, behind.perf.wake, airport);
 
 export const onGround = (a: Aircraft) => a.phase === 'rollout' || a.phase === 'stopped' || a.phase === 'takeoff' || a.phase === 'taxi';
 /** The final it is established on, or has just gone around from. */
@@ -27,15 +29,15 @@ export function check(a: Aircraft, b: Aircraft, airport: Airport): Check | null 
   const onA = finalOf(a), onB = finalOf(b), fa = onA ?? visualOn(a, onB, airport), fb = onB ?? visualOn(b, onA, airport);
   if (fa && fb && fa !== fb && airport.arrivals?.independent.some(p => p.includes(fa) && p.includes(fb))) return null;
   const gap = distance(a.pos, b.pos), vertical = Math.abs(a.altitude - b.altitude);
-  if (fa && fa === fb && established(a) && established(b)) {
+  if (fa && fb && oneFinal(airport, fa, fb) && established(a) && established(b)) {
     // In line on one final: distance is what counts, since the glide path itself puts them at different heights.
     const end = airport.ends[fa], [ahead, behind] = approachFrame(end, a.pos).along < approachFrame(end, b.pos).along ? [a, b] : [b, a];
-    const need = wakeGap(ahead.perf.wake, behind.perf.wake); return { gap, need, vertical, broken: gap < need - 0.05 };
+    const need = gapBehind(ahead, behind, airport); return { gap, need, vertical, broken: gap < need - 0.05 };
   }
   const trails = (ahead: Aircraft, behind: Aircraft) => Math.abs(turn(ahead.track, behind.track)) < 45 && Math.abs(turn(behind.track, bearing(behind.pos, ahead.pos))) < 30;
   // Bound for two independent finals, one of them still joining: 3 NM or 1,000 ft until both are on them, but no wake gap, since the runways are too far apart for wake to cross.
   const ra = fa ?? a.cleared.approach, rb = fb ?? b.cleared.approach, apart = !!ra && !!rb && ra !== rb && !!airport.arrivals?.independent.some(p => p.includes(ra) && p.includes(rb));
-  const need = apart ? RADAR_NM : trails(a, b) ? wakeGap(a.perf.wake, b.perf.wake) : trails(b, a) ? wakeGap(b.perf.wake, a.perf.wake) : RADAR_NM;
+  const need = apart ? RADAR_NM : trails(a, b) ? gapBehind(a, b, airport, ra, rb) : trails(b, a) ? gapBehind(b, a, airport, rb, ra) : RADAR_NM;
   return { gap, need, vertical, broken: gap < need - 0.05 && vertical < VERTICAL_FT - 50 }; // crews level off within 50 ft
 }
 

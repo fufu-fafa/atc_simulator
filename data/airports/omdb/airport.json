@@ -1,0 +1,327 @@
+{
+  "icao": "OMDB",
+  "iata": "DXB",
+  "city": "Dubai",
+  "name": "Dubai International",
+  "reference": [
+    25.252778,
+    55.364444
+  ],
+  "variationDeg": 2,
+  "transitionAltitudeFt": 13000,
+  "transitionLevel": 150,
+  "thresholdCrossingFt": 50,
+  "glidePathDeg": 3,
+  "view": {
+    "x": 1,
+    "y": 1,
+    "widthNm": 98,
+    "heightNm": 70,
+    "name": [
+      0.6,
+      1.3
+    ]
+  },
+  "mapCredit": "© OpenStreetMap contributors",
+  "radio": {
+    "arrival": "Dubai Arrivals",
+    "departure": "Dubai Departures",
+    "control": "UAE Centre",
+    "tower": "Dubai Tower",
+    "ground": "Dubai Ground"
+  },
+  "taxi": {
+    "fast": "^[KLMNPR]\\d*[A-Z]?$",
+    "main": {
+      "names": "^([JKLMNPRUWYZ]|L\\d|P[1-6]|M(2|5A|10A|13A?|14A)|N(8A|9|10)|K[89])$",
+      "from": 0.14,
+      "everyM": 1000
+    },
+    "across": {
+      "30L": "^M(1[ABC]?|2|3A?|5A|6|7A|9|10A|12A|13A?|14A|15A?)$",
+      "12R": "^M(1[ABC]?|2|3A?|5A|6|7A|9|10A|12A|13A?|14A|15A?)$",
+      "30R": "^M(4|5B|7B|8|10B|11|12B|13B|14B|15B|16|17|18A?|19|20)$",
+      "12L": "^M(4|5B|7B|8|10B|11|12B|13B|14B|15B|16|17|18A?|19|20)$"
+    },
+    "entries": {
+      "30R": [
+        "M14A",
+        "M13A",
+        "M13",
+        "N10",
+        "N9",
+        "N8A"
+      ],
+      "12R": [
+        "K3",
+        "K4",
+        "K5",
+        "M7B"
+      ],
+      "30L": [
+        "K17",
+        "K16",
+        "K15A",
+        "M20",
+        "M19",
+        "M18A"
+      ],
+      "12L": [
+        "M1A",
+        "M1B",
+        "M1C",
+        "N1A",
+        "N1B",
+        "N1C"
+      ]
+    },
+    "arriving": {
+      "Z": 1.3,
+      "U": 1.3,
+      "P": 1.3,
+      "U1": 1.5,
+      "U2": 1.5,
+      "U3": 1.5,
+      "U4": 1.5,
+      "U5": 1.5,
+      "U6": 1.5
+    },
+    "leaving": {
+      "K": 1.3,
+      "J": 1.3,
+      "N": 1.3,
+      "U1": 1.5,
+      "U2": 1.5,
+      "U3": 1.5,
+      "U4": 1.5,
+      "U5": 1.5,
+      "U6": 1.5
+    },
+    "tight": true,
+    "flow": {
+      "30L": {
+        "K": 1,
+        "Z": 1,
+        "J": 1,
+        "U": 1,
+        "M": -1
+      },
+      "30R": {
+        "K": 1,
+        "Z": 1,
+        "J": 1,
+        "U": 1,
+        "M": -1,
+        "N": -1,
+        "P": -1
+      },
+      "12L": {
+        "K": -1,
+        "Z": -1,
+        "J": -1,
+        "U": -1,
+        "M": -1
+      },
+      "12R": {
+        "K": -1,
+        "Z": -1,
+        "J": -1,
+        "U": -1,
+        "M": -1,
+        "P": 1
+      }
+    }
+  },
+  "runways": [
+    {
+      "lengthM": 4351,
+      "widthM": 60,
+      "role": "Landing on 12L, take-off from 30R",
+      "ends": [
+        {
+          "id": "12L",
+          "lat": 25.266744,
+          "lon": 55.3466,
+          "elevationFt": 12,
+          "displacedM": 450
+        },
+        {
+          "id": "30R",
+          "lat": 25.246297,
+          "lon": 55.383475,
+          "elevationFt": 33,
+          "displacedM": 300
+        }
+      ]
+    },
+    {
+      "lengthM": 4447,
+      "widthM": 60,
+      "role": "Take-off from 12R, landing on 30L",
+      "ends": [
+        {
+          "id": "12R",
+          "lat": 25.256194,
+          "lon": 55.358311,
+          "elevationFt": 11,
+          "displacedM": 715
+        },
+        {
+          "id": "30L",
+          "lat": 25.235294,
+          "lon": 55.396003,
+          "elevationFt": 60,
+          "displacedM": 132
+        }
+      ]
+    }
+  ],
+  "neighbours": [
+    {
+      "icao": "OMSJ",
+      "name": "Sharjah",
+      "widthM": 60,
+      "label": true,
+      "ends": [
+        {
+          "id": "12",
+          "lat": 25.338503,
+          "lon": 55.504841
+        },
+        {
+          "id": "30",
+          "lat": 25.32238,
+          "lon": 55.53261
+        }
+      ]
+    },
+    {
+      "icao": "OMDW",
+      "name": "Al Maktoum",
+      "widthM": 60,
+      "label": true,
+      "ends": [
+        {
+          "id": "12",
+          "lat": 24.907091,
+          "lon": 55.142071
+        },
+        {
+          "id": "30",
+          "lat": 24.88607,
+          "lon": 55.180138
+        }
+      ]
+    },
+    {
+      "icao": "OMDM",
+      "name": "Minhad",
+      "widthM": 45,
+      "label": true,
+      "ends": [
+        {
+          "id": "09",
+          "lat": 25.026501,
+          "lon": 55.3466
+        },
+        {
+          "id": "27",
+          "lat": 25.027201,
+          "lon": 55.385799
+        }
+      ]
+    }
+  ],
+  "beacons": [
+    {
+      "id": "VUTEB",
+      "name": "VUTEB",
+      "lat": 25.61239,
+      "lon": 54.86372
+    },
+    {
+      "id": "LORID",
+      "name": "LORID",
+      "lat": 24.93125,
+      "lon": 54.65114
+    },
+    {
+      "id": "PUVAL",
+      "name": "PUVAL",
+      "lat": 25.59944,
+      "lon": 55.71611
+    },
+    {
+      "id": "IMPED",
+      "name": "IMPED",
+      "lat": 24.97347,
+      "lon": 56.06839
+    },
+    {
+      "id": "NABIX",
+      "name": "NABIX",
+      "lat": 25.21142,
+      "lon": 54.52981
+    },
+    {
+      "id": "DAVMO",
+      "name": "DAVMO",
+      "lat": 25.8575,
+      "lon": 55.65
+    },
+    {
+      "id": "IVURO",
+      "name": "IVURO",
+      "lat": 25.32778,
+      "lon": 56.15417
+    },
+    {
+      "id": "ANVIX",
+      "name": "ANVIX",
+      "lat": 24.78194,
+      "lon": 55.93778
+    },
+    {
+      "id": "EMERU",
+      "name": "EMERU",
+      "lat": 24.80806,
+      "lon": 55.05083
+    },
+    {
+      "id": "ULDOT",
+      "name": "ULDOT",
+      "lat": 25.10208,
+      "lon": 55.63556
+    },
+    {
+      "id": "GIRGO",
+      "name": "GIRGO",
+      "lat": 25.19697,
+      "lon": 55.61325
+    },
+    {
+      "id": "TUKAK",
+      "name": "TUKAK",
+      "lat": 25.07694,
+      "lon": 55.5325
+    },
+    {
+      "id": "REREK",
+      "name": "REREK",
+      "lat": 25.39961,
+      "lon": 55.10642
+    },
+    {
+      "id": "SOGAP",
+      "name": "SOGAP",
+      "lat": 25.45675,
+      "lon": 55.14478
+    },
+    {
+      "id": "SOLIL",
+      "name": "SOLIL",
+      "lat": 25.37656,
+      "lon": 55.00483
+    }
+  ]
+}

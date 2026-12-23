@@ -1,0 +1,22 @@
+{
+  "id": "2",
+  "name": "Peak offload",
+  "teaches": "Two runways, one final: who goes where",
+  "brief": [
+    "Land twelve aircraft on 30L and 30R. The runways are only 385 m apart, so their finals count as one: keep 3 NM between any two aircraft on them.",
+    "On 30L a smaller jet needs 5 NM behind an A380 and 4 NM behind other heavies. On 30R it needs only 3 behind either: that runway begins 1.9 km further on, so it comes in above their wake.",
+    "Not the other way round: the wake of a heavy bound for 30R sinks onto the final of 30L. Dubai has worked its arrival peaks like this since 2016."
+  ],
+  "runways": ["30L", "30R"],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "perHour": 20,
+  "flights": 12,
+  "seed": 2,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 2, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]},
+    {"type": "B77W", "weight": 3, "airlines": ["UAE"]},
+    {"type": "A388", "weight": 2, "airlines": ["UAE"]}
+  ]
+}

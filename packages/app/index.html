@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>CGK ATC simulator</title>
-<meta name="claude:search" content="A browser air traffic control game at Jakarta Soekarno-Hatta airport. Work as Jakarta Arrival and Departure on radar, or as Soekarno Tower on the airport map: land aircraft on 24 and 25L, fit take-offs between them and clear runway crossings, or as Soekarno Ground: pushbacks and taxi routes. Finish with a score. Also known as an ATC simulator, radar approach, tower or ground control game.">
+<title>ATC simulator: Jakarta and Dubai</title>
+<meta name="claude:search" content="A browser air traffic control game at two airports, Jakarta Soekarno-Hatta (CGK) and Dubai International (DXB). Work as Arrival and Departure on radar, as Tower on the airport map: clear landings, fit take-offs between them and let aircraft cross the runways, or as Ground: pushbacks and taxi routes. Finish with a score. Also known as an ATC simulator, radar approach, tower or ground control game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
 <style>
@@ -28,7 +28,7 @@ h1{font-size:18px;line-height:1.2}#shift-name{font-size:14px;color:var(--soft);m
 .group{display:flex}.group button{border-radius:0;margin-left:-1px;padding:0 12px}.group button:first-child{border-radius:6px 0 0 6px;margin:0}.group button:last-child{border-radius:0 6px 6px 0}
 </style>
 <header>
-  <h1 id="position">CGK approach radar</h1><span id="shift-name"></span>
+  <h1 id="position"></h1><span id="shift-name"></span>
   <button id="open-menu">Shifts</button><button id="sound"></button>
   <div class="tally"><b id="score"></b><span id="progress"></span></div>
   <div class="group" id="speeds" role="group" aria-label="Time speed"></div>
@@ -49,8 +49,8 @@ body.replaying{grid-template-rows:auto minmax(0,1fr) auto auto}
 #profile{grid-area:profile;width:100%;height:92px;display:block;background:var(--paper);border-top:1px solid var(--line)}
 </style>
 <main>
-  <canvas id="scope" class="radar-only" role="img" aria-label="Radar map of Jakarta. The flight list and command line give the same information and controls as text."></canvas>
-  <canvas id="field" class="tower-only" role="img" aria-label="Airport map of Soekarno-Hatta. The flight strips and command line give the same information and controls as text."></canvas>
+  <canvas id="scope" class="radar-only" role="img" aria-label="Radar map. The flight list and command line give the same information and controls as text."></canvas>
+  <canvas id="field" class="tower-only" role="img" aria-label="Airport map. The flight strips and command line give the same information and controls as text."></canvas>
   <div id="bubble" class="tower-only say" hidden></div>
   <div class="info"><p id="clock"></p><p>For entertainment only, not for navigation</p></div>
   <div class="zoom"><button id="whole">Whole area</button><button id="follow" aria-pressed="false">Follow</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
@@ -71,7 +71,7 @@ aside{grid-area:side;background:var(--paper);border-left:1px solid var(--line);d
 .inst svg:focus{outline:none}.inst svg:focus-visible{outline:3px solid var(--mag);outline-offset:2px}.inst svg[aria-disabled=true]{opacity:.55;cursor:default}
 .rim{fill:#3a464b}.face{fill:#0d1214}.tick{stroke:var(--white);stroke-width:1.4}
 .inst text{fill:var(--white);font:700 11px B612,Verdana,sans-serif;text-anchor:middle;dominant-baseline:central}.heading text{font-size:14px}.inst .unit{font-size:9px;font-weight:400}
-.now{fill:var(--white)}.plane{fill:none;stroke:var(--white);stroke-width:2;stroke-linejoin:round}.index{stroke:var(--white);stroke-width:3}
+.now{fill:var(--white)}.plane{fill:var(--white)}.seams{fill:none;stroke:#0d1214;stroke-width:.012;stroke-linecap:round}.light{fill:#0d1214}.index{stroke:var(--white);stroke-width:3}
 .bug{fill:#0d1214;stroke:var(--bug);stroke-width:2;stroke-linejoin:round}.bug.new{fill:var(--bug)}
 .acts{display:grid;gap:6px;padding:2px 16px 8px;border-bottom:1px solid var(--line)}.acts>div{display:flex;gap:6px}.acts button{flex:1;padding:0 6px;min-height:40px;font-size:14px}#approaches{display:flex;flex:2;gap:6px}
 #send:not(:disabled){background:var(--mag);border-color:var(--mag);color:var(--onmag);font-weight:700}#around:not(:disabled){border-color:var(--red);color:var(--red)}.due:not(:disabled){border-color:var(--amber)!important;box-shadow:inset 0 0 0 1px var(--amber)}
@@ -89,6 +89,7 @@ body.tower{--profile:0px}
 #log:focus-visible{outline:3px solid var(--mag);outline-offset:-3px}
 #command{border-top:1px solid var(--line);padding:8px 16px 10px}#line{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--mark);border:1px solid var(--soft);border-radius:6px;min-height:42px;padding:0 12px;text-transform:uppercase}#line::placeholder{text-transform:none;color:var(--soft);opacity:1}#line:focus{outline:2px solid var(--mag)}#say{font-size:13px;color:var(--red)}#say:not(:empty){padding-top:6px}
 dialog{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:22px 24px;width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto}dialog::backdrop{background:rgb(0 0 0/.55)}dialog h2{font-size:24px;line-height:1.2}dialog>p{margin-top:6px;color:var(--soft);font-size:14px;max-width:70ch}
+#airports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:16px}#airports button{display:grid;grid-template-columns:84px minmax(0,1fr);gap:1px 14px;align-content:center;text-align:left;padding:10px 14px}#airports svg{grid-row:1/4;align-self:center;width:84px;height:64px}#airports path{fill:none;stroke:currentColor;stroke-width:2.6}#airports b{font-size:18px;line-height:1.25}#airports span{font-size:14px}#airports small{font-size:13px;color:var(--soft)}#airports button[aria-pressed=true] small{color:inherit}
 .mode{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px}.mode p{flex:1 1 300px;font-size:14px;color:var(--soft)}
 .group-title{font-size:20px;margin-top:20px}.shifts{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px;margin:18px 0}.shifts>li{display:flex;flex-direction:column;gap:6px;border-top:2px solid var(--ink);padding-top:10px}.shifts h4{margin:0;font-size:17px;line-height:1.25}.teach{font-size:14px;color:var(--soft)}.shifts ul{padding-left:18px;font-size:14px;flex:1}.shifts ul li{margin-top:4px}.shifts div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:6px}.shifts button,#same{background:var(--mag);border-color:var(--mag);color:var(--onmag)}
 .how{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;font-size:14px;border-top:1px solid var(--line);padding-top:14px}.how dt{font-weight:700;white-space:nowrap}#back{margin-top:16px}
@@ -119,13 +120,14 @@ header{padding:6px 12px;gap:6px 10px}h1{font-size:16px}#shift-name{display:none}
   <form id="command"><input id="line" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" aria-label="Type a command" aria-describedby="say" placeholder="Type a command: H230 A30 S180"><p id="say" role="status"></p></form>
 </aside>
 <dialog id="menu" aria-labelledby="menu-title">
-  <h2 id="menu-title">CGK ATC simulator</h2>
-  <p>Work the radar and guide aircraft to and from Jakarta, work the tower and run its runways, or work the ground and run its taxiways. For entertainment only, not for navigation.</p>
+  <h2 id="menu-title">ATC simulator</h2>
+  <p>Choose an airport, then where to work: on the radar you guide aircraft in and out, in the tower you run the runways, on the ground the taxiways. For entertainment only, not for navigation.</p>
+  <div id="airports" role="group" aria-label="Airport"></div>
   <div class="mode"><div class="group" role="group" aria-label="Rules"><button id="relaxed">Relaxed</button><button id="realistic">Realistic</button></div><p id="mode-text"></p></div>
   <h3 class="group-title">Radar: Arrival and Departure</h3><ol id="radar-shifts" class="shifts"></ol>
   <h3 class="group-title">Tower: the runways</h3><ol id="tower-shifts" class="shifts"></ol>
   <h3 class="group-title">Ground: the taxiways</h3><ol id="ground-shifts" class="shifts"></ol>
-  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the list.</dd><dt>Radar</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Storms</dt><dd>Crews ask for a heading about 100 seconds before a storm: press the button beside the callsign to give it, or choose your own. They turn away by themselves if you are too late, which costs 50 points. The dashed outline is the storm ten minutes from now.</dd><dt>Tower</dt><dd>Press the buttons on a strip, or on the map next to the aircraft you selected. Aircraft taxi by themselves and stop at every runway until you clear them.</dd><dt>Ground</dt><dd>Build every route yourself: press the next taxiway on the map or in the list, one after another, up to the ringed gate or holding point, then press Taxi. Back undoes one step. Do it before the pushback to choose which way the aircraft will face.</dd><dt>Type</dt><dd>Radar: GIA412 H230 A30 S180 means heading 230, 3,000 ft, 180 kt. Also D DKI, HOLD, APP 25L, TWR, CTL and GA. Tower: LAND, X25R, LU, TO, HOLD and GA. Ground: PUSH, TAXI NC4 NP2 N1 naming every taxiway, HOLD and GO.</dd><dt>On time</dt><dd>Each flight shows the time it is due. After that it costs 1 point for every 10 seconds, or every 20 seconds in shifts 3, 5 and 8.</dd><dt>Messages</dt><dd>Each flight gets six messages, or twelve in shifts 3, 5 and 8. Every one after that costs 5 points.</dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent. In the tower and on the ground, Enter gives the selected aircraft its next clearance.</dd></dl>
+  <dl class="how"><dt>Select</dt><dd>Tap an aircraft on the map or in the list.</dd><dt>Radar</dt><dd>Drag a line from the aircraft, or set the gauges, then press Send. Tap a fix to fly to it, or press and hold a fix to wait there.</dd><dt>Storms</dt><dd>Crews ask for a heading about 100 seconds before a storm: press the button beside the callsign to give it, or choose your own. They turn away by themselves if you are too late, which costs 50 points. The dashed outline is the storm ten minutes from now.</dd><dt>Tower</dt><dd>Press the buttons on a strip, or on the map next to the aircraft you selected. Aircraft taxi by themselves and stop at every runway until you clear them.</dd><dt>Ground</dt><dd>Build every route yourself: press the next taxiway on the map or in the list, one after another, up to the ringed gate or holding point, then press Taxi. Back undoes one step. Do it before the pushback to choose which way the aircraft will face.</dd><dt>Type</dt><dd id="how-type"></dd><dt>On time</dt><dd id="how-time"></dd><dt>Messages</dt><dd id="how-messages"></dd><dt>Keys</dt><dd>Space pauses, Enter sends, Escape clears what you have not sent. In the tower and on the ground, Enter gives the selected aircraft its next clearance.</dd></dl>
   <button id="back">Back to the shift</button>
 </dialog>
 <dialog id="end" aria-labelledby="end-title">

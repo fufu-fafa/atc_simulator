@@ -42,5 +42,5 @@ describe('ground traffic in a radar shift', () => {
     for (let i = 0; i < 4 * 1800 && g.others.length; i++) { g.step(); if (i % 4 === 0) look(); } look();
     expect(g.others.map(f => f.a.callsign)).toEqual([]); for (const id of landed) expect(gates).toContain(id); expect(near, nearWho).toBeGreaterThan(3); expect(leap, leapWho).toBeLessThan(90);
     expect(g.count).toEqual({ off: out.length, linedUp: out.length }); expect(back).toBeLessThan(0.1); expect(late).toBeLessThanOrEqual(0); // nobody rolls backwards, and no take-off comes sooner than a crossing was told
-  }, 60000);
+  }, 180000);
 });

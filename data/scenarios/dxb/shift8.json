@@ -1,0 +1,29 @@
+{
+  "id": "8",
+  "name": "Midnight wave",
+  "teaches": "Everything together, at the busiest hour of the night",
+  "brief": [
+    "Around midnight one wave of long-haul flights comes in while the next one leaves: twenty-four arrivals and twenty departures in about fifty minutes.",
+    "30L takes landings only. 30R takes every take-off, and landings too if you send them there. Each of those costs Tower two or three take-offs, so offload only where it saves a long wake gap.",
+    "Tower lets a departure go when the next landing on 30L is at least 2 NM out and the next one on 30R at least 4 NM.",
+    "Every arrival has 3 minutes more to land. Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["30L", "30R"],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "perHour": 28,
+  "flights": 24,
+  "seed": 8,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]},
+    {"type": "B77W", "weight": 4, "airlines": ["UAE"]},
+    {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]},
+    {"type": "A333", "weight": 1, "airlines": ["THY", "DLH", "SVA", "CPA"]},
+    {"type": "A388", "weight": 1.5, "airlines": ["UAE"]}
+  ],
+  "extraMinutes": 3,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "departures": {"runway": "30R", "perHour": 26, "flights": 20, "exits": {"west": 4, "north": 1, "east": 2, "southeast": 3, "south": 1}}
+}

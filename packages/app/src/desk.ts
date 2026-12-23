@@ -1,5 +1,5 @@
 // The Tower and Ground positions on screen: runway board, flight strips with their clearances, and the airport map.
-import { clamp, Ground, type Airport, type FieldInstruction, type GroundNet, isTaxiway, type Moment, type Point, type Route, type Turning, type Tower, type TowerFlight } from '../../sim/src';
+import { clamp, Ground, type FieldInstruction, type GroundNet, isTaxiway, type Moment, type Point, type Route, type Turning, type Tower, type TowerFlight } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { Field } from './field';
 
@@ -30,10 +30,11 @@ export class Desk {
   private tower: Tower | null = null; private selected: string | null = null; private known = new Map<string, { key: string; list: Action[]; why: string[] }>();
   /** The route being put together for the selected aircraft: the ways chosen, what they were before each choice, and what can come next. `on`: the player asked for a new route for an aircraft that has one. */
   private plan = blank();
-  constructor(airport: Airport, private net: GroundNet, private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), airport, net.data, colors, { ...on, pick: i => this.pick(i), back: () => this.back() }); $('next').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.pick) this.pick(Number(b.dataset.pick)); else if (b.dataset.do === 'back') this.back(); else this.forget(); }); }
+  private net!: GroundNet;
+  constructor(private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), colors, { ...on, pick: i => this.pick(i), back: () => this.back() }); $('next').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.pick) this.pick(Number(b.dataset.pick)); else if (b.dataset.do === 'back') this.back(); else this.forget(); }); }
   start(tower: Tower) {
-    this.tower = tower; this.field.reset(tower.runways); this.strips.clear(); this.known.clear(); this.forget(); const lands = [...new Set(tower.data.arrivals.map(s => s.runway))], leaves = [...new Set(tower.data.departures.map(s => s.runway))];
-    const crosses = lands.filter(r => tower.rules.crossings[r]).length > 0, over = leaves.find(r => r === '25R') ?? '';
+    this.tower = tower; this.net = tower.net; this.field.reset(tower); this.strips.clear(); this.known.clear(); this.forget(); const lands = [...new Set(tower.data.arrivals.map(s => s.runway))], leaves = [...new Set(tower.data.departures.map(s => s.runway))];
+    const { linked } = tower.airport.arrivals!.departures, over = leaves.find(r => lands.includes(linked[r]?.runway)) ?? '', crosses = !!over && !!tower.rules.crossings[linked[over].runway];
     this.bays = (tower.ground ? [
       { key: 'push', title: 'Asking for pushback', has: (f: TowerFlight) => f.stage === 'stand' },
       { key: 'ask', title: 'Asking for a route', has: (f: TowerFlight) => f.asks === 'taxi' },
@@ -131,7 +132,7 @@ export class Desk {
     el.hidden = false; this.buttons(tower, f, el); const box = el.parentElement!, w = el.offsetWidth; if (spot || !at) {
       const [px, py] = this.field.onScreen(spot!), main = el.firstElementChild as HTMLElement, left = clamp(px - main.offsetLeft - main.offsetWidth / 2, 6, box.clientWidth - w - 6), top = clamp(py - el.offsetHeight / 2, 50, box.clientHeight - el.offsetHeight - 60); el.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`; return;
     }
-    const x = clamp(at[0] - w / 2, 6, box.clientWidth - w - 6), above = at[1] - 28 - el.offsetHeight, below = at[1] + 24, y = above > 50 && (this.field.labelBelow(f.a.callsign) || below + el.offsetHeight > box.clientHeight - 60) ? above : below; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+    const x = clamp(at[0] - w / 2, 6, box.clientWidth - w - 6), off = Math.max(24, this.field.reach(f) + 8), above = at[1] - off - 4 - el.offsetHeight, below = at[1] + off, y = above > 50 && (this.field.labelBelow(f.a.callsign) || below + el.offsetHeight > box.clientHeight - 60) ? above : below; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
   /** One line for each runway: what is happening on it, and who is on final, out to 12 NM. */
   private board(tower: Tower, selected: string | null) {
@@ -140,7 +141,8 @@ export class Desk {
       const y = i * BOARD_ROW + 28, s = tower.board(r), lands = tower.data.arrivals.some(a => a.runway === r); g.textAlign = 'left'; g.font = `700 15px ${FONT}`; g.fillStyle = c.ink; g.fillText(r, 10, y + (lands ? 5 : -2)); if (i) { g.strokeStyle = c.line; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y - 27.5); g.lineTo(w, y - 27.5); g.stroke(); }
       g.font = `${s.state === 'open' ? '' : '700 '}13px ${FONT}`; g.fillStyle = s.state === 'closed' ? c.amber : c.ink; g.fillText(`${s.state === 'closed' ? '! ' : s.state === 'busy' ? '■ ' : ''}${s.text}`, L, lands ? y - 11 : y - 2, w - L - 8); if (!lands) return;
       g.strokeStyle = alpha(c.ink, 0.3); g.lineWidth = 1; g.beginPath(); g.moveTo(X(0), y); g.lineTo(X(far), y); for (let d = 0; d <= far; d++) { const k = d % 5 ? 2 : 4; g.moveTo(X(d), y - k); g.lineTo(X(d), y + k); } g.stroke(); g.fillStyle = c.runway; g.fillRect(X(0) - 5, y - 6, 4, 12);
-      g.strokeStyle = c.amber; g.lineWidth = 2; g.beginPath(); g.moveTo(X(tower.rules.takeOffNm), y - 7); g.lineTo(X(tower.rules.takeOffNm), y + 7); g.stroke(); // a landing inside this line stops take-offs
+      const { linked } = tower.airport.arrivals!.departures, outs = tower.data.departures.map(s => s.runway), beside = outs.find(o => linked[o]?.runway === r), stop = outs.includes(r) || !beside ? tower.rules.takeOffNm : tower.needNm(beside, r);
+      g.strokeStyle = c.amber; g.lineWidth = 2; g.beginPath(); g.moveTo(X(stop), y - 7); g.lineTo(X(stop), y + 7); g.stroke(); // a landing inside this line stops take-offs
       for (const f of tower.final(r)) { const x = X(tower.out(f)), mine = f.a.callsign === selected, ok = f.told.has('land'); g.beginPath(); g.moveTo(x - 6, y); g.lineTo(x + 6, y - 6); g.lineTo(x + 6, y + 6); g.closePath(); g.fillStyle = ok ? mine ? c.mag : c.ink : c.paper; g.fill(); g.strokeStyle = mine ? c.mag : c.ink; g.lineWidth = 1.6; g.stroke(); g.font = `${ok ? '' : '700 '}11px ${FONT}`; g.textAlign = x < L + 30 ? 'left' : 'center'; g.fillStyle = mine ? c.mag : c.ink; g.fillText(f.a.callsign, x < L + 30 ? x - 4 : x, y + 16); }
     });
   }

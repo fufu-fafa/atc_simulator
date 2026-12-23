@@ -1,0 +1,17 @@
+{
+  "type": "A359",
+  "wake": "H",
+  "lengthM": 66.8,
+  "spanM": 64.8,
+  "source": "Approximate values (general knowledge); not yet checked against a published set",
+  "approachKt": 140,
+  "touchdownKt": 135,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 140,
+  "descentFastFpm": 1800,
+  "descentSlowFpm": 1150,
+  "climbFpm": 2200,
+  "bankDeg": 25,
+  "brakingMps2": 1.25
+}

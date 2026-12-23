@@ -1,0 +1,19 @@
+{
+  "id": "T4",
+  "name": "The other way round",
+  "position": "Tower",
+  "teaches": "Landings on 12L, and a crossing for nearly everyone",
+  "brief": [
+    "The wind is from the south-east: sixteen aircraft land on 12L and sixteen leave from 12R.",
+    "Now the take-off runway lies between the landings and Terminals 1 and 3. Most arrivals ask to cross 12R; the others go round its end by themselves.",
+    "A crossing is allowed only while no one is taking off or cleared to, so save them up for the gap behind a heavy departure."
+  ],
+  "wind": {"surface": [120, 6], "at10000": [250, 10]},
+  "seed": 4,
+  "arrivals": [
+    {"runway": "12L", "flights": 16, "perHour": 24, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ],
+  "departures": [
+    {"runway": "12R", "flights": 16, "perHour": 24, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ]
+}

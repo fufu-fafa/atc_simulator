@@ -1,7 +1,8 @@
 import { clamp, norm360, RAD } from '../../sim/src';
+import { drawingOf } from './planes';
 
 /** A cockpit-style gauge: white shows the aircraft now, pink shows the instruction. Press or drag it to choose a value. */
-export interface Gauge { svg: string; at(svg: SVGSVGElement, e: PointerEvent): number | null; draw(svg: SVGSVGElement, now: number, set: number | null, fresh: boolean): void }
+export interface Gauge { svg: string; at(svg: SVGSVGElement, e: PointerEvent): number | null; draw(svg: SVGSVGElement, now: number, set: number | null, fresh: boolean): void; /** Shows this type of aircraft. */ craft?(svg: SVGSVGElement, type: string): void }
 const q = (svg: SVGSVGElement, c: string) => svg.querySelector<SVGElement>(`.${c}`)!;
 const bug = (svg: SVGSVGElement, set: number | null, fresh: boolean, place: (v: number) => string) => {
   const b = q(svg, 'bug'); b.style.display = set === null ? 'none' : ''; b.classList.toggle('new', fresh); if (set !== null) b.setAttribute('transform', place(set));
@@ -14,12 +15,13 @@ export function headingDial(): Gauge {
   for (let d = 0; d < 360; d += 30) card += `<text y="-54" transform="rotate(${d})">${d / 10}</text>`;
   return {
     svg: `<svg viewBox="-90 -90 180 180"><circle class="rim" r="88"/><circle class="face" r="82"/>${card}<path class="bug" d="M-8-87H8V-80L0-70L-8-80Z"/>
-      <g class="craft"><path class="plane" transform="scale(.84)" d="M0-46C4-42 5-34 5-24V-12L44 12V19L5 8L3 31L14 40V45L0 41L-14 45V40L-3 31L-5 8L-44 19V12L-5-12V-24C-5-34-4-42 0-46Z"/><path class="index" d="M0-88V-66"/></g></svg>`,
+      <g class="craft"><g class="plane" transform="scale(76)"><path class="body"/><path class="seams"/><path class="light"/></g><path class="index" d="M0-88V-66"/></g></svg>`,
     at(svg, e) {
       const r = svg.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
       return Math.hypot(x, y) < r.width * 0.1 ? null : norm360(Math.atan2(x, -y) / RAD); // too close to the middle to mean a direction
     },
     draw(svg, now, set, fresh) { q(svg, 'craft').setAttribute('transform', `rotate(${now})`); bug(svg, set, fresh, v => `rotate(${v})`); },
+    craft(svg, type) { const plane = q(svg, 'plane'); if (plane.dataset.type === type) return; plane.dataset.type = type; const d = drawingOf(type); for (const k of ['body', 'seams', 'light'] as const) q(svg, k).setAttribute('d', d[k]); },
   };
 }
 

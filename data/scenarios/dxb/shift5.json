@@ -1,0 +1,28 @@
+{
+  "id": "5",
+  "name": "Storms over the Gulf",
+  "teaches": "Steering around moving storm cells",
+  "brief": [
+    "Land sixteen aircraft on 30L and 30R, two of them A380s, while thunderstorms drift in from the sea, as they do on a few days each winter.",
+    "Crews ask for a heading about a minute and a half before a storm. Answer them, or they turn away by themselves.",
+    "The dashed outline shows where each storm will be in ten minutes. Storms stay 10 NM from the airport and off both finals, so plan the way there.",
+    "Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["30L", "30R"],
+  "wind": {"surface": [300, 14], "at10000": [290, 24]},
+  "perHour": 22,
+  "flights": 16,
+  "seed": 5,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "include": ["A388", "A388"],
+  "storms": {"cells": 7, "radiusNm": [3, 5.5], "minutes": [24, 40]},
+  "extraMinutes": 10,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]},
+    {"type": "B77W", "weight": 3, "airlines": ["UAE"]},
+    {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}
+  ]
+}

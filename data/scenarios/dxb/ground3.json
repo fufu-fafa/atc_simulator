@@ -1,0 +1,20 @@
+{
+  "id": "G3",
+  "name": "The whole airport",
+  "position": "Ground North and South",
+  "ground": true,
+  "teaches": "All three terminals and the taxiways between them",
+  "brief": [
+    "Ground for the whole airport: eighteen aircraft in from 30L and eighteen out to 30R, about 50 movements an hour.",
+    "Flydubai arrivals have to get from 30L to Terminal 2. You choose where they cross 30R: M10A, M5A or M2. Tower decides when.",
+    "An A380 each way needs a taxiway to itself in the tight corners. Hold an aircraft for a moment when that keeps two others moving."
+  ],
+  "wind": {"surface": [310, 10], "at10000": [300, 18]},
+  "seed": 3,
+  "arrivals": [
+    {"runway": "30L", "flights": 18, "perHour": 26, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ],
+  "departures": [
+    {"runway": "30R", "flights": 18, "perHour": 26, "mix": [{"type": "B738", "weight": 3, "airlines": ["FDB"]}, {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]}, {"type": "B77W", "weight": 3, "airlines": ["UAE"]}, {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ]
+}

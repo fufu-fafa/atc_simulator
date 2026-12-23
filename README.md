@@ -1,10 +1,12 @@
-# CGK ATC simulator
+# ATC simulator: Jakarta and Dubai
 
-Phase 3. There are three places to work, each in a relaxed or a realistic mode:
+Phase 3. Choose an airport at the top of the menu: Jakarta (CGK) or Dubai (DXB). Each has its own map, traffic, rules and seventeen shifts, and keeps its own best scores. At both there are three places to work, each in a relaxed or a realistic mode:
 
-- **Radar (shifts 1 to 8):** you are Jakarta Arrival and, in shifts 4, 6, 7 and 8, Jakarta Departure too. Guide airliners onto runways 24, 25L and 25R, or 06 and 07R once the wind turns, climb departures out through them, steer around storms, and keep everyone apart.
-- **Tower (shifts T1 to T5):** you are Soekarno Tower. Clear landings on 24 and 25L, fit take-offs between them, and let aircraft cross 25R to reach their gates. Everyone taxies by themselves. T5, the Mudik peak, runs all three runways at about 76 movements an hour, as radar shift 8 does.
-- **Ground (shifts G1 to G4):** you are Soekarno Ground. Approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself. G4, the Mudik peak, is the same traffic as T5 on the taxiways.
+- **Radar (shifts 1 to 8):** you are Arrival and, in shifts 4, 6, 7 and 8, Departure too. Guide airliners onto the runways, climb departures out through them, steer around storms, and keep everyone apart.
+- **Tower (shifts T1 to T5):** clear landings, fit take-offs between them, and let aircraft cross the take-off runway to reach their gates. Everyone taxies by themselves. T5 is the busiest hour, as in radar shift 8: the Mudik peak at Jakarta, with all three runways at about 76 movements an hour, and the midnight wave at Dubai.
+- **Ground (shifts G1 to G4):** approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself. G4 is the same traffic as T5 on the taxiways.
+
+The rules below are written for Jakarta's runways. What is different at Dubai has [its own section](#dubai).
 
 For entertainment only, not for navigation.
 
@@ -91,6 +93,21 @@ Every flight has a strip with buttons, as in the tower. You build every route yo
 - **Go-arounds:** too high at 4 NM, unstable, runway occupied at 1 NM, no Tower clearance by 1.5 NM, or on your instruction.
 - **Score:** landing or departure +100, a gap within 0.5 NM of the minimum up to +50, every 10 seconds after the flight's "Land by" or "Due" time −1 (every 20 seconds in shifts 3, 5, 7 and 8; shifts 3 and 7 give every arrival 2 minutes more, shift 8 three), each message beyond six per flight (twelve in shifts 3, 5, 7 and 8) −5, go-around −150, flight leaving the airspace −150, storm dealt with too late −50, separation lost −500.
 
+## Dubai
+
+Dubai has two runways, 12L/30R and 12R/30L, only 385 m apart, and the second threshold of each pair lies 1.9 km further on. The shifts teach the same things in the same order as Jakarta's, but the way DXB works. The rules are Jakarta's, except for these:
+
+- **Traffic:** about as many flights as at Jakarta in the early shifts and fewer at the peaks, but nearly half of them are heavy, against one in eight at Jakarta, and one in ten is an A380.
+- **One stream for two runways (shifts 2, 3, 5 and 8):** landings on 30L and 30R count as one final, with 3 NM between any two. Wake gaps are those of ICAO's enhanced wake separation: behind an A380, 5 NM for a smaller jet and 4 NM for a heavy; behind another heavy, 4 NM for a smaller jet. Traffic for 30R needs only 3 NM behind traffic for 30L, since it comes in above its wake, but not the other way round. That is Dubai's Approach Peak Offload. The strip under the map shows both finals as one row.
+- **Departures (shift 4):** they leave from 30R while arrivals land on 30L, or from 12R beside 12L. Tower clears a take-off while the next landing beside it is at least 2 NM out, or 4 NM on the same runway. Behind an A380 a smaller jet waits 140 seconds and a heavy 100; behind a heavy, a smaller jet waits 100. They climb to 4,000 ft until you steer them.
+- **Storms over the Gulf (shift 5):** as at Jakarta, on 30L and 30R.
+- **Morning fog (shift 6):** arrivals land on 12L, departures leave from 12R. A landing takes more than two minutes to report the runway clear, so leave 6 NM between landings, or the next one goes around at 1 NM. Tower holds take-offs until the next landing is at least 4 NM out.
+- **Sea breeze (shift 7):** at 25:00 the airport turns round, from 12L and 12R to 30L and 30R. Crews already cleared for 12L may land until 33:00. Tower keeps landings and take-offs in opposite directions apart as in Jakarta's shift 7.
+- **Midnight wave (shift 8):** twenty-four arrivals and twenty departures in about fifty minutes. 30R takes all take-offs, and landings too if you send them there, each of which costs Tower two or three take-offs.
+- **Burj Khalifa:** nobody goes below 4,000 ft within 3 NM of it.
+- **Tower:** a take-off from 30R needs the next landing on 30L at least 2 NM out, and the next one on 30R at least 3 NM. Only flydubai, at Terminal 2, crosses 30R; when landings are on 12L (T4), nearly everyone crosses 12R. In T2 the northern runway is being resurfaced, as in 2022, and in G1 the southern one, as in 2019.
+- **Ground:** Emirates uses Terminal 3, flydubai Terminal 2, everyone else Terminal 1. Departures from Terminals 1 and 3 go round the end of 12R/30L to reach 30R: west along Z or K, up L3 or L4, and back east along M. The suggested routes follow the one-way flow of Dubai's own taxi charts. Flydubai arrivals cross 30R at M10A, M5A or M2, where you say.
+
 ## Replay
 
 At the end of every shift, radar, Tower or Ground, the summary lists up to five moments to watch again: everything that cost points, worst first, then, if there are fewer than three of those, the closest calls.
@@ -98,7 +115,7 @@ At the end of every shift, radar, Tower or Ground, the summary lists up to five 
 | Position | Moments that cost points | Close calls |
 | --- | --- | --- |
 | Radar | Separation lost, go-arounds, flights that left the airspace, storms entered, late flights | Two aircraft within 1 NM of their minimum without the height to be apart; two in line on one final do not count, since a tight gap there is the aim |
-| Tower | Runway rules broken, runway incursions, go-arounds, late flights | Take-offs started with the next landing less than 1 NM outside the 3 NM rule |
+| Tower | Runway rules broken, runway incursions, go-arounds, late flights | Take-offs started with the next landing less than 1 NM outside the rule: 3 NM, or 2 NM for the runway beside it at Dubai |
 | Ground | Nose-to-nose meetings that needed a tug, late flights | Warnings of a nose-to-nose meeting that never became one |
 
 A late flight's moment is when its clock ran out, so the replay shows where it was stuck. Watch plays the shift again from its start with your own messages, fast up to 45 seconds before the moment, then at 2× until the moment itself, where it pauses. The map keeps the aircraft in view and rings them; a pair is joined by a line with the distance between them, and on the radar the height too. A box under the map, in place of the final approach strip and side view or the runway board, says what happened, how close it was and your last message to them before it. Press a speed to see what happened next. Nothing can be sent during a replay.
@@ -106,11 +123,13 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 ## Folders
 
 - `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
-- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board.
-- `data`: airport, aircraft and scenario files.
-- `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap.
+- `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board. `places.ts` lists the airports to choose from, each with its files and shifts. `planes.ts` holds the shape of each aircraft type from above: small icons show it with larger engines and propellers, and its flaps, windows and fin come up as you zoom in.
+- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code.
+- `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap. Both take the airport's folder name, and say at the top how to get their input.
 
 ## Where the data comes from
+
+Jakarta:
 
 | Data | Source | Notes |
 | --- | --- | --- |
@@ -123,6 +142,7 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 | A320 speeds and rates | OpenAP kinematic set (LGPL) | Rounded; measured from real flights |
 | Turning points on each route | Invented | Replace with published arrival fixes from the AIP |
 | Other aircraft types | Game plan | Approximate; not yet checked against a published set |
+| Aircraft shapes | Top views in the planning documents of [Airbus](https://aircraft.airbus.com/en/customer-care/fleet-wide-care/airport-operations-and-aircraft-characteristics/aircraft-characteristics) and [Boeing](https://www.boeing.com/commercial/airports/plan-manuals), and [ATR's fact sheet](https://www.atr-aircraft.com/wp-content/uploads/2020/07/Factsheets_-_ATR_72-600.pdf) | Measured by hand and simplified |
 | Minimum altitudes over terrain | Simplified for the game | Two circles, around Mt Pangrango and Mt Salak |
 | Departure exits, climb and handoff limits, the 4 NM link between 25R and 24 (07L and 06 the other way), the 4 NM a landing on the same runway must be out | Game values, using the real beacons | Replace the exits with published departure routes from the AIP |
 | Shift 7's wind change: when it comes, how long crews may still land with a tailwind, the 15 NM Tower keeps between a take-off and a landing the other way | Game values | |
@@ -130,3 +150,19 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 | 45 NM entry points, missed approach turns | Invented | Replace from the AIP |
 | Runway 24 and 06 approaches | Game plan: no ILS on 06/24 | Flown visually; the 10 NM sighting distance is a game value |
 | 07R approach | Game plan: ILS, as on 25L; missed approach turns right, away from 06 | Check against the AIP |
+
+Dubai:
+
+| Data | Source | Notes |
+| --- | --- | --- |
+| Runway ends, displaced thresholds, lengths, elevations | UAE AIP, AD 2 OMDB, AIRAC 12/2026 | Cross-checked with OurAirports |
+| Fixes where arrivals come in and departures leave, callsigns, missed approach turns, first climb to 4,000 ft | UAE AIP, AD 2 OMDB and ENR | Arrivals appear a little further out than the AIP's own routes begin |
+| Wake gaps and seconds between take-offs | UAE AIP: ICAO's enhanced wake separation | Grouped as A380, other heavies and the rest; 90 seconds at least |
+| Minimum altitudes over terrain | UAE AIP minimum altitude chart | The circle round the Burj Khalifa is as published, the one for the Hajar Mountains is simplified |
+| Usual direction on each taxiway | UAE AIP taxi route charts | |
+| Taxiways, aprons, terminals, stands, holding points, coastline | © OpenStreetMap contributors | Open Database Licence, as for Jakarta |
+| Landing on 30R above the wake of 30L | Dubai's Approach Peak Offload | That it takes the wake gap down to 3 NM is a game value |
+| 2 NM and 4 NM before a take-off, fog times and gaps, wind change, time allowances | Game values | |
+| Flights an hour, aircraft types and airlines | Game values, checked against [the airport's slot coordinator](https://www.acl-uk.org/wp-content/uploads/2025/05/W25ScheduleCoordinationPackV1.0-1.pdf) | The real runways are limited to 40 to 66 movements an hour. In summer 2025, 49% of flights were wide-bodies and 12.5% of the A380's size |
+| Which airline uses which terminal | Game values | Approximate |
+| A350 | Approximate, as the other types | Not yet checked against a published set |

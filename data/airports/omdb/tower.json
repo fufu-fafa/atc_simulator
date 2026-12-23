@@ -1,0 +1,12 @@
+{
+  "note": "Terminals: Emirates uses 3, flydubai 2, everyone else 1. The seconds between take-offs are ICAO's enhanced wake separation, which Dubai uses, with 90 seconds as the least. linkedNm: a take-off from 30R waits for a landing on 30L inside 2 NM (12R for 12L), since the runways are only 385 m apart. The 3 NM on one runway and the allowances are game values, as at CGK. Crossings are the taxiways arrivals may use to get over the other runway; an empty name is the way round its end.",
+  "terminals": { "T3": ["UAE"], "T2": ["FDB"], "T1": ["AIC", "IGO", "BAW", "DLH", "THY", "ETH", "KAC", "GFA", "PIA", "OMA", "MSR", "SVA", "QTR", "SIA", "CPA", "KLM"] },
+  "views": { "30L": [-2600, 3800, -2350, 1800], "30R": [-2600, 3800, -2350, 1800], "12L": [-2600, 3800, -2350, 1800], "12R": [-2600, 3800, -2350, 1800] },
+  "finalNm": 12,
+  "takeOffNm": 3,
+  "linkedNm": 2,
+  "slowKt": 60,
+  "afterSeconds": { "M": { "M": 90, "H": 90, "J": 90 }, "H": { "M": 100, "H": 90, "J": 90 }, "J": { "M": 140, "H": 100, "J": 90 } },
+  "crossings": { "30L": ["M10A", "M5A", "M2"], "12L": ["", "M10B", "M13B", "M14B", "M15B"], "30R": [""], "12R": [""] },
+  "allowance": { "landedS": 180, "readyS": 240, "taxiInS": 150, "taxiOutS": 150 }
+}

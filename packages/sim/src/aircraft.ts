@@ -11,7 +11,7 @@ export type Phase = 'takeoff' | 'vectors' | 'localizer' | 'glide' | 'flare' | 'r
 
 /** A point to fly to. With a hold, the aircraft then circles it: right turns, one minute out. */
 export interface Direct { name: string; x: number; y: number; hold?: { inbound: number | null; leg: 'to' | 'out'; seconds: number } }
-export type GoAroundReason = 'too high on final' | 'not stable on final' | 'runway still occupied' | 'no landing clearance' | 'tailwind too strong' | 'as instructed';
+export type GoAroundReason = 'too high on final' | 'not stable on final' | 'runway still occupied' | 'runway not reported clear' | 'no landing clearance' | 'tailwind too strong' | 'as instructed';
 
 export interface Aircraft {
   callsign: string; perf: Performance; pos: Point; altitude: number; ias: number; heading: number; bank: number; vs: number;
@@ -38,7 +38,7 @@ export function windAt(w: Wind, altFt: number) {
   const k = clamp(altFt / 10000, 0, 1.5);
   return { from: w.surface[0] + turn(w.surface[0], w.at10000[0]) * Math.min(k, 1), kt: w.surface[1] + (w.at10000[1] - w.surface[1]) * k };
 }
-/** Speed the crew flies once cleared for the approach: 180 kt by 8 NM and 150 kt by 4 NM, as CGK asks. */
+/** Speed the crew flies once cleared for the approach: 180 kt by 8 NM and 150 kt by 4 NM, as CGK asks and close to what Dubai does. */
 const finalSpeed = (along: number, p: Performance) => along > 10.7 ? 210 : along > 6.3 ? 180 : along > 4 ? 150 : p.approachKt;
 
 export function stepAircraft(a: Aircraft, airport: Airport, wind: Wind, dt: number, realistic = false): AircraftEvent[] {

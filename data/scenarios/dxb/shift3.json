@@ -1,0 +1,28 @@
+{
+  "id": "3",
+  "name": "Heavy evening",
+  "teaches": "Wake gaps when most aircraft are heavy",
+  "brief": [
+    "Land sixteen aircraft on 30L and 30R, most of them heavy and three of them A380s.",
+    "The strip under the map shows both finals as one line, with each gap and the gap needed: 3 NM, or 4 to 5 behind a larger aircraft.",
+    "Send a smaller jet that follows a heavy to 30R, and bring the heavies in one behind another: between two of them 3 NM is enough, or 4 behind an A380.",
+    "Each flight gets twelve messages before they cost points, and 2 minutes more to land. Late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["30L", "30R"],
+  "wind": {"surface": [300, 12], "at10000": [290, 24]},
+  "perHour": 24,
+  "flights": 16,
+  "seed": 3,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "include": ["A388", "A388", "A388"],
+  "extraMinutes": 2,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "mix": [
+    {"type": "B738", "weight": 3, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 2, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]},
+    {"type": "B77W", "weight": 4, "airlines": ["UAE"]},
+    {"type": "A359", "weight": 2, "airlines": ["UAE", "QTR", "SIA", "ETH"]},
+    {"type": "A333", "weight": 1, "airlines": ["THY", "DLH", "SVA", "CPA"]}
+  ]
+}

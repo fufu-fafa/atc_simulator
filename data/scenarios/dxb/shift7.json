@@ -1,0 +1,31 @@
+{
+  "id": "7",
+  "name": "Sea breeze",
+  "teaches": "Turning the whole airport around mid-shift",
+  "brief": [
+    "On most mornings the land breeze gives way to a wind from the sea, and Dubai turns round. Land fourteen aircraft and climb twelve departures out, three A380s among them: first towards the south-east, then towards the north-west.",
+    "Until 25:00, land on 12L and take off from 12R. From 25:00, 30L takes landings and 30R take-offs, and 12L takes no new approach clearances. Crews already cleared for it may still land until 33:00; after that the tailwind is too strong and they go around.",
+    "12R and 30L are one runway, and so are 12L and 30R. Tower holds a take-off while a landing the other way is cleared and within 15 NM, so leave a gap in the arrivals around the change.",
+    "After the change, traffic from the east has the short way in and traffic from the north-west flies past the airport first. Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["12L"],
+  "wind": {"surface": [120, 6], "at10000": [250, 10]},
+  "perHour": 18,
+  "flights": 14,
+  "seed": 7,
+  "entries": {"northwest": 4, "southwest": 1, "north": 1, "east": 4},
+  "include": ["A388", "A388"],
+  "minutes": {"northwest": 14, "southwest": 17, "north": 16, "east": 21},
+  "exitMinutes": {"west": 11, "north": 10, "east": 10, "southeast": 10, "south": 11},
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["FDB"]},
+    {"type": "A320", "weight": 3, "airlines": ["IGO", "AIC", "SVA", "GFA", "KAC"]},
+    {"type": "B77W", "weight": 3, "airlines": ["UAE"]},
+    {"type": "A359", "weight": 1, "airlines": ["UAE", "QTR", "SIA", "ETH"]}
+  ],
+  "extraMinutes": 2,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "departures": {"runway": "12R", "perHour": 18, "flights": 12, "exits": {"west": 4, "north": 1, "east": 2, "southeast": 3, "south": 1}, "include": ["A388"]},
+  "change": {"at": 1500, "graceS": 480, "turnS": 300, "wind": {"surface": [320, 12], "at10000": [300, 14]}, "runways": ["30L"], "departures": "30R", "minutes": {"northwest": 20, "southwest": 18, "north": 14, "east": 14}, "exitMinutes": {"west": 10, "north": 10, "east": 11, "southeast": 11, "south": 11}}
+}

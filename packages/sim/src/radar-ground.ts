@@ -1,18 +1,18 @@
 // The ground traffic of a radar shift: arrivals taxi to a gate, departures taxi out and line up. It only follows the shift and never changes it, so scores and replays stay the same.
-import { approachFrame, otherEnd } from './airport';
+import { otherEnd, pastStart } from './airport';
 import { copyAircraft } from './aircraft';
 import { clamp, NM_M, type Point } from './geo';
 import { secondsBetween, type GroundNet } from './ground';
 import { onGround } from './rules';
 import type { Flight, Shift } from './shift';
-import { openGates, Tower, type TowerFlight, type TowerPlan, type TowerRules } from './tower';
+import { openGates, terminalOf, Tower, type TowerFlight, type TowerPlan, type TowerRules } from './tower';
 import { allRunways, type Departure, type Plan } from './traffic';
 
 /** EARLY: departures reach the runway this many seconds before they are ready, so the first in line has time to line up. EARLY_MIXED: the same for a runway that also takes landings, whose arrivals leave it onto the departures' taxiways and hold them up. SPARE: seconds kept between a crossing and the next take-off. A take-off rolls from where it lined up, about 100 m from where the shift starts it. Once it is fast, from HOLD seconds on, that difference fades away over BLEND seconds. */
 const EARLY = 240, EARLY_MIXED = 300, SPARE = 20, HOLD = 15, BLEND = 20;
 /** How long before a runway opens after a change the first departure may line up on it. */
 const LINE_UP_EARLY = 30;
-const planOf = (p: Plan, runway: string, arriving: boolean, rules: TowerRules): TowerPlan => ({ at: p.at, callsign: p.callsign, spoken: p.spoken, type: p.type, runway, arriving, gate: '', terminal: Object.keys(rules.terminals).find(t => rules.terminals[t].includes(p.callsign.slice(0, 3))) ?? 'T3' });
+const planOf = (p: Plan, runway: string, arriving: boolean, rules: TowerRules): TowerPlan => ({ at: p.at, callsign: p.callsign, spoken: p.spoken, type: p.type, runway, arriving, gate: '', terminal: terminalOf(rules, p.callsign.slice(0, 3)) });
 
 /** A departure, with how many seconds early it should reach the runway. */
 type RadarPlan = TowerPlan & { early: number };
@@ -31,7 +31,7 @@ export class RadarGround extends Tower {
   /** Departures start at a gate and wait at whichever holding point has fewer before them, as in the tower, so the next one in the shift's order can always get past; heavy ones take the full runway. */
   protected override planDeparture(p: TowerPlan, queued: Record<string, number>) {
     const list = openGates(this.net.gates([p.runway]), this.parked, p.type, p.terminal, this.fleet), gate = list[Math.floor(this.rnd() * list.length)]?.id; if (!gate) return;
-    const ways = this.net.entries(p.runway).flatMap((e, i) => { const path = (this.fleet[p.type].wake === 'M' || !i) && this.net.depart(p.runway, gate, e.way, this.fleet[p.type].lengthM / 2); return path ? [path] : []; }).sort((a, b) => (queued[a.names.at(-1)!] ?? 0) - (queued[b.names.at(-1)!] ?? 0)), path = ways[0]; if (!path) return; queued[path.names.at(-1)!] = (queued[path.names.at(-1)!] ?? 0) + 1;
+    const ways = this.net.waysOut(p.runway, gate, this.fleet[p.type].lengthM / 2, this.fleet[p.type].wake !== 'M').sort((a, b) => (queued[a.names.at(-1)!] ?? 0) - (queued[b.names.at(-1)!] ?? 0)), path = ways[0]; if (!path) return; queued[path.names.at(-1)!] = (queued[path.names.at(-1)!] ?? 0) + 1;
     this.coming.push({ start: p.at - secondsBetween(path, 0, path.strips[0].hold) - (p as RadarPlan).early, plan: { ...p, gate }, path, point: path.names.at(-1)! }); this.parked.push({ callsign: p.callsign, type: p.type, gate, until: Infinity });
   }
 
@@ -79,7 +79,7 @@ export class RadarGround extends Tower {
   }
   /** Is a take-off still near the start of the runway? */
   private rolling(f: TowerFlight) { return !!this.shift?.flights.some(o => o.exit && o.runway === f.plan.runway && onGround(o.a) && this.beyond(o, f.plan.runway) < 500); }
-  private beyond(o: Flight, runway: string) { return -approachFrame(this.airport.ends[runway], o.a.pos).along * NM_M; }
+  private beyond(o: Flight, runway: string) { return pastStart(this.airport.ends[runway], o.a.pos); }
   /** Nobody is taking off towards it, from either end of the runway, and it will be across before the next one can. */
   private mayCross(f: TowerFlight) {
     const r = this.ahead(f), m = f.mover!; if (!r) return false; const at = this.pastAt(m.path, (r.s0 + r.s1) / 2, r.runway);
