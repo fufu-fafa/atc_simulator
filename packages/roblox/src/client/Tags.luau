@@ -9,10 +9,11 @@ local Ui = require(script.Parent.Ui)
 
 local Tags = {}
 
+--- parent: the PlayerGui itself, not a folder in it. Roblox empties those when a player starts again.
 function Tags.new(parent: Instance)
-	local holder, tags = Ui.make("Folder", { Name = "Tags" }, parent), {}
+	local tags = {}
 	local function meet(p: Player)
-		local gui = Ui.make("BillboardGui", { Name = p.Name, Size = UDim2.fromOffset(240, 40), StudsOffsetWorldSpace = Vector3.new(0, 1.9, 0), MaxDistance = 90, LightInfluence = 0, Enabled = false, ResetOnSpawn = false }, holder)
+		local gui = Ui.make("BillboardGui", { Name = "Tag", Size = UDim2.fromOffset(240, 40), StudsOffsetWorldSpace = Vector3.new(0, 1.9, 0), MaxDistance = 90, LightInfluence = 0, Enabled = false, ResetOnSpawn = false }, parent)
 		tags[p] = gui
 		local function line(y: number, size: number, font: Font)
 			return Ui.make("TextLabel", { Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, size + 4), TextSize = size, FontFace = font, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.55, TextTruncate = Enum.TextTruncate.AtEnd }, gui)

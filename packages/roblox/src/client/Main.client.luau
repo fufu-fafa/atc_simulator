@@ -386,9 +386,9 @@ walk:cover("Climbing the tower…")
 local crewed = team.board:GetAttribute("Host") ~= nil
 local crewBar = crewed and CrewBar.new(team.board, remotes:WaitForChild("Crew"))
 
-local holder = Ui.make("Folder", { Name = "Screens" }, playerGui)
+-- The screens hang in the PlayerGui itself. Roblox empties the folders in there when a player starts again, and nobody would build them anew.
 for _, d in TowerModel.DESKS do
-	consoles[d.id] = Console.new(screens[d.id], d.id, d.color, view(d.id), holder, {
+	consoles[d.id] = Console.new(screens[d.id], d.id, d.color, view(d.id), playerGui, {
 		state = function()
 			return state
 		end,
@@ -446,7 +446,7 @@ for _, d in TowerModel.DESKS do
 		end,
 	})
 end
-local boards = Boards.new(tower, view, holder)
+local boards = Boards.new(tower, view, playerGui)
 Tags.new(playerGui)
 sounds:set("on")
 

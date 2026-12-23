@@ -82,8 +82,7 @@ task.spawn(function()
 end)
 
 -- The crew rooms.
-local holder = Ui.make("Folder", { Name = "Signs" }, playerGui)
-local signs, doors = Signs.new(terminal, holder), Doors.new(terminal)
+local signs, doors = Signs.new(terminal, playerGui), Doors.new(terminal)
 Tags.new(playerGui)
 local chooser
 local panel = Panel.new(gui, { tell = tell, choose = function()
