@@ -17,7 +17,7 @@ import shift6 from '../../../data/scenarios/shift6.json';
 import shift7 from '../../../data/scenarios/shift7.json';
 import shift8 from '../../../data/scenarios/shift8.json';
 import { playShift } from './bot';
-import { approachFrame, check, distance, findAlerts, fromFrame, loadAirport, makeDepartures, makeTraffic, parseCommand, Shift, stepAircraft, TICK, turn, wakeGap, windOf, type Aircraft, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData } from '../src';
+import { approachFrame, bearing, check, distance, findAlerts, fromFrame, loadAirport, makeDepartures, makeTraffic, parseCommand, Shift, stepAircraft, TICK, turn, wakeGap, wayOut, windOf, type Aircraft, type Arrival, type Departure, type Fleet, type Instruction, type ShiftData } from '../src';
 
 const airport = loadAirport(airportData, arrivals), fleet: Fleet = { A320: a320, B738: b738, AT76: at76, A333: a333, B77W: b77w, A388: a388 }, shifts = [shift1, shift2, shift3, shift4, shift5, shift6, shift7, shift8] as unknown as ShiftData[], calm = { surface: [0, 0], at10000: [0, 0] };
 const traffic = (s: ShiftData, seed = s.seed) => makeTraffic(s, airport, fleet, airlines, seed);
@@ -137,6 +137,10 @@ describe('departures', () => {
     const s = alone(); run(s, 60); s.command('LNI620', [{ control: true }]); run(s, 7); expect(heard(s)).toContain('not 25 miles out yet'); const a = off(s)!.a;
     Object.assign(a, { pos: { x: -32, y: 18 }, altitude: 8000 }); a.cleared.altitude = 8000; a.cleared.heading = a.heading = 120; run(s, 2); s.command('LNI620', [{ control: true }]); run(s, 7); expect(heard(s)).toContain('still below 10,000 feet');
     a.altitude = a.cleared.altitude = 12000; run(s, 1); expect(s.notReady(off(s)!)).toContain('not flying towards Lampung'); s.command('LNI620', [{ direct: 'TKG' }]); run(s, 200); expect(heard(s)).toContain('ready for Control'); s.command('LNI620', [{ control: true }]); run(s, 7); expect(off(s)).toBeUndefined(); expect(s.score.departed).toEqual({ count: 1, points: 100 }); expect(s.over).toBe('complete'); });
+  it('count once, even if they are told to contact Control twice', () => {
+    const s = alone(); run(s, 60); const f = off(s)!, a = f.a; Object.assign(a, { pos: { x: -32, y: 18 }, altitude: 12000 }); a.cleared.altitude = 12000; a.cleared.heading = a.heading = bearing(a.pos, wayOut(airport, f.exit!)); run(s, 2); expect(s.notReady(f)).toBeNull();
+    s.command('LNI620', [{ control: true }]); s.command('LNI620', [{ control: true }]); f.queue[1].at = f.queue[0].at; run(s, 10); expect(off(s)).toBeUndefined(); expect(s.score.departed.count).toBe(1);
+  });
   it('refuse an approach and Tower, and arrivals refuse Control', () => { const s = open(9, [dep()]); run(s, 60); s.command('LNI620', [{ approach: '24' }, { tower: true }]); s.command('GIA412', [{ control: true }]); run(s, 7); expect(heard(s)).toContain('we are departing'); expect(heard(s)).toContain('we have just left them'); expect(heard(s)).toContain('we are landing here'); });
   it('are the same for the same seed, and share no flight number with an arrival', () => { expect(leaving(shifts[3])).toEqual(leaving(shifts[3])); expect(leaving(shifts[1])).toEqual([]); for (let seed = 1; seed <= 30; seed++) { const all = [...traffic(shifts[3], seed), ...leaving(shifts[3], seed)]; expect(new Set(all.map(p => p.callsign.slice(3))).size).toBe(20); } });
 });

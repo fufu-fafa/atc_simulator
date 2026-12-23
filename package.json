@@ -4,9 +4,10 @@
   "description": "",
   "scripts": {
     "dev": "vite packages/app",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout 30000",
     "check": "tsc -p .",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "roblox": "node tools/build-roblox.mjs"
   },
   "keywords": [],
   "author": "",

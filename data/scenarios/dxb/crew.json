@@ -1,0 +1,122 @@
+{
+  "1": {
+    "waiting": 2,
+    "landing": 2,
+    "departures": {
+      "runway": "30R",
+      "perHour": 12,
+      "flights": 8,
+      "exits": {
+        "west": 4,
+        "north": 1,
+        "east": 2,
+        "southeast": 3,
+        "south": 1
+      }
+    },
+    "brief": [
+      "Eight landings on 30L, two of them on final already, and eight departures from 30R. Turn each arrival onto final, then send it to Tower.",
+      "A take-off from 30R waits while a landing on 30L is inside 2 NM. flydubai's arrivals cross 30R to reach Terminal 2.",
+      "Push the departures back and bring them to 30R. flydubai parks on the far side of 30R, everyone else beside 30L."
+    ]
+  },
+  "2": {
+    "waiting": 2,
+    "landing": 3,
+    "departures": {
+      "runway": "30R",
+      "perHour": 15,
+      "flights": 10,
+      "exits": {
+        "west": 4,
+        "north": 1,
+        "east": 2,
+        "southeast": 3,
+        "south": 1
+      }
+    },
+    "brief": [
+      "Two runways, but one final. Send an arrival to 30R where that saves a long gap behind a heavy.",
+      "Landings come on both runways, and take-offs go from 30R in between. Look at both finals before you clear one.",
+      "Some arrivals leave 30R instead of 30L. Give each its route at once, or it blocks the exit for the next one."
+    ]
+  },
+  "3": {
+    "waiting": 3,
+    "landing": 3,
+    "departures": {
+      "runway": "30R",
+      "perHour": 18,
+      "flights": 12,
+      "exits": {
+        "west": 4,
+        "north": 1,
+        "east": 2,
+        "southeast": 3,
+        "south": 1
+      }
+    },
+    "brief": [
+      "Eighteen arrivals, most of them heavy, on one final. Twelve departures climb out ahead of them.",
+      "Twelve departures from 30R, many of them heavy: the one behind waits longer. Use that time for crossings.",
+      "Heavy aircraft need the full runway and wide taxiways. Plan who goes first before you push anyone back."
+    ]
+  },
+  "4": {
+    "waiting": 3,
+    "landing": 2,
+    "brief": [
+      "Twelve landings on 30L close 30R for a while each. Leave about 4 NM between them, and 5 behind the A380.",
+      "Ten departures go from 30R while twelve aircraft land on 30L. After the A380 a smaller jet waits 140 seconds.",
+      "Have the next departure ready at 30R whenever a gap comes, and keep room for the arrivals that cross."
+    ]
+  },
+  "5": {
+    "waiting": 3,
+    "landing": 3,
+    "departures": {
+      "runway": "30R",
+      "perHour": 16,
+      "flights": 10,
+      "exits": {
+        "west": 4,
+        "north": 1,
+        "east": 2,
+        "southeast": 3,
+        "south": 1
+      }
+    },
+    "brief": [
+      "Storms drift in from the Gulf. Steer everyone round them, departures too, and expect uneven gaps on final.",
+      "The storms make landings come in bunches. Be ready when there is a gap: a take-off or a crossing is waiting.",
+      "When landings bunch up, the taxiways fill up as well. Give each arrival its route as soon as it leaves the runway."
+    ]
+  },
+  "6": {
+    "waiting": 2,
+    "landing": 2,
+    "brief": [
+      "Morning fog, and traffic lands the other way, on 12L. Leave 6 NM or more between landings.",
+      "In fog a landing reports its runway clear only after more than two minutes, and take-offs from 12R wait while a landing is inside 4 NM.",
+      "Departures go to 12R. The Emirates arrivals from 12L cross it on their way to Terminal 3."
+    ]
+  },
+  "7": {
+    "waiting": 2,
+    "landing": 3,
+    "brief": [
+      "The sea breeze turns the wind round after 25 minutes. From then on arrivals land from the other side, on 30L.",
+      "After the change take-offs are from 30R. Old landings and new take-offs must never meet, so wait until the runway is really free.",
+      "Departures that push back shortly before the change already go to 30R, at the other end. Taxiing traffic turns round with them."
+    ]
+  },
+  "8": {
+    "waiting": 4,
+    "landing": 3,
+    "brief": [
+      "Twenty-six long-haul arrivals on one final while twenty departures climb out. Tell each other what you need.",
+      "Twenty departures from 30R between the landings on 30L, and ten arrivals that have to cross. Every gap counts.",
+      "Up to ten aircraft taxi at the same time, many of them heavy. Lead the two streams past each other."
+    ]
+  }
+}

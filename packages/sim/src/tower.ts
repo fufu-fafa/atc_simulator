@@ -24,8 +24,9 @@ export interface TowerFlight {
   /** What the player has cleared, from the moment it is sent, and what the crew already acts on. */ told: Set<Told>; acts: Set<Told>;
   /** Name of the holding point or crossing it uses. */ point: string; /** Shift time its stage began. */ since: number; messages: number; queue: { at: number; instructions: FieldInstruction[] }[];
   /** In a Ground shift: what it asks for, the route it has been told but not started, and whether it is in line for its runway. */ asks: 'push' | 'taxi' | null; want: Route | null; reached: boolean;
+  /** In a crew's shift: on final, but not handed over yet. */ early?: boolean;
 }
-export interface TowerLoss { time: number; text: string }
+export interface TowerLoss { time: number; text: string; /** In a crew's shift: whose it is. */ desk?: 'tower' | 'ground' }
 
 const KT = 0.514444, REPLY = 6, LINE_UP_S = 6, /** From the threshold until a landing has slowed down enough for a take-off beside it. */ SLOWED_S = 40, /** Already cleared for take-off, crews start to roll this far before the end of the line-up. */ ROLLING_M = 25;
 const inNm = (p: Point): Point => ({ x: p.x / NM_M, y: p.y / NM_M });
@@ -68,7 +69,7 @@ export class Tower extends Session<FieldInstruction> {
   /** Aircraft standing at a gate: departures that have not called yet and arrivals that are done. */
   parked: { callsign: string; type: string; gate: string; until: number }[] = [];
   protected coming: { start: number; plan: TowerPlan; path?: Path; point?: string }[] = [];
-  /** Is the player Ground? Then Tower's side of things runs without them. */ get ground() { return false; }
+  /** Is the player Ground? Then Tower's side of things runs without them. */ get ground() { return false; } /** Does it run by itself now? */ protected get auto() { return this.ground; }
   protected rnd: () => number; protected lastOff = new Map<string, { f: TowerFlight; at: number }>(); protected seen = new Set<string>(); protected finalSeconds = new Map<string, number>();
   /** For the replay: what cost points, the take-offs that came close to the next landing, and the last thing said to each flight. */ protected events: Moment[] = []; protected closeCalls: Moment[] = []; private said = new Map<string, string>();
 
@@ -110,13 +111,19 @@ export class Tower extends Session<FieldInstruction> {
   /** How far out the next landing on `lands` must be for a take-off from this runway. */
   needNm(runway: string, lands: string | null) { return lands === runway ? this.rules.takeOffNm : this.rules.linkedNm ?? this.rules.takeOffNm; }
 
-  /** Returns why the message could not be sent, or null once it is on the radio. In relaxed mode a clearance that would break a rule is held back too. */
-  command(callsign: string, instructions: FieldInstruction[]): string | null {
+  /** Why this message cannot be sent now, or null when it can. In relaxed mode a clearance that would break a rule is held back too. */
+  refuses(callsign: string, instructions: FieldInstruction[]): string | null {
     const f = this.find(callsign); if (!f) return `${callsign} is not with you.`; if (this.over) return 'The shift is over.'; if (!instructions.length) return 'Nothing to send.';
-    for (const i of instructions) { const no = this.cannot(f, i, instructions) ?? (this.realistic ? null : this.rule(f, i)); if (no) return no; }
-    this.playerLog.push({ tick: this.ticks, callsign, instructions }); f.messages++; if (f.messages > FREE_MESSAGES) this.add('commands', POINTS.extraCommand);
-    this.send(f, instructions); const l = this.log.at(-1); if (l?.callsign === callsign) this.said.set(callsign, l.text.slice(l.text.indexOf(', ') + 2).replace(/\.$/, '')); return null;
+    for (const i of instructions) { const no = this.cannot(f, i, instructions) ?? (this.realistic ? null : this.rule(f, i)); if (no) return no; } return null;
   }
+  /** Returns why the message could not be sent, or null once it is on the radio. */
+  command(callsign: string, instructions: FieldInstruction[]): string | null {
+    const no = this.refuses(callsign, instructions), f = this.find(callsign); if (no || !f) return no;
+    this.playerLog.push({ tick: this.ticks, callsign, instructions }); f.messages++; if (f.messages > FREE_MESSAGES) this.add('commands', POINTS.extraCommand);
+    this.send(f, instructions); const l = this.newest; if (l?.callsign === callsign) this.said.set(callsign, l.text.slice(l.text.indexOf(', ') + 2).replace(/\.$/, '')); return null;
+  }
+  /** The last line on the frequency that was just used. */
+  protected get newest(): ShiftLine | undefined { return this.log.at(-1); }
   /** The moments for the replay at the end: what cost points, worst first, then the closest calls. */
   get moments() { return pickMoments(this.events, [...this.closeCalls, ...this.stillClose()]); }
   /** Close calls still going on. */
@@ -129,9 +136,9 @@ export class Tower extends Session<FieldInstruction> {
     for (const i of instructions) { if ('holdPosition' in i) f.told.clear(); for (const k of ['land', 'cross', 'lineUp', 'takeOff'] as const) if (k in i) f.told.add(k); if ('takeOff' in i) f.told.add('lineUp'); }
     this.radio('Tower', `${f.plan.spoken}, ${instructions.map(i => this.phrase(f, i)).join(', ')}.`, f.a.callsign); this.enqueue(f, instructions);
   }
-  protected enqueue(f: TowerFlight, instructions: FieldInstruction[]) { f.queue.push({ at: Math.max(this.time + 2 + this.rnd() * (REPLY - 2), f.queue.at(-1)?.at ?? 0), instructions }); }
+  protected enqueue(f: TowerFlight, instructions: FieldInstruction[]) { f.queue.push({ at: Math.max(this.time + 2 + this.rnd() * (REPLY - 2), f.queue.at(-1)?.at ?? -Infinity), instructions }); }
   /** Tower's own frequency. Ground does not hear it. */
-  protected radio(from: ShiftLine['from'], text: string, callsign: string) { this.write(from, text, callsign); }
+  protected radio(from: ShiftLine['from'], text: string, callsign?: string) { this.write(from, text, callsign); }
   /** Why this crew could not do it at all, whatever the traffic. */
   cannot(f: TowerFlight, i: FieldInstruction, _with: FieldInstruction[] = []): string | null {
     const id = f.a.callsign, waits = f.stage === 'holding', dep = !f.plan.arriving;
@@ -159,7 +166,7 @@ export class Tower extends Session<FieldInstruction> {
     for (const o of this.flights) { if (o === f) continue; const id = o.a.callsign;
       if (o.plan.runway === rw && !o.plan.arriving && (o.stage === 'lining up' || o.stage === 'lined up' || o.stage === 'holding' && o.told.has('lineUp'))) return `${id} is ${o.stage === 'lined up' ? 'on the runway' : 'lining up'}.`;
       if (o.plan.runway === rw && (o.stage === 'rolling' || o.stage === 'landing') && this.past(o, rw) < at + 60) return `${id} has not passed it yet.`; }
-    const next = this.final(rw)[0]; if (next) { const when = this.freeBeside(rw, Math.max(REPLY + this.toLineUp(f), this.freeIn(f)) + extra), gap = this.out(next) - when * next.a.groundSpeed / 3600; if (gap < this.rules.takeOffNm) return `${next.a.callsign} lands too soon.`; }
+    const next = this.final(rw)[0]; if (next) { const when = this.freeBeside(rw, Math.max(REPLY + this.toLineUp(f), this.freeIn(f)) + extra), gap = this.out(next) - when * next.a.groundSpeed / 3600; if (gap < this.needNm(rw, rw)) return `${next.a.callsign} lands too soon.`; }
     return null;
   }
   /** The first moment from this one on, in seconds from now, when no landing on the runway beside holds up a take-off. */
@@ -287,9 +294,9 @@ export class Tower extends Session<FieldInstruction> {
   }
   protected roll(f: TowerFlight) {
     const a = f.a, rw = f.plan.runway, broken = this.takeOffRule(f, 0, 3, 0.2); // a little less than the rule, since crews take a moment longer or shorter
-    const careful = !this.realistic || this.ground; if (broken && careful) { f.told.delete('takeOff'); f.acts.delete('takeOff'); this.radio('pilot', `${f.plan.spoken}, holding position, ${broken.replace(/\.$/, '')}.`, a.callsign); return; }
+    const careful = !this.realistic || this.auto; if (broken && careful) { f.told.delete('takeOff'); f.acts.delete('takeOff'); this.radio('pilot', `${f.plan.spoken}, holding position, ${broken.replace(/\.$/, '')}.`, a.callsign); return; }
     if (broken) this.lose(`${a.callsign} started its take-off too early: ${broken}`, `off ${a.callsign}`, [a.callsign, ...(broken.match(/\b[A-Z]{3}\d+\b/g) ?? [])], `${a.callsign} started its take-off too early`);
-    else if (!this.ground) this.closeTakeOff(f);
+    else if (!this.auto) this.closeTakeOff(f);
     const v = f.mover!.v / KT; this.traffic.remove(f.mover!); f.mover = undefined; f.stage = 'rolling'; f.since = this.time; this.lastOff.set(rw, { f, at: this.time }); a.phase = 'takeoff'; a.groundSpeed = a.ias = v; a.heading = a.track = this.airport.ends[rw].course; a.takeoff = { runway: rw, seconds: 90 }; a.cleared.heading = a.heading;
   }
 
@@ -321,8 +328,10 @@ export class Tower extends Session<FieldInstruction> {
       if (f.stage === 'around' && this.time - f.since > 75) this.again(f);
       f.paused = this.blocked(f); if (f.paused) f.due++;
     }
-    this.incursions(); if (!this.over && !this.coming.length && !this.flights.length) this.over = 'complete';
+    this.incursions(); if (!this.over && this.empty) this.over = 'complete';
   }
+  /** Is there nothing left to do? */
+  protected get empty() { return !this.coming.length && !this.flights.length; }
   /** Is it at its runway, but could not be cleared for take-off now without breaking a rule? Then waiting is not the player's fault. */
   protected blocked(f: TowerFlight) { return !f.plan.arriving && f.due < Infinity && ['holding', 'lining up', 'lined up'].includes(f.stage) && !f.told.has('takeOff') && !!this.rule(f, { takeOff: true }); }
   /** Arrival takes a missed approach back and brings it round again, into the next gap that is long enough. */

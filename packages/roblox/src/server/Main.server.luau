@@ -1,0 +1,224 @@
+--!nocheck
+-- The server's part: the tower itself, who sits where, and what is kept for each player. What everyone works together is in Team.luau. A shift
+-- that a player works alone runs on their own computer. Its score is not taken on trust: the server flies the shift again from the messages the
+-- player sent, and keeps what comes out.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ATC = ReplicatedStorage:WaitForChild("ATC")
+local rt = require(ATC.Sim.rt)
+local Places = require(ATC.Places)
+local Check = require(script.Parent.Check)
+local Team = require(script.Parent.Team)
+
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+local function remote(class: string, name: string)
+	local r = Instance.new(class)
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+local load, finished, taught, chosen, beside = remote("RemoteFunction", "Load"), remote("RemoteEvent", "Finished"), remote("RemoteEvent", "Taught"), remote("RemoteEvent", "Chosen"), remote("RemoteEvent", "Beside")
+
+-- The place may come with the tower in it, to be seen while editing. Where it does not, it is built now.
+local tower = workspace:FindFirstChild("ControlTower")
+if not tower then
+	tower = require(ATC.World.TowerModel).build()
+	tower.Parent = workspace
+end
+
+-- Chairs. Nobody sits down by bumping into one: they are offered. Where someone already sits, others can work standing behind them: in the
+-- crew's shift they share the desk, and in a shift of their own nobody is in anybody's way, since everyone sees their own on the screens.
+for _, seat in tower:GetDescendants() do
+	if seat:IsA("Seat") and seat:GetAttribute("Position") then
+		local prompt = seat:FindFirstChildOfClass("ProximityPrompt")
+		prompt.Triggered:Connect(function(player)
+			local human = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if not human or human.Health <= 0 then
+				return
+			end
+			if seat.Occupant then
+				beside:FireClient(player, seat)
+			else
+				seat:Sit(human)
+			end
+		end)
+		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			prompt.ActionText = if seat.Occupant then "Work here, standing" else "Sit down"
+		end)
+	end
+end
+
+-- What is kept for a player: { best = { [shift] = points }, done = { [lesson] = true }, realistic = boolean }.
+local store = nil
+do
+	local ok, got = pcall(function()
+		return DataStoreService:GetDataStore("Shifts")
+	end)
+	store = if ok then got else nil
+end
+local kept: { [Player]: any } = {}
+local function key(player: Player): string
+	return `User_{player.UserId}`
+end
+local function read(player: Player)
+	if kept[player] then
+		return kept[player]
+	end
+	local mine = { best = {}, done = {}, realistic = false }
+	kept[player] = mine
+	if store then
+		local ok, got = pcall(function()
+			return store:GetAsync(key(player))
+		end)
+		if ok and type(got) == "table" then
+			mine.best = got.best or {}
+			mine.done = got.done or {}
+			mine.realistic = got.realistic == true
+		elseif not ok then
+			mine.lost = true -- not read, so it must not be written over
+			warn(`Scores of {player.Name} could not be read and will only last for this visit: {got}`)
+		end
+	end
+	return mine
+end
+local function write(player: Player)
+	local mine = kept[player]
+	if not store or not mine or mine.lost or not mine.changed then
+		return
+	end
+	mine.changed = false
+	local ok, err = pcall(function()
+		store:UpdateAsync(key(player), function(old)
+			old = if type(old) == "table" then old else {}
+			local best = old.best or {}
+			for k, v in mine.best do
+				best[k] = math.max(best[k] or -math.huge, v)
+			end
+			return { best = best, done = mine.done, realistic = mine.realistic }, { player.UserId }
+		end)
+	end)
+	if not ok then
+		mine.changed = true
+		warn(`Scores of {player.Name} could not be saved: {err}`)
+	end
+end
+
+local function keep(player: Player, name: string, total: number)
+	local mine = read(player)
+	if total > (mine.best[name] or -math.huge) then
+		mine.best[name], mine.changed = total, true
+		write(player)
+	end
+end
+
+load.OnServerInvoke = function(player)
+	local mine = read(player)
+	player:SetAttribute("Rules", if mine.realistic then "realistic" else "relaxed")
+	return { best = mine.best, done = mine.done, realistic = mine.realistic }
+end
+taught.OnServerEvent:Connect(function(player, id)
+	if id == "L1" or id == "L2" or id == "L3" then
+		local mine = read(player)
+		mine.done[id], mine.changed = true, true
+	end
+end)
+chosen.OnServerEvent:Connect(function(player, realistic)
+	if type(realistic) == "boolean" then
+		local mine = read(player)
+		if mine.realistic ~= realistic then
+			mine.realistic, mine.changed = realistic, true
+		end
+		player:SetAttribute("Rules", if realistic then "realistic" else "relaxed")
+	end
+end)
+Players.PlayerRemoving:Connect(function(player)
+	write(player)
+	kept[player] = nil
+end)
+task.spawn(function()
+	while true do
+		task.wait(90)
+		for player in kept do
+			write(player)
+		end
+	end
+end)
+game:BindToClose(function()
+	for player in kept do
+		task.spawn(write, player)
+	end
+	if not RunService:IsStudio() then
+		task.wait(3)
+	end
+end)
+
+-- The shift that everyone works together.
+Team.new(remotes, function(player, name, total)
+	task.spawn(keep, player, name, total)
+end)
+remotes.Parent = ATC
+
+-- Checking the score of someone who has worked alone.
+local queue = {}
+finished.OnServerEvent:Connect(function(player, r)
+	for _, q in queue do
+		if q.player == player then
+			return -- one at a time
+		end
+	end
+	if type(r) ~= "table" or type(r.place) ~= "string" or type(r.id) ~= "string" or type(r.seed) ~= "number" or r.seed % 1 ~= 0 or math.abs(r.seed) > 1e6 or not Check.log(r.log) then
+		return
+	end
+	local place = Places.find(r.place)
+	local kind, _, lesson = Places.shift(place, r.id)
+	if place.id == r.place and kind and not lesson then
+		table.insert(queue, { player = player, place = place, r = r })
+	end
+end)
+
+--- Flies it again. Whatever goes wrong in there only means that the score does not count.
+local function fly(q)
+	local made = Places.start(q.place, q.r.id, q.r.seed, q.r.realistic == true)
+	local s, p, log = made.sim, 1, q.r.log
+	while not s.over and s.ticks < 60000 do
+		while log[p] and log[p].tick == s.ticks do
+			s:command(log[p].callsign, log[p].instructions)
+			p += 1
+		end
+		s:step()
+		rt.breathe()
+	end
+	if s.over == "complete" then
+		return s:get_total()
+	end
+	return nil
+end
+local job = nil
+RunService.Heartbeat:Connect(function()
+	if not job then
+		local q = queue[1]
+		if not q then
+			return
+		end
+		job = { q = q, thread = coroutine.create(function()
+			job.total = fly(q)
+		end) }
+	end
+	local ok, done = pcall(rt.work, job.thread, 0.004)
+	if ok and not done then
+		return
+	end
+	local q, total = job.q, job.total
+	job = nil
+	table.remove(queue, 1)
+	if ok and total and q.player.Parent then
+		keep(q.player, `{q.place.id}-{q.r.id}-{if q.r.realistic == true then "realistic" else "relaxed"}`, total)
+	elseif not ok then
+		warn(`A shift could not be checked: {done}`)
+	end
+end)

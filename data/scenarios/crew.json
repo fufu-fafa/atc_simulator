@@ -1,0 +1,114 @@
+{
+  "1": {
+    "waiting": 2,
+    "landing": 2,
+    "departures": {
+      "runway": "25R",
+      "perHour": 12,
+      "flights": 8,
+      "exits": {
+        "west": 4,
+        "east": 3,
+        "south": 2
+      }
+    },
+    "brief": [
+      "Eight landings on 25L, two of them on final already, and eight departures from 25R. Turn each arrival onto final, then send it to Tower.",
+      "Landings are on 25L and take-offs on 25R, so neither waits for the other. Clear each landing before it is 1.5 NM out.",
+      "Push the departures back and bring them to 25R. Show the arrivals from 25L the way to their gates."
+    ]
+  },
+  "2": {
+    "waiting": 2,
+    "landing": 3,
+    "departures": {
+      "runway": "25R",
+      "perHour": 15,
+      "flights": 10,
+      "exits": {
+        "west": 4,
+        "east": 3,
+        "south": 2
+      }
+    },
+    "brief": [
+      "Arrivals from the north land on 24, the rest on 25L. Leave about 5 NM between landings on 24, or Tower cannot let anyone go from 25R.",
+      "A take-off from 25R waits while a landing on 24 is inside 3 NM. Arrivals from 24 have to cross 25R: fit both in between the landings.",
+      "Arrivals from 24 cross 25R on their way in. Keep the taxiways behind it clear, or nobody can cross."
+    ]
+  },
+  "3": {
+    "waiting": 3,
+    "landing": 3,
+    "departures": {
+      "runway": "25R",
+      "perHour": 20,
+      "flights": 14,
+      "exits": {
+        "west": 4,
+        "east": 3,
+        "south": 2
+      }
+    },
+    "brief": [
+      "Nineteen arrivals for 24 and 25L, many of them behind heavy aircraft, and fourteen departures climbing out below them.",
+      "Use each gap between the landings on 24 for a take-off from 25R or a crossing. Behind a heavy, take-offs need longer.",
+      "Fourteen departures and nineteen arrivals. Lead the two streams past each other on different taxiways."
+    ]
+  },
+  "4": {
+    "waiting": 3,
+    "landing": 2,
+    "brief": [
+      "All twelve landings are on 24, and each of them closes 25R for a while. Leave 5 NM or more between them, so that departures can go.",
+      "Ten departures go from 25R while twelve aircraft land on 24, right beside it, and cross 25R afterwards. Line the next one up in good time.",
+      "Have the next departure ready at 25R whenever a gap comes, and let the arrivals from 24 through."
+    ]
+  },
+  "5": {
+    "waiting": 3,
+    "landing": 3,
+    "departures": {
+      "runway": "25R",
+      "perHour": 18,
+      "flights": 12,
+      "exits": {
+        "west": 4,
+        "east": 3,
+        "south": 2
+      }
+    },
+    "brief": [
+      "Storms drift across the arrival routes. Steer everyone round them, departures too, and expect uneven gaps on final.",
+      "The storms make landings come in bunches. Be ready when there is a gap: a take-off and a crossing are waiting.",
+      "When landings bunch up, the taxiways fill up as well. Give each arrival its route as soon as it leaves the runway."
+    ]
+  },
+  "6": {
+    "waiting": 2,
+    "landing": 2,
+    "brief": [
+      "Fog has closed 24. Land on 25R and 25L, 7 NM or more apart on each, so that a departure fits in between.",
+      "Both runways take landings and take-offs. In fog a landing reports its runway clear only after two minutes. Line a departure up only if it can leave before the next landing.",
+      "Lion, Citilink and Wings Air leave from 25L, everyone else from 25R. Arrivals from the north land on 25R."
+    ]
+  },
+  "7": {
+    "waiting": 2,
+    "landing": 3,
+    "brief": [
+      "The wind turns round after 25 minutes. From then on arrivals land from the other side, on 06 and 07R.",
+      "After the change take-offs are from 07L. Old landings and new take-offs must never meet, so wait until the runway is really free.",
+      "Departures that push back shortly before the change already go to 07L, at the other end. Taxiing traffic turns round with them."
+    ]
+  },
+  "8": {
+    "waiting": 4,
+    "landing": 4,
+    "brief": [
+      "Thirty-three arrivals on 24 and 25L and twenty-six departures, all within an hour. Tell each other what you need.",
+      "Three runways at once: 25L takes landings and take-offs, 25R only take-offs, and arrivals from 24 cross it.",
+      "Up to sixteen aircraft taxi at the same time. Lion, Citilink and Wings Air leave from 25L, everyone else from 25R."
+    ]
+  }
+}

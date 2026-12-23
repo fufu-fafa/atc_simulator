@@ -32,6 +32,8 @@ export class ScriptedController {
     }
     return out;
   }
+  /** Another one that is as far with its steps as this one. */
+  copy() { const c = new ScriptedController(this.steps, this.airport, this.runway, this.wind); c.next = this.next; c.target = this.target; c.lastVector = this.lastVector; return c; }
   private ready(s: Step, a: Aircraft, f: { along: number; lateral: number }) {
     const w = s.when; if (!w) return true;
     if (w.near) return distance(a.pos, fromFrame(this.airport.ends[this.runway], w.near[0], w.near[1])) < (w.within ?? 2);

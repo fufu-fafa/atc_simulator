@@ -19,8 +19,11 @@ For entertainment only, not for navigation.
     npm test         # flight, commands, separation, traffic, taxiing, and bots that play every shift
     npm run check    # type check
     npm run build    # writes dist/index.html, the whole game as one page
+    npm run roblox   # writes dist/roblox/atc-tower.rbxlx, the same game in a 3D control tower for Roblox
 
 Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
+
+In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. It uses the same simulation and data; see [its README](packages/roblox/README.md).
 
 ## Tutorial
 
@@ -136,7 +139,7 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 
 ## Folders
 
-- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
+- `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `crew.ts` joins radar, tower and ground into one shift for up to three desks, and `auto-radar.ts` is the radar controller for when nobody sits there; both are for the Roblox version. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
 - `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board. `places.ts` lists the airports to choose from, each with its files and shifts. `lessons.ts` holds the tutorial: the steps of each lesson, what each one waits for, and the tips; it never touches the screen, and its test plays every lesson by doing what the card says. `planes.ts` holds the shape of each aircraft type from above: small icons show it with larger engines and propellers, and its flaps, windows and fin come up as you zoom in.
 - `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, with the traffic of the lessons in `lesson1.json` to `lesson3.json`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code.
 - `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap. Both take the airport's folder name, and say at the top how to get their input.

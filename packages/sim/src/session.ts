@@ -15,7 +15,7 @@ export function pickMoments(bad: Moment[], close: Moment[]): Moment[] {
   const worst = [...bad].sort((p, q) => p.points - q.points || p.time - q.time), near = [...close].sort((p, q) => p.margin! - q.margin! || p.time - q.time);
   return [...worst, ...near.slice(0, Math.max(0, FEWEST - worst.length))].slice(0, MOMENTS);
 }
-export const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+export const minutes = (s: number) => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 export abstract class Session<I> {
   ticks = 0; log: ShiftLine[] = [];

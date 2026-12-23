@@ -2,7 +2,7 @@
 import type { FieldInstruction, GroundInstruction, TowerInstruction } from './commands';
 import { distance, NM_M, type Point } from './geo';
 import { noRoute, secondsBetween, isTaxiway, type Drawn, type Mover, type Path, type Route, type Turning } from './ground';
-import { POINTS, spokenRunway, type Moment } from './session';
+import { POINTS, spokenRunway, type Moment, type ShiftLine } from './session';
 import { runRunways, Tower, type TowerFlight, type TowerPlan } from './tower';
 
 /** Two aircraft that will meet nose to nose on one taxiway, or already have. */
@@ -11,6 +11,9 @@ export interface Meeting { a: string; b: string; level: 'amber' | 'red'; /** Unt
 /** CLOSE_END_S: seconds without a warning after which a near meeting is over. */
 const CLOSE_END_S = 15;
 const WARN_S = 90, TUG_S = 60, IDLE = 0.3, /** Longest way round, beyond the shortest, that is worth offering. */ DETOUR_M = 1200, /** Comfortable braking, m/s². */ SLOW = 0.6;
+
+/** Is this for Ground to say? */
+export const isGround = (i: FieldInstruction): i is GroundInstruction => 'push' in i || 'taxi' in i || 'hold' in i || 'go' in i;
 
 export class Ground extends Tower {
   meetings: Meeting[] = []; /** Flights whose route the player has given. The others have one too, which keeps the traffic rules working, but nobody sees it or taxies along it. */ private routed = new WeakSet<TowerFlight>(); /** Pairs warned about now, and pairs that jammed, which are losses and not near meetings. */ private warned = new Map<string, { m: Moment; seen: number }>(); private jamPairs = new Set<string>(); private jams = new Map<string, number>(); private holds = new Map<number, { name: string; at: Point }>(); private entriesFor = new Map<string, number[]>();
@@ -23,7 +26,7 @@ export class Ground extends Tower {
     f.a = this.standing(p, { x: gate.end.x + (lane.x - gate.end.x) * k, y: gate.end.y + (lane.y - gate.end.y) * k }, Math.atan2(gate.end.x - lane.x, gate.end.y - lane.y) * 180 / Math.PI); f.stage = 'stand'; f.asks = 'push';
     const way = this.route(f, [])!.path; f.due = this.time + 25 + secondsBetween(way, half, way.strips[0].hold) + this.rules.allowance.taxiOutS; this.write('pilot', `${this.airport.data.radio.ground}, ${p.spoken}, gate ${p.gate}, request pushback, runway ${spokenRunway(p.runway)}.`, p.callsign);
   }
-  protected override radio() { /* Tower's frequency: not heard here */ }
+  protected override radio(_from: ShiftLine['from'], _text: string, _callsign?: string) { /* Tower's frequency: not heard here */ }
   protected override done(f: TowerFlight, step: 'landed' | 'at the runway' | 'in the air' | 'at the gate') {
     if (step === 'at the gate') { this.add('landed', POINTS.landed); this.late(f); }
     if (step === 'at the runway' && !f.reached) { f.reached = true; this.add('departed', POINTS.departed); this.late(f); this.write('Ground', `${f.plan.spoken}, contact Tower.`, f.a.callsign); } if (step === 'at the runway') f.due = Infinity;
@@ -82,8 +85,11 @@ export class Ground extends Tower {
   waitsFor(f: TowerFlight): string | null { const m = f.mover; return !m || m.still < 5 || m.wait > 0 || m.s > m.pause - 1 || m.s + m.half > m.stop - 5 ? null : this.traffic.blockedBy(m)?.id ?? null; }
 
   // Clearances.
-  override cannot(f: TowerFlight, i: FieldInstruction, all: FieldInstruction[] = []): string | null {
-    const id = f.a.callsign, m = f.mover; if (!('push' in i || 'taxi' in i || 'hold' in i || 'go' in i)) return `That is for Tower to say.`;
+  override cannot(f: TowerFlight, i: FieldInstruction, all: FieldInstruction[] = []): string | null { return isGround(i) ? this.cannotGround(f, i, all) : 'That is for Tower to say.'; }
+  /** The same for what Tower says. */
+  protected cannotTower(f: TowerFlight, i: FieldInstruction) { return super.cannot(f, i); }
+  protected cannotGround(f: TowerFlight, i: GroundInstruction, all: FieldInstruction[] = []): string | null {
+    const id = f.a.callsign, m = f.mover;
     if (f.reached || ['final', 'around', 'holding', 'crossing', 'lining up', 'lined up', 'rolling', 'airborne'].includes(f.stage)) return `${id} is with Tower.`;
     if ('push' in i) return f.stage !== 'stand' ? `${id} has already left its gate.` : f.told.has('push') ? `${id} is already cleared to push back.` : this.route(f, i.push) ? this.leftOut(f, i.push) : `There is no such way out for ${id}.`;
     if ('taxi' in i) {
@@ -102,12 +108,12 @@ export class Ground extends Tower {
     return 'hold' in i || 'go' in i ? null : super.rule(f, i);
   }
   protected override send(f: TowerFlight, instructions: FieldInstruction[]) {
-    if (!instructions.some(i => 'push' in i || 'taxi' in i || 'hold' in i || 'go' in i)) { super.send(f, instructions); return; }
+    if (!instructions.some(isGround)) { super.send(f, instructions); return; }
     const text = instructions.map(i => this.phrase(f, i)).join(', '); for (const i of instructions as GroundInstruction[]) { if ('push' in i) { f.told.add('push'); f.asks = null; if (!noRoute(i.push)) this.routed.add(f); } if ('taxi' in i) { f.told.add('taxi'); f.asks = null; } if ('hold' in i) f.told.add('hold'); if ('go' in i) f.told.delete('hold'); }
     this.write('Ground', `${f.plan.spoken}, ${text}.`, f.a.callsign); this.enqueue(f, instructions);
   }
   protected override apply(f: TowerFlight, instructions: FieldInstruction[]) {
-    if (!instructions.some(i => 'push' in i || 'taxi' in i || 'hold' in i || 'go' in i)) { super.apply(f, instructions); return; }
+    if (!instructions.some(isGround)) { super.apply(f, instructions); return; }
     const done: string[] = []; for (const i of instructions as GroundInstruction[]) {
       const words = this.phrase(f, i), m = f.mover;
       if ('push' in i) { const way = f.stage === 'stand' && this.route(f, i.push); if (!way) { done.push('unable'); continue; } const add = this.traffic.add(f.a.callsign, way.path, way.s, 0, f.a.perf, 0); f.mover = add; add.stop = way.path.strips[0].hold; add.pause = way.path.cusp! + 0.02; f.point = way.path.names.at(-1)!; f.stage = 'push'; f.since = this.time; f.told.delete('push'); }
@@ -141,8 +147,8 @@ export class Ground extends Tower {
   }
   protected override everySecond() {
     super.everySecond(); if (this.over) return;
-    runRunways(this, (f, i: TowerInstruction) => { if (super.cannot(f, i) || super.rule(f, i)) return false; super.send(f, [i]); return true; });
-    this.meetings = []; if (!this.realistic) return; const live = this.known().filter(m => m.held.length); // nobody can say where an aircraft without a route will go
+    if (this.auto) runRunways(this, (f, i: TowerInstruction) => { if (this.cannotTower(f, i) || super.rule(f, i)) return false; super.send(f, [i]); return true; });
+    this.meetings = []; if (!this.realistic) return; const live = this.traffic.strict ? [] : this.known().filter(m => m.held.length); // nobody can say where an aircraft without a route will go
     for (let i = 0; i < live.length; i++) for (let j = 0; j < i; j++) { const hit = this.traffic.meet(live[i], live[j]); if (hit && hit.seconds < WARN_S) this.meetings.push({ a: live[j].id, b: live[i].id, level: 'amber', seconds: Math.round(hit.seconds), place: this.net.placeOf(hit.cell) }); }
     this.jammed(); this.nearMeetings();
   }
