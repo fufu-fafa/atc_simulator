@@ -23,7 +23,7 @@ const HOT = new Set(['geo', 'airport', 'aircraft', 'rules', 'storm', 'controller
 
 const PLACES = ['tower', 'lobby'];
 /** The simulation, the data and the world are in both places. Of the scripts in client/ and server/ the lobby has only these, besides its own in lobby/. */
-const ALSO_LOBBY = new Set(['client/AirportLayer', 'client/Cards', 'client/Crew', 'client/Frames', 'client/Game', 'client/MapLayer', 'client/Notes', 'client/Sounds', 'client/Traffic', 'client/Ui', 'server/Kept', 'server/Record', 'server/Travel', 'server/Vote']);
+const ALSO_LOBBY = new Set(['client/AirportLayer', 'client/Cards', 'client/Crew', 'client/Frames', 'client/Game', 'client/MapLayer', 'client/Notes', 'client/Sounds', 'client/Tags', 'client/Traffic', 'client/Ui', 'server/Best', 'server/Kept', 'server/Points', 'server/Record', 'server/Running', 'server/Travel', 'server/Vote']);
 
 /** For each place every script as { path, class, source }. The path begins with the service it belongs to. */
 export function build() {

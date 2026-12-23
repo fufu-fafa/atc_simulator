@@ -62,6 +62,15 @@ function CrewBar.new(board: Configuration, act: RemoteEvent)
 	Ui.make("TextLabel", { Size = UDim2.new(1, 0, 0, 24), Text = "Your crew", TextSize = 19, FontFace = Ui.bold }, panel)
 	self.scroll = Ui.scroll(panel, 0, 0, WIDE - 32, 0, 0)
 	self.list, self.names = Crew.list(self.scroll, WIDE - 44, on)
+	-- Whether others can join from the lobby. The host decides, as in the crew room.
+	self.door = Ui.make("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 8 }, panel)
+	self.doorWords = Ui.label(self.door, 0, 0, WIDE - 32, 34, { TextSize = 14, TextColor3 = C.soft })
+	self.doors = {}
+	for i, v in { { "open", "Open" }, { "locked", "Locked" } } do
+		self.doors[v[1]] = Ui.button(self.door, v[2], { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, (i - 2) * 86, 0, 0), Size = UDim2.fromOffset(80, 34), TextSize = 14 }, function()
+			act:FireServer("access", v[1])
+		end)
+	end
 	self.back = Ui.button(panel, "", { Size = UDim2.new(1, 0, 0, 38), TextSize = 15, LayoutOrder = 9 }, function()
 		if me:GetAttribute("Home") then
 			self:home(false)
@@ -111,6 +120,13 @@ function CrewBar:draw()
 		self.list()
 		-- On a phone there is not room for all of them at once.
 		Ui.set(self.scroll, { Size = UDim2.fromOffset(WIDE - 32, math.min(self.names.AbsoluteSize.Y, math.max(100, workspace.CurrentCamera.ViewportSize.Y - 220))) })
+		local open, host = self.board:GetAttribute("Access") == "open", self.board:GetAttribute("Host") == me.UserId
+		Ui.set(self.door, { Visible = self.board:GetAttribute("Lesson") == nil })
+		Ui.set(self.doorWords, { Text = if host then "Others can join" elseif open then "Others can join from the lobby." else "Nobody else can join." })
+		for v, b in self.doors do
+			b:show(host)
+			b:style(if (v == "open") == open then "on" else "plain")
+		end
 		local sure = os.clock() < self.sure
 		self.back:text(if mine then "Stay here" elseif sure then "Leave the shift? Press again" else "Back to the lobby")
 		self.back:style(if sure then "danger" else "plain")

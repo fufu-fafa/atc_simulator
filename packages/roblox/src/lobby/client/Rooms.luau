@@ -49,7 +49,7 @@ end
 function Rooms.look(n: number)
 	local b, crew = Rooms.board(n), Rooms.crew(n)
 	local shift = Rooms.shift(b:GetAttribute("Shift"))
-	local room = { n = n, board = b, crew = crew, place = shift.place, id = shift.id, data = shift.data, realistic = b:GetAttribute("Rules") == "realistic", access = b:GetAttribute("Access"), votes = b:GetAttribute("Votes") == true, leaving = b:GetAttribute("Leaving") == true, note = b:GetAttribute("Note"), host = b:GetAttribute("Host") }
+	local room = { n = n, board = b, crew = crew, place = shift.place, id = shift.id, data = shift.data, realistic = b:GetAttribute("Rules") == "realistic", access = b:GetAttribute("Access"), votes = b:GetAttribute("Votes") == true, leaving = b:GetAttribute("Leaving") == true, seeks = b:GetAttribute("Seeks") == true, note = b:GetAttribute("Note"), host = b:GetAttribute("Host") }
 	room.mine = room.host == me.UserId
 	room.desks = { radar = 0, tower = 0, ground = 0 }
 	for _, p in crew do

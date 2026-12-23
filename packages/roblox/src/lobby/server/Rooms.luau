@@ -5,7 +5,8 @@
 -- What everybody may know is kept in attributes, which reach late-comers by themselves:
 --   on a player:        Room, Since (1 for the first one there, 2 for the next), Desk, Ready, Pick ("cgk|4", where the crew votes), Ballot
 --   on ATC.Rooms["3"]:  Host (a player's number), Access ("open", "friends" or "locked"), Votes (the crew votes for the shift), Shift ("cgk|4"),
---                       Rules, Ends (when they leave, in server time), Leaving, Note (why they are still here), Vote (see Vote.luau)
+--                       Rules, Ends (when they leave, in server time), Leaving, Note (why they are still here), Vote (see Vote.luau),
+--                       Seeks (opened by Quick join: it waits for others, and then leaves by itself)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ATC = ReplicatedStorage:WaitForChild("ATC")
 local Places = require(ATC.Places)
 local LobbyModel = require(ATC.World.LobbyModel)
+local Desks = require(script.Parent.Desks)
 local Towers = require(script.Parent.Towers)
 local Vote = require(script.Parent.Vote)
 
@@ -22,12 +24,15 @@ local Rooms = {}
 local MOST = 6
 --- Seconds from the first one who is ready until they leave, once everyone is, and at least after someone has come in or the shift has changed.
 local COUNT_S, READY_S, LATE_S = 30, 3, 10
---- How often it is looked where everyone stands, and how long one may step off a spot.
-local LOOK_S, OFF_S = 0.2, 1
+--- How often it is looked where everyone stands, how long one may step off a spot, and how long a device has to take its player somewhere.
+local LOOK_S, OFF_S, TAKE_S = 0.2, 1, 20
 local ACCESS = { open = true, friends = true, locked = true }
 local FIRST = `{Places.list[1].id}|{Places.list[1].shifts[1].id}`
+--- For those who are new: the first shifts of each airport.
+local EASY = { ["1"] = true, ["2"] = true }
+Rooms.MOST, Rooms.EASY = MOST, EASY
 
---- folder: where the remotes are.
+--- folder: where the remotes are. Returns what Quick join needs.
 function Rooms.new(folder: Folder)
 	local function remote(name: string)
 		local r = Instance.new("RemoteEvent")
@@ -35,26 +40,27 @@ function Rooms.new(folder: Folder)
 		r.Parent = folder
 		return r
 	end
-	local tell, notice = remote("Tell"), remote("Notice")
+	local tell, notice, taken = remote("Tell"), remote("Notice"), remote("Take")
 	local boards = Instance.new("Folder")
 	boards.Name = "Rooms"
 	local rooms = {}
-	--- For each player: since when they have been off their spot, when they were last shown out, when they picked, and whose friend they are.
+	--- For each player: since when they have been off their spot, where they are being taken and until when, when they picked, and whose friend they
+	--- are.
 	local known = {}
 	local function of(player: Player)
 		if not known[player] then
-			known[player] = { shown = 0, friends = {} }
+			known[player] = { friends = {} }
 		end
 		return known[player]
 	end
 
 	-- A room by itself.
 	local function empty(room)
-		room.crew, room.removed, room.count, room.first, room.full, room.trip = {}, {}, 0, nil, nil, nil
+		room.crew, room.removed, room.count, room.first, room.full, room.trip, room.seeks = {}, {}, 0, nil, nil, nil, nil
 		for k, v in { Access = "open", Shift = FIRST, Rules = "relaxed" } do
 			room.board:SetAttribute(k, v)
 		end
-		for _, k in { "Host", "Votes", "Ends", "Leaving", "Note" } do
+		for _, k in { "Host", "Votes", "Ends", "Leaving", "Note", "Seeks" } do
 			room.board:SetAttribute(k, nil)
 		end
 	end
@@ -90,8 +96,9 @@ function Rooms.new(folder: Folder)
 
 	--- They are still here: the room is as it was, and says why. Everyone has to be ready again, or it would try for ever.
 	local function stay(room, words: string)
-		room.trip, room.first, room.full = nil, nil, nil
+		room.trip, room.first, room.full, room.seeks = nil, nil, nil, nil
 		room.board:SetAttribute("Leaving", nil)
+		room.board:SetAttribute("Seeks", nil)
 		room.board:SetAttribute("Note", words)
 		for _, p in room.crew do
 			p:SetAttribute("Ready", nil)
@@ -130,7 +137,7 @@ function Rooms.new(folder: Folder)
 				ready += 1
 			end
 		end
-		if ready == 0 then
+		if ready == 0 and not room.seeks then
 			room.first, room.full = nil, nil
 			room.board:SetAttribute("Ends", nil)
 			return
@@ -194,16 +201,16 @@ function Rooms.new(folder: Folder)
 		end
 		return nil
 	end
+	--- Takes someone into a room, or out into the hall (n is nil). Their own device moves them, because it is the one that says where they are: if the
+	--- server did it, a slow device would pull them back for some seconds. Until they are there, it does not matter where they stand.
+	local function take(player: Player, to: CFrame, n: number?)
+		local mine = of(player)
+		mine.to, mine.till, mine.off = n, os.clock() + TAKE_S, nil
+		taken:FireClient(player, to, n ~= nil)
+	end
 	--- Puts someone in front of the door.
 	local function show(room, player: Player, words: string?)
-		local mine, now = of(player), os.clock()
-		if now - mine.shown < 0.6 then
-			return -- it takes a moment until the server sees them there
-		end
-		mine.shown = now
-		if player.Character then
-			player.Character:PivotTo(LobbyModel.before(room.n))
-		end
+		take(player, LobbyModel.before(room.n), nil)
 		if words then
 			notice:FireClient(player, words)
 		end
@@ -250,7 +257,6 @@ function Rooms.new(folder: Folder)
 		end, function(player)
 			room.removed[player.UserId] = true
 			leave(player)
-			of(player).shown = 0
 			show(room, player, "Your crew has voted you out.")
 		end, function(words)
 			for _, p in room.crew do
@@ -264,13 +270,19 @@ function Rooms.new(folder: Folder)
 	--- Where someone stands decides which room they are in, and which desk they claim there.
 	local function look(player: Player)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		local room = rooms[player:GetAttribute("Room")]
+		local room, mine, now = rooms[player:GetAttribute("Room")], of(player), os.clock()
 		if room and room.trip then
 			return
 		end
 		local n, desk = nil, nil
 		if root then
 			n, desk = LobbyModel.where(root.Position, room and room.n)
+		end
+		if mine.till then
+			if n ~= mine.to and now < mine.till then
+				return
+			end
+			mine.till = nil
 		end
 		if room and n ~= room.n then
 			leave(player)
@@ -288,7 +300,6 @@ function Rooms.new(folder: Folder)
 		if not room then
 			return
 		end
-		local mine, now = of(player), os.clock()
 		if desk then
 			mine.off = nil
 			if desk ~= player:GetAttribute("Desk") then
@@ -392,6 +403,100 @@ function Rooms.new(folder: Folder)
 		end
 	end)
 	boards.Parent = ATC
+
+	-- Quick join.
+
+	--- How many work at each desk.
+	local function count(room): { [string]: number }
+		local n = { radar = 0, tower = 0, ground = 0 }
+		for _, p in room.crew do
+			local desk = p:GetAttribute("Desk")
+			if desk then
+				n[desk] += 1
+			end
+		end
+		return n
+	end
+	--- Asks Roblox who is a friend, if it comes to that, but not for long.
+	local function lets(room, player: Player): boolean
+		local since, why = os.clock(), refuses(room, player)
+		while why == false and os.clock() - since < 3 do
+			task.wait(0.1)
+			why = refuses(room, player)
+		end
+		return why == nil
+	end
+	local quick = {}
+
+	--- The room that one of a party is in, if the rest of it can go there as well.
+	function quick.with(party: { Player }, group: { Player })
+		for _, p in party do
+			local room = rooms[p:GetAttribute("Room")]
+			if room and #room.crew + #group <= MOST then
+				local all = true
+				for _, g in group do
+					all = all and lets(room, g)
+				end
+				if all and #room.crew > 0 and #room.crew + #group <= MOST then
+					return room
+				end
+			end
+		end
+		return nil
+	end
+	--- An open room with work for them, where all of them fit. want: the desk that the first one would like, nil for any. easy: only the first shifts,
+	--- by the relaxed rules. The fullest one, so that crews come together, and among those the one that leaves first.
+	function quick.find(group: { Player }, want: string?, easy: boolean)
+		local best, most, soon = nil, 0, 0
+		for _, room in rooms do
+			local n, ends = count(room), room.board:GetAttribute("Ends") or math.huge
+			local fits = #room.crew > 0 and not room.trip and room.board:GetAttribute("Access") == "open" and #room.crew + #group <= MOST and Desks.free(n, want)
+			if easy and (room.board:GetAttribute("Rules") ~= "relaxed" or not EASY[string.split(room.board:GetAttribute("Shift"), "|")[2]]) then
+				fits = false
+			end
+			for _, p in group do
+				fits = fits and not room.removed[p.UserId]
+			end
+			if fits and (#room.crew > most or #room.crew == most and ends < soon) then
+				best, most, soon = room, #room.crew, ends
+			end
+		end
+		return best
+	end
+	--- Puts them into this room, each at a desk.
+	function quick.enter(room, group: { Player }, want: string?)
+		local there = count(room)
+		local at = Desks.share(table.clone(there), group, want)
+		for _, p in group do
+			local desk, character = at[p], p.Character
+			if p.Parent and character and character:FindFirstChild("HumanoidRootPart") and not rooms[p:GetAttribute("Room")] then
+				join(room, p)
+				p:SetAttribute("Desk", desk)
+				take(p, LobbyModel.spot(room.n, desk, there[desk]), room.n)
+				there[desk] += 1
+			end
+		end
+		if #room.crew == 0 then
+			empty(room)
+		else
+			changed(room)
+		end
+	end
+	--- Opens a room for them, which leaves by itself even if nobody else comes. Returns whether there was one left.
+	function quick.open(group: { Player }, want: string?, shift: string, realistic: boolean): boolean
+		for _, room in rooms do
+			if #room.crew == 0 and not room.trip then
+				room.seeks = true
+				room.board:SetAttribute("Seeks", true)
+				room.board:SetAttribute("Shift", shift)
+				room.board:SetAttribute("Rules", if realistic then "realistic" else "relaxed")
+				quick.enter(room, group, want)
+				return true
+			end
+		end
+		return false
+	end
+	return quick
 end
 
 return Rooms

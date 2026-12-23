@@ -7,6 +7,8 @@
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 
+local Running = require(script.Parent.Running)
+
 local Record = {}
 --- How long it is kept. After that, a tower that starts again lets its players pick a shift themselves.
 local KEEP_S, TRIES = 3600, 3
@@ -48,23 +50,36 @@ local function look(server: string)
 	return if ok then got else nil
 end
 
---- The one for this server. nil if it was not reserved for a crew, or if nothing can be read.
+--- The one for this server, with the number it is written under as `server`. nil if it was not reserved for anyone, or if nothing can be read.
 function Record.read()
-	local own = if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then look(game.PrivateServerId) else nil
-	if own then
-		return own
-	end
-	-- In a test a server has another number than the reserved one, or none at all, so there the first player brings it along. That comes from their
-	-- device, so it only says where to look: it counts if they are in the crew that is written down there.
+	local server = if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then game.PrivateServerId else nil
+	local got = if server then look(server) else nil
+	local own = got ~= nil
 	local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
-	local data = first:GetJoinData().TeleportData
-	local brought = if type(data) == "table" and type(data.server) == "string" then look(data.server) else nil
-	for _, c in if brought then brought.crew else {} do
+	if not got then
+		-- In a test a server has another number than the reserved one, or none at all, so there the first player brings it along. That comes from
+		-- their device, so it only says where to look: the lobby must have written them down there.
+		local data = first:GetJoinData().TeleportData
+		server = if type(data) == "table" and type(data.server) == "string" then data.server else nil
+		got = if server then look(server) else nil
+	end
+	if not got then
+		return nil
+	end
+	got.server = server
+	for _, c in got.crew do
 		if c.user == first.UserId then
-			return brought
+			return got
 		end
 	end
-	return nil
+	-- Not one of that crew: they were on their way to join it when everyone left, and Roblox has started the server again for them. So they have it
+	-- to themselves, and the same shift from its beginning.
+	local desk = Running.held(server, first.UserId)
+	if not own and not desk then
+		return nil
+	end
+	got.crew, got.host, got.removed, got.late = { { user = first.UserId, desk = desk } }, first.UserId, {}, true
+	return got
 end
 
 return Record

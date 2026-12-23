@@ -48,7 +48,15 @@ These are the eight radar shifts of each airport, with the same arrivals. `data/
 
 ### The lobby
 
-There are eight crew rooms on both sides of the hall. Whoever walks into one belongs to its crew, and the first one there is the host. The sign over the door and the board in the hall say which shift it is, which desks are taken, who can come in, and when the crew leaves.
+**Quick join**, or Q, is the short way: pick a desk or leave it at any, and it takes you
+
+1. into an open crew room here that has nobody at that desk,
+2. or into a tower where a shift is going on without anyone there, the one that has begun last first,
+3. or into a crew room of your own, which waits half a minute for others and then leaves by itself. It has the first shift that you have not finished with a crew yet.
+
+A Roblox party goes together, and only where all of it fits. Someone who is new gets the first two shifts of an airport, by the relaxed rules. Nobody is taken back to a crew that has voted them out.
+
+Friends who want to stay among themselves use the crew rooms. There are eight on both sides of the hall. Whoever walks into one belongs to its crew, and the first one there is the host. The sign over the door and the board in the hall say which shift it is, which desks are taken, who can come in, and when the crew leaves.
 
 | | |
 | --- | --- |
@@ -57,12 +65,19 @@ There are eight crew rooms on both sides of the hall. Whoever walks into one bel
 | Who can come in | Everyone, only friends of the host, or nobody. A crew has six players at most |
 | Leaving for the tower | **Ready**, or R. Once one is ready, the others have 30 seconds. When everyone is ready, it takes three. After somebody has come in, or the host has changed something, there are at least ten |
 | In the tower | Everyone sits at the desk they claimed, and the shift begins once all of them have arrived |
+| Joining later | If the crew room was open, others can also join the shift from the lobby, once the whole crew has arrived and until three quarters of the traffic is done. Under **Crew** the host can lock the tower, or open it |
 | Back | **Back to the lobby** in the summary or under **Crew** at the top. The others have ten seconds to come along, so that everyone arrives in the same lobby. In the middle of a shift one goes alone |
 | Removing someone | **Vote to remove**, next to each name, in the room and in the tower. Everyone else has to agree within 30 seconds, so it takes a crew of three. After a vote that fails, one waits two minutes before starting another one |
 
 If the host leaves, it is whoever has been there longest.
 
 Someone who has not finished a lesson or a shift yet is offered the three lessons on arrival, one for each desk. **Start** takes them to a tower of their own, where the lesson begins at once, and its last card has the way back to the lobby. After **Not now**, or once they are in a crew room, the offer does not come up again on that visit.
+
+### Points and ranks
+
+When a shift is finished, the points of your desk count for your career. On your own a shift counts once, with your best score. From the points comes the rank over your head: Trainee, Junior controller from 1,000, Controller from 5,000, Senior controller from 15,000, Supervisor from 40,000, and Tower chief from 100,000.
+
+The board behind those who arrive in the lobby shows the best crew at each shift in the last seven days. What there is to beat stands on the wall of each crew room as well.
 
 ### On your own
 
@@ -86,7 +101,12 @@ A file on its own cannot reach the other place, and the crew room says so. Once 
 | **New Team Test** | Everyone who can edit the experience, on Roblox's servers | Yes, and closest to the published game |
 | **Server & Clients** | Several players, on this computer | No, Studio does not teleport there. The crew stays in its room and reads that the trip did not work. Good for everything else |
 
-Best scores and finished lessons are kept in a data store, which both places share. That only works in a published game; everywhere else they last for one visit. To try it in Studio, publish first, then turn on **File → Experience Settings → Security → Enable Studio Access to API Services**.
+Best scores, finished lessons and career points are kept in data stores, which both places share. That only works in a published game; everywhere else they last for one visit. To try it in Studio, publish first, then turn on **File → Experience Settings → Security → Enable Studio Access to API Services**.
+
+Two things to turn on in the [Creator Hub](https://create.roblox.com/dashboard/creations) once the game is published:
+
+- **Leaderboard:** register the ordered data store `Points`, with the keys `User_{UserId}`, and make it the active one. Roblox's list of players then shows who has the most points, of all and among one's friends.
+- **Data Stores Manager → RTBF Deletion:** add the template `User_{UserId}`, so that Roblox deletes what is kept for a player by itself when they ask for it.
 
 ## Change something
 
@@ -103,17 +123,20 @@ For the lobby, write `sync/lobby` instead. It replaces the folders called `ATC`,
 | `packages/sim/src`, `packages/app/src/lessons.ts` and `chips.ts` | The simulation, the lessons, and where the taxiway buttons go, turned into Luau by `tools/roblox/to-luau.mjs` | `ReplicatedStorage/ATC/Sim` |
 | `data/` | Maps, shifts and aircraft, from `tools/roblox/data.mjs` | `ReplicatedStorage/ATC/Data` |
 | `src/sim` | `rt.luau`: what JavaScript has and Luau does not. `maths.luau`: sine and the like, the same on every device. `fast.luau`: quicker versions of the few slow functions | `ReplicatedStorage/ATC/Sim` |
-| `src/shared` | The two airports, how a shift is started, and the words of the intercom | `ReplicatedStorage/ATC` |
+| `src/shared` | The two airports, how a shift is started, the ranks, and the words of the intercom | `ReplicatedStorage/ATC` |
 | `src/world` | The tower, the terminal, the airports, the aircraft and the sky, all made of parts | `ReplicatedStorage/ATC/World` |
 | `src/client` | The screens, walking and sitting, the traffic outside, sound. `Game.luau` is a shift of one's own, `Team.luau` the one that everyone works together | `StarterPlayerScripts/ATC` |
-| `src/server` | Chairs and scores. `Team.luau` keeps the time of the shift that everyone works together, `Check.luau` looks at everything players send, `Crew.luau` is for a crew that comes from the lobby | `ServerScriptService/ATC` |
-| `src/lobby` | What only the lobby has: `Rooms.luau` on the server decides who is in which crew and when it leaves, and `Lessons.luau` who is new. Of the two folders above it takes the scripts named in `tools/build-roblox.mjs` | The same two places, in the lobby |
+| `src/server` | Chairs and scores. `Team.luau` keeps the time of the shift that everyone works together, `Check.luau` looks at everything players send, `Crew.luau` is for a crew that comes from the lobby, and `Offer.luau` tells the lobby which desk is free | `ServerScriptService/ATC` |
+| `src/lobby` | What only the lobby has: `Rooms.luau` on the server decides who is in which crew and when it leaves, `Quick.luau` is Quick join, and `Lessons.luau` knows who is new. Of the two folders above it takes the scripts named in `tools/build-roblox.mjs` | The same two places, in the lobby |
 | `data/demo-*.json` in this folder | The recorded shifts for when nobody works | |
 
 A few things to know:
 
 - Working together, only messages travel. The server puts them in order and says how far the shift has got; every device then works out the same shift from them (`packages/sim/src/crew.ts`). So nothing in the simulation may depend on the device: no clock, no chance but the seeded one, and no `math.sin`, whose last digit differs from system to system.
 - For each crew the lobby reserves a tower server and writes down under its number who is in the crew, which shift they fly and who sits where (`Record.luau`, in a memory store). The tower reads it when it starts. What players bring along on the way decides nothing, since they could have changed it. Only in a test, where a server does not know the number that was reserved, it says which record to look at, and that one has to name the player who brought it.
+- In the lobby the server never moves a player itself. It tells their device where to (`Take` in `Rooms.luau`) and waits until it sees them there. If the server did it, a slow device would go on reporting the old place for some seconds, and the player would drop out of the room.
+- Towers that are open to others keep an entry in a list that all servers share (`Running.luau`, in a memory store): the shift, how many are at each desk, and who was voted out. It is gone after 45 seconds unless the tower renews it. When Quick join sends someone there, it holds the desk in that entry for a minute, so that two do not get the same one. If the crew has left in the meantime, Roblox starts the tower again, and whoever arrives has the same shift to themselves.
+- The best crews are in another memory store (`Best.luau`), where an entry disappears by itself after a week.
 - The automatic radar (`packages/sim/src/auto-radar.ts`) plans far ahead and takes its time, so only the server runs it, a little in every frame. Tower and Ground without a player are part of the simulation.
 - North is −Z, east is +X, half a stud is a metre, and the tower always stands at 0, 0, 0. The other airport is brought to it.
 - The converter handles the TypeScript that is used here and stops with the file and line at anything it does not know.

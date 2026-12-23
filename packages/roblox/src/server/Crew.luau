@@ -3,7 +3,8 @@
 --
 -- Everyone sees it in attributes, as they do in Team.luau:
 --   on a player:  Since (1 for the first one in the crew, 2 for the next), Home (wants to go back to the lobby), Ballot
---   on ATC.Crew:  Host (a player's number), Leaves (when those with Home go, in server time), Vote (see Vote.luau)
+--   on ATC.Crew:  Host (a player's number), Access ("open" if others can join from the lobby), Leaves (when those with Home go, in server time),
+--                 Vote (see Vote.luau)
 
 local Players = game:GetService("Players")
 local Travel = require(script.Parent.Travel)
@@ -16,8 +17,9 @@ local GATHER_S = 10
 --- How long the host has to arrive here before someone else takes over, and how long a trip may take before it counts as failed.
 local ARRIVE_S, STUCK_S = 60, 30
 
---- board: ATC.Crew. folder: where the remotes are. record: what the lobby has written down (see Record.luau).
-function Crew.new(board: Configuration, folder: Folder, record)
+--- board: ATC.Crew. folder: where the remotes are. record: what the lobby has written down (see Record.luau). Returns those who have been voted
+--- out, by their numbers.
+function Crew.new(board: Configuration, folder: Folder, record): { [number]: boolean }
 	local function remote(name: string)
 		local r = Instance.new("RemoteEvent")
 		r.Name = name
@@ -34,6 +36,7 @@ function Crew.new(board: Configuration, folder: Folder, record)
 	for _, user in record.removed do
 		removed[user] = true
 	end
+	board:SetAttribute("Access", record.access)
 	--- Those who are on their way back, each with the trip they are on. They do not belong to the crew any more.
 	local gone = {}
 	local function crew(): { Player }
@@ -130,6 +133,11 @@ function Crew.new(board: Configuration, folder: Folder, record)
 		if not order[player.UserId] then
 			count += 1
 			order[player.UserId] = count
+			for _, p in crew() do
+				if p ~= player then
+					notice:FireClient(p, `{player.DisplayName} has joined your crew.`)
+				end
+			end
 		end
 		seen[player.UserId] = true
 		player:SetAttribute("Since", order[player.UserId])
@@ -145,6 +153,12 @@ function Crew.new(board: Configuration, folder: Folder, record)
 		home = function(player: Player, v)
 			player:SetAttribute("Home", if v == true then true else nil)
 			home()
+		end,
+		--- Only for the host: whether others can join this crew from the lobby.
+		access = function(player: Player, v)
+			if board:GetAttribute("Host") == player.UserId and (v == "open" or v == "locked") then
+				board:SetAttribute("Access", v)
+			end
 		end,
 	}
 	act.OnServerEvent:Connect(function(player: Player, what, v)
@@ -174,6 +188,11 @@ function Crew.new(board: Configuration, folder: Folder, record)
 			home()
 		end
 	end)
+	local alone = record.late and Players:GetPlayerByUserId(record.host)
+	if alone then
+		notice:FireClient(alone, "That crew has left in the meantime, so you have this tower to yourself. You can go back to the lobby at any time.")
+	end
+	return removed
 end
 
 return Crew

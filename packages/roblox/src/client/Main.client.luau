@@ -21,8 +21,10 @@ local Boards = require(here:WaitForChild("Boards"))
 local CrewBar = require(here:WaitForChild("CrewBar"))
 local Sounds = require(here:WaitForChild("Sounds"))
 local Menu = require(here:WaitForChild("Menu"))
+local Tags = require(here:WaitForChild("Tags"))
 local part = require(here:WaitForChild("Frames"))
 local Places = require(ATC.Places)
+local Ranks = require(ATC.Ranks)
 local Sky = require(ATC.World.Sky)
 local Words = require(ATC.Words)
 local AirportModel = require(ATC.World.AirportModel)
@@ -210,6 +212,7 @@ end
 session.on = {
 	loading = function()
 		warned = {}
+		state.career = nil
 		if seated and consoles[seated] then
 			consoles[seated]:arrange() -- a summary makes room for the replay
 		end
@@ -444,6 +447,7 @@ for _, d in TowerModel.DESKS do
 	})
 end
 local boards = Boards.new(tower, view, holder)
+Tags.new(playerGui)
 sounds:set("on")
 
 -- Typing goes to the line at the desk, whatever key it starts with.
@@ -614,6 +618,31 @@ if rotor then
 	end)
 end
 
+-- What a finished shift has brought: points for the player's career, and perhaps a new rank.
+remotes:WaitForChild("Career").OnClientEvent:Connect(function(points: number, all: number, best: boolean)
+	local rank, next_ = Ranks.of(all)
+	local new = rank ~= Ranks.of(all - points)
+	local words = {}
+	if best then
+		table.insert(words, "The best crew at this shift in seven days!")
+	end
+	if points > 0 then
+		table.insert(words, `{Ui.number(points)} points for your career, {Ui.number(all)} in all.`)
+		table.insert(words, if new then `You are a {rank.name} now!` elseif next_ then `{Ui.number(next_.from - all)} more to {next_.name}.` else nil)
+	end
+	if #words == 0 then
+		return
+	end
+	state.career = { words = table.concat(words, " "), color = if best or new then rank.color else Ui.C.soft }
+	if seated then
+		consoles[seated]:showCareer()
+	else
+		task.delay(8, function() -- after how the shift went
+			walk:say(state.career and state.career.words, 9)
+		end)
+	end
+end)
+
 -- What the server and the others do.
 local function crewChanged()
 	local now = team:now()
@@ -729,6 +758,6 @@ if crewed then
 end
 task.delay(3, function()
 	if not seated and mode ~= "own" then
-		walk:say(if team:now() then "Welcome to the tower. The others are at work: sit down at a desk to help them, or take one that runs by itself. The door behind you leads to the balcony." else "Welcome to the tower. Sit down at a desk, radar, tower or ground, and pick a shift: whoever sits at the other desks works it with you. The door behind you leads to the balcony.", 14)
+		walk:say(if team:now() then "Welcome to the tower. The others are at work: sit down at a desk to help them, or take one that runs by itself. The door behind you leads to the balcony." else "Welcome to the tower. Sit down at a desk and pick a shift: whoever sits at the other desks works it with you. The door behind you leads to the balcony.", 14)
 	end
 end)

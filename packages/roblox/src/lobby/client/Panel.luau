@@ -106,6 +106,8 @@ local function next_(room, desk: string?, ready: boolean): (string, Color3)
 		return "Off to the tower…", C.good
 	elseif room.note then
 		return room.note, C.red
+	elseif room.seeks and time and #room.crew == 1 and not ready then
+		return `Waiting for others. You leave in {time}, or at once if you press Ready.`, C.ink
 	elseif not desk then
 		return if time then `Your crew leaves in {time}. Stand at the desk you want to work at.` else "Stand at the desk you want to work at.", C.amber
 	elseif not ready then

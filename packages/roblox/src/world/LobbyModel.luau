@@ -40,6 +40,11 @@ end
 function LobbyModel.before(n: number): CFrame
 	return LobbyModel.room(n) * CFrame.new(0, 3, 5) * CFrame.Angles(0, math.pi, 0)
 end
+--- Where one stands to claim a desk, looking at it. k: how many are there already, so that nobody stands in someone else.
+function LobbyModel.spot(n: number, desk: string, k: number): CFrame
+	local far = if k == 0 then 0 else 1.8
+	return LobbyModel.room(n) * CFrame.new(SIDE[desk] + far * math.sin(k * 2.4), 3.2, -SPOT + far * math.cos(k * 2.4))
+end
 --- Which crew room this place is in, and which desk one claims there. was: the room one has been in, so that nobody drops in and out of it on
 --- the doorstep.
 function LobbyModel.where(p: Vector3, was: number?): (number?, string?)
@@ -121,7 +126,11 @@ local function hall(parent: Instance)
 	for i = -8, 8 do
 		box(0.5, HIGH - 1.2, 0.3, i * 3.2, HIGH / 2 - 0.6, LONG - 0.5, { color = WOOD, material = Enum.Material.Wood, name = "Slat" })
 	end
-	-- What the crew rooms are doing, over everyone's heads. The words are put on it by Signs.luau.
+	-- On it, the best crews. The words are put on it by Signs.luau, as on the board that hangs in the hall.
+	local best = Kit.box(m, Vector3.new(36, 15, 0.3), at(0, 11.4, LONG - 0.95), { color = SCREEN, solid = true, name = "Best" })
+	best:SetAttribute("Best", true)
+	Kit.box(m, Vector3.new(36.8, 15.8, 0.2), at(0, 11.4, LONG - 0.8), { color = DARK, name = "Frame" })
+	-- What the crew rooms are doing, over everyone's heads.
 	local hung = at(0, 19.2, 4) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.rad(-8), 0, 0)
 	local board = Kit.box(m, Vector3.new(44, 7, 0.4), hung, { color = SCREEN, solid = true, name = "Departures" })
 	board:SetAttribute("Board", true)

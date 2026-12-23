@@ -1,6 +1,6 @@
 --!nocheck
 -- Puts the lobby together on the player's side: the airport outside with a recorded shift, so that it is never empty, the signs and doors of the
--- crew rooms, the panel of the room that the player is in, and the lessons for those who are new.
+-- crew rooms, the panel of the room that the player is in, Quick join, and the lessons for those who are new.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +20,8 @@ local Doors = require(here:WaitForChild("Doors"))
 local Signs = require(here:WaitForChild("Signs"))
 local Panel = require(here:WaitForChild("Panel"))
 local Chooser = require(here:WaitForChild("Chooser"))
+local Quick = require(here:WaitForChild("Quick"))
+local Tags = require(here:WaitForChild("Tags"))
 local Welcome = require(here:WaitForChild("Welcome"))
 local part = require(here:WaitForChild("Frames"))
 local Places = require(ATC.Places)
@@ -45,7 +47,7 @@ me.CameraMaxZoomDistance = 24
 local place = Places.list[1]
 local session = Game.new()
 local traffic = Traffic.new(session)
-local welcome = "Welcome. Walk into a crew room with your friends, or join a crew that is open, and stand at the desk you want to work at."
+local welcome = "Welcome. Press Quick join to work with others at once, or walk into a crew room with your friends and stand at the desk you want."
 local function fly()
 	local demo = require(ATC.Data[`{place.id}_demo`])
 	session:start(place, demo.shift, demo.seed, { quiet = true, script = { log = demo.log, p = 1 }, upTo = 2600, ready = function()
@@ -82,6 +84,7 @@ end)
 -- The crew rooms.
 local holder = Ui.make("Folder", { Name = "Signs" }, playerGui)
 local signs, doors = Signs.new(terminal, holder), Doors.new(terminal)
+Tags.new(playerGui)
 local chooser
 local panel = Panel.new(gui, { tell = tell, choose = function()
 	chooser:show(true)
@@ -95,6 +98,9 @@ local lessons = Welcome.new(playerGui, {
 		notes:say(welcome, 14)
 	end,
 })
+local quick = Quick.new(gui, function(desk: string?)
+	remotes.Quick:FireServer(desk)
+end)
 -- What the crew has to decide stands at the top, below what is said there.
 local column = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(400, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, gui)
 Ui.list(column, 8).HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -119,18 +125,37 @@ remotes:WaitForChild("Notice").OnClientEvent:Connect(function(words: string)
 	sounds:checkIn()
 end)
 
--- One key, so that nobody has to look for the button.
-local keys = Ui.make("InputContext", { Name = "CrewRoom", Priority = 2500, Sink = false })
-local ready = Ui.make("InputAction", { Name = "Ready", Type = Enum.InputActionType.Bool }, keys)
-for _, k in { Enum.KeyCode.R, Enum.KeyCode.ButtonX } do
-	Ui.make("InputBinding", { KeyCode = k }, ready)
+-- One key each, so that nobody has to look for the button: one in a crew room, and one in the hall.
+local function key(name: string, codes: { Enum.KeyCode }, press: () -> ()): InputContext
+	local keys = Ui.make("InputContext", { Name = name, Priority = 2500, Sink = false, Enabled = false })
+	local action = Ui.make("InputAction", { Name = name, Type = Enum.InputActionType.Bool }, keys)
+	for _, k in codes do
+		Ui.make("InputBinding", { KeyCode = k }, action)
+	end
+	action.Pressed:Connect(press)
+	keys.Parent = ReplicatedStorage
+	return keys
 end
-ready.Pressed:Connect(function()
+local readyKey = key("Ready", { Enum.KeyCode.R, Enum.KeyCode.ButtonX }, function()
 	if Rooms.mine() and not chooser.open then
 		panel:toggle()
 	end
 end)
-keys.Parent = ReplicatedStorage
+local quickKey = key("Quick", { Enum.KeyCode.Q, Enum.KeyCode.ButtonY }, function()
+	quick:go()
+end)
+
+-- Quick join takes the player to a desk, and whoever cannot stay in a room is put in front of its door. The server only says where to. At a desk the
+-- picture turns as well, since they still look where they looked before.
+remotes:WaitForChild("Take").OnClientEvent:Connect(function(to: CFrame, desk: boolean)
+	local character = me.Character or me.CharacterAdded:Wait()
+	if character:WaitForChild("HumanoidRootPart", 20) then
+		character:PivotTo(to)
+		if desk then
+			workspace.CurrentCamera.CFrame = CFrame.lookAt(to.Position - to.LookVector * 11 + Vector3.new(0, 5, 0), to.Position + Vector3.new(0, 1.5, 0))
+		end
+	end
+end)
 
 -- What happens in every frame.
 part("Shift", function(dt)
@@ -148,7 +173,7 @@ part("Rooms", function(dt)
 	rest = 0
 	rooms = Rooms.all()
 	local room = rooms[Rooms.mine()]
-	keys.Enabled = room ~= nil
+	readyKey.Enabled, quickKey.Enabled = room ~= nil, room == nil
 	panel:update(room)
 	-- Beside the panel there is less room for what stands at the top.
 	local free = gui.AbsoluteSize.X - (if room then panel.box.AbsoluteSize.X + 12 else 0)
@@ -160,9 +185,14 @@ part("Rooms", function(dt)
 	if lessons.open and not open then
 		notes:say(nil) -- one thing at a time
 	end
+	quick:update(room == nil and not notes.covered and not lessons.open)
 	ballot()
 	if room and was and room.n == was.n and #room.crew > #was.crew then
 		sounds:checkIn() -- someone has come in
+	elseif room and not was then
+		if notes.hint.Text == welcome then
+			notes:say(nil)
+		end
 	end
 	was = room
 end)
@@ -172,11 +202,11 @@ end)
 part("Signs", function(dt)
 	signs:update(dt, rooms)
 end)
-local rotor, turn = nil, 0
+local rotor, angle = nil, 0
 part("Rotor", function(dt)
 	if tower and tower.Parent then
 		rotor = rotor or { model = tower:FindFirstChild("Rotor", true), hub = tower:FindFirstChild("Rotor", true):GetPivot() }
-		turn = (turn + dt * 90) % 360
-		rotor.model:PivotTo(rotor.hub * CFrame.Angles(0, math.rad(turn), 0))
+		angle = (angle + dt * 90) % 360
+		rotor.model:PivotTo(rotor.hub * CFrame.Angles(0, math.rad(angle), 0))
 	end
 end)

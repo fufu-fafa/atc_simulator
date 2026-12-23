@@ -35,9 +35,9 @@ local SPEEDS = { [0] = true, [1] = true, [2] = true, [4] = true, [8] = true }
 local USUAL = 2
 Team.DESKS = sim.DESKS
 
---- folder: where the remotes are. done(player, key, total): a shift was finished with this player at a desk. record: what the lobby has written
---- down about the crew that comes here (see Record.luau). nil without a lobby.
-function Team.new(folder: Folder, done: (Player, string, number) -> (), record)
+--- folder: where the remotes are. done(people, shift): a shift was finished, by these: { { player, desk } }. record: what the lobby has written down
+--- about the crew that comes here (see Record.luau). nil without a lobby.
+function Team.new(folder: Folder, done: ({ { player: Player, desk: string } }, any) -> (), record)
 	local state = Instance.new("Configuration")
 	state.Name = "Crew"
 	local function remote(class: string, name: string)
@@ -121,7 +121,7 @@ function Team.new(folder: Folder, done: (Player, string, number) -> (), record)
 	local function begin(place, id: string, realistic: boolean)
 		serial += 1
 		local seed = Places.crewed(place, id).seed
-		shift = { serial = serial, place = place, id = id, realistic = realistic, seed = seed, owed = 0, told = 0, tick = -1, at = os.clock(), empty = 0, later = {}, awaits = {}, key = `{place.id}-crew{id}-{if realistic then "realistic" else "relaxed"}` }
+		shift = { serial = serial, place = place, id = id, realistic = realistic, seed = seed, owed = 0, told = 0, tick = -1, at = os.clock(), began = os.time(), empty = 0, later = {}, awaits = {}, key = `{place.id}-crew{id}-{if realistic then "realistic" else "relaxed"}` }
 		local mine = shift
 		mine.job = coroutine.create(function()
 			mine.made = Places.crew(place, id, seed, realistic)
@@ -163,13 +163,17 @@ function Team.new(folder: Folder, done: (Player, string, number) -> (), record)
 		if c.over ~= "complete" then
 			return
 		end
-		local total = c:get_total()
+		local people = {}
 		for _, p in Players:GetPlayers() do
 			-- Whoever is at a desk now, or has done their part.
-			if (p:GetAttribute("Desk") and not p:GetAttribute("Solo") and not p:GetAttribute("Away")) or of(p).said >= 5 then
-				done(p, shift.key, total)
+			local desk = p:GetAttribute("Desk")
+			if desk and not p:GetAttribute("Solo") and not p:GetAttribute("Away") then
+				table.insert(people, { player = p, desk = desk })
+			elseif of(p).said >= 5 then
+				table.insert(people, { player = p, desk = of(p).desk })
 			end
 		end
+		task.spawn(done, people, shift)
 	end
 
 	--- Once a frame: goes on with the shift, for a few thousandths of a second at most.
@@ -197,7 +201,7 @@ function Team.new(folder: Folder, done: (Player, string, number) -> (), record)
 				end
 			end
 			for _, k in known do
-				k.said = 0
+				k.said, k.desk = 0, nil
 			end
 			shift.crew = shift.made
 			state:SetAttribute("Waits", nil)
@@ -404,6 +408,7 @@ function Team.new(folder: Folder, done: (Player, string, number) -> (), record)
 				no:FireClient(player, desk, why)
 			elseif shift == to then
 				mine.said += 1
+				mine.desk = desk
 				send()
 			end
 		end)

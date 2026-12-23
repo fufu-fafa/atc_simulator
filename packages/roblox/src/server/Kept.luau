@@ -41,9 +41,8 @@ function Kept.write(player: Player, change: (any) -> any): (boolean, any)
 	end)
 end
 
---- Has this player finished a lesson or a shift before? If that is not known, they count as new.
-function Kept.new(player: Player): boolean
-	local got = Kept.read(player)
+--- got: what Kept.read says. Someone is new until they have finished a lesson or a shift, and also if that is not known.
+function Kept.new(got: any): boolean
 	return not got or next(got.best or {}) == nil and next(got.done or {}) == nil
 end
 

@@ -559,6 +559,13 @@ function Console:replay()
 	self.boxPrevious:enable(r.i > 1)
 	self.boxNext:enable(r.i < #r.moments)
 end
+--- What the shift has brought for the player's career. The server says so, sooner or later.
+function Console:showCareer()
+	local career = self.on.state().career
+	if self.careerText and self.careerText.Parent then
+		Ui.set(self.careerText, { Visible = career ~= nil, Text = if career then career.words else "", TextColor3 = if career then career.color else C.soft })
+	end
+end
 --- record: "first", "best" or nil. Shows how the shift went.
 function Console:showSummary(record: string?)
 	local g = self.game
@@ -588,6 +595,8 @@ function Console:showSummary(record: string?)
 	local why = if crew and crew.fault == "tower" then "three broken runway rules" elseif crew and crew.fault == "ground" then "three jams on the taxiways" else "three conflicts"
 	text(if s.over == "complete" then `{g.data.name} finished` elseif s.over == "collision" then "Shift ended: two aircraft collided" else `Shift ended after {why}`, 28, C.ink, true)
 	text(`{Ui.number(s:get_total())} points{if crew then " together" else ""}{if record == "first" then ", your first finish" elseif record == "best" then ", a new best" else ""}`, 22, if record then C.good else C.ink, true)
+	self.careerText = text("", 16, C.soft, true)
+	self:showCareer()
 	if crew then
 		-- Every desk with those who worked there, and then what the points of this one are made of.
 		for _, desk in { "radar", "tower", "ground" } do

@@ -11,10 +11,14 @@ local ATC = ReplicatedStorage:WaitForChild("ATC")
 local rt = require(ATC.Sim.rt)
 local Places = require(ATC.Places)
 local TowerModel = require(ATC.World.TowerModel)
+local Best = require(script.Parent.Best)
 local Check = require(script.Parent.Check)
 local Crew = require(script.Parent.Crew)
 local Kept = require(script.Parent.Kept)
+local Offer = require(script.Parent.Offer)
+local Points = require(script.Parent.Points)
 local Record = require(script.Parent.Record)
+local Running = require(script.Parent.Running)
 local Team = require(script.Parent.Team)
 
 local remotes = Instance.new("Folder")
@@ -26,6 +30,7 @@ local function remote(class: string, name: string)
 	return r
 end
 local load, finished, taught, chosen, beside = remote("RemoteFunction", "Load"), remote("RemoteEvent", "Finished"), remote("RemoteEvent", "Taught"), remote("RemoteEvent", "Chosen"), remote("RemoteEvent", "Beside")
+local career = remote("RemoteEvent", "Career")
 
 -- The place may come with the tower in it, to be seen while editing. Where it does not, it is built now.
 local tower = workspace:FindFirstChild("ControlTower")
@@ -126,6 +131,15 @@ local function keep(player: Player, name: string, total: number)
 	end
 end
 
+--- Points for a player's career. best: their crew was the best at this shift in the last days.
+local function earn(player: Player, points: number, best: boolean?)
+	points = math.max(0, points)
+	local all = if points > 0 then Points.add(player, points) else player:GetAttribute("Points") or 0
+	if player.Parent then
+		career:FireClient(player, points, all, best == true)
+	end
+end
+
 load.OnServerInvoke = function(player)
 	local mine = read(player)
 	player:SetAttribute("Rules", if mine.realistic then "realistic" else "relaxed")
@@ -171,23 +185,56 @@ end)
 -- to theirs, once. In the same way someone comes for a lesson, which their own device begins (ATC.Crew has it as Lesson, "cgk|L1"). Without a lobby
 -- there is no record, and everyone picks and sits down as they like.
 local arrived, record = remote("RemoteEvent", "Arrived"), Record.read()
-local team = Team.new(remotes, function(player, name, total)
-	task.spawn(keep, player, name, total)
+local team = Team.new(remotes, function(people, shift)
+	local total, names = shift.crew:get_total(), {}
+	for _, v in people do
+		task.spawn(keep, v.player, shift.key, total)
+		table.insert(names, v.player.DisplayName)
+	end
+	local best = #people > 0 and Best.tell(Best.key(shift.place.id, shift.id, shift.realistic), total, names)
+	for _, v in people do
+		task.spawn(earn, v.player, shift.crew:points(v.desk), best)
+	end
 end, record)
 if record then
-	Crew.new(team.state, remotes, record)
+	local removed = Crew.new(team.state, remotes, record)
 	team.state:SetAttribute("Lesson", record.lesson and `{record.place}|{record.lesson}`)
-	local desks = {}
+	--- Where everyone is to work, by their numbers, until they are at work. Then, and for those who have no desk yet, it is true. And who has been
+	--- taken there.
+	local posts, taken = {}, {}
 	for _, c in record.crew do
-		desks[c.user] = c.desk
+		posts[c.user] = c.desk or true
 	end
+	--- For someone who joins later the lobby holds a desk. This has to be known at once: their device may take longer than the desk is held.
+	local function expect(player: Player)
+		player:GetAttributeChangedSignal("Desk"):Connect(function()
+			posts[player.UserId] = true
+		end)
+		if posts[player.UserId] == nil then
+			local desk = not record.lesson and Running.held(record.server, player.UserId)
+			posts[player.UserId] = posts[player.UserId] or desk or true
+		end
+	end
+	Players.PlayerAdded:Connect(expect)
+	for _, p in Players:GetPlayers() do
+		task.spawn(expect, p)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		posts[player.UserId], taken[player.UserId] = nil, nil -- they may come back, to another desk
+	end)
 	arrived.OnServerEvent:Connect(function(player)
-		local seat = seats[desks[player.UserId]]
-		desks[player.UserId] = nil
-		if seat then
+		while posts[player.UserId] == nil do
+			task.wait()
+		end
+		local seat = seats[posts[player.UserId]]
+		if seat and not taken[player.UserId] then
+			taken[player.UserId] = true
 			take(player, seat)
 		end
 	end)
+	if not record.lesson then
+		Offer.new(record.server, team.state, team.current, removed, posts)
+	end
 end
 remotes.Parent = ATC
 
@@ -245,7 +292,13 @@ RunService.Heartbeat:Connect(function()
 	job = nil
 	table.remove(queue, 1)
 	if ok and total and q.player.Parent then
-		keep(q.player, `{q.place.id}-{q.r.id}-{if q.r.realistic == true then "realistic" else "relaxed"}`, total)
+		local name = `{q.place.id}-{q.r.id}-{if q.r.realistic == true then "realistic" else "relaxed"}`
+		-- On one's own a shift counts once, with the best score: nobody else has seen it, and it could be sent again and again.
+		local old = math.max(0, read(q.player).best[name] or 0)
+		keep(q.player, name, total)
+		if total > old then
+			task.spawn(earn, q.player, total - old)
+		end
 	elseif not ok then
 		warn(`A shift could not be checked: {done}`)
 	end

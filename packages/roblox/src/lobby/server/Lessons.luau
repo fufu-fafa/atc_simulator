@@ -10,7 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ATC = ReplicatedStorage:WaitForChild("ATC")
 local Places = require(ATC.Places)
-local Kept = require(script.Parent.Kept)
+local People = require(script.Parent.People)
 local Towers = require(script.Parent.Towers)
 
 local Lessons = {}
@@ -47,7 +47,7 @@ function Lessons.new(folder: Folder, notice: RemoteEvent)
 
 	local function meet(player: Player)
 		-- Whoever comes back from a tower has had the choice before.
-		if player:GetJoinData().SourceGameId ~= game.GameId and Kept.new(player) then
+		if player:GetJoinData().SourceGameId ~= game.GameId and People.of(player).new then
 			player:SetAttribute("New", true)
 		end
 	end
