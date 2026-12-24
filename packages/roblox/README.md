@@ -123,11 +123,11 @@ Two things to turn on in the [Creator Hub](https://create.roblox.com/dashboard/c
 
     npm run roblox -- --serve
 
-hands the scripts to an open Studio, but only on this computer. Paste this into Studio's command bar and press Enter to bring the place up to date:
+hands the scripts to an open Studio, but only on this computer. Paste this into Studio's command bar and click **Run** there to bring the place up to date. Enter only begins a new line, unless **Execute command with Return** is on in Studio's settings:
 
     if _G.atcSync then return print("Still at it, one moment") end _G.atcSync = true print("Bringing the place up to date, this takes a few seconds") local H = game:GetService("HttpService") local on = H.HttpEnabled H.HttpEnabled = true local ok, err = pcall(function() loadstring(H:GetAsync("http://localhost:8765/sync/tower"))() end) H.HttpEnabled = on _G.atcSync = nil if not ok then warn(err) end
 
-For the lobby, write `sync/lobby` instead. The Output window says when it starts and when it is done, and pressing Enter again in between does nothing. The sync replaces the folders called `ATC`, the tower or the terminal, and the airport, and leaves everything else in the place alone. Edit the files here, not the scripts in Studio, or the next time overwrites them.
+For the lobby, write `sync/lobby` instead. The Output window says when it starts and when it is done, and running it again in between does nothing. The sync replaces the folders called `ATC`, the tower or the terminal, and the airport, and leaves everything else in the place alone. Edit the files here, not the scripts in Studio, or the next time overwrites them.
 
 | Folder | What | In Roblox |
 | --- | --- | --- |
