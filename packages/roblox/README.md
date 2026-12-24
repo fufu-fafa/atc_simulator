@@ -22,7 +22,7 @@ This writes `dist/roblox/atc-tower.rbxlx` and `dist/roblox/atc-lobby.rbxlx`. Ope
 | Type a command | Just type | Tap the line |
 | Earlier commands | Up and Down | |
 
-While nobody works, a recorded shift runs, so that the airport is never empty. Standing up does not stop a shift: it goes on, and the bar at the bottom shows how it is going.
+While nobody works, a recorded shift runs, so that the airport is never empty. Standing up does not stop a shift: it goes on, by itself if nobody is left at a desk, and the bar at the bottom shows how it is going. When it is over, all three screens show how it went until the next shift begins, whether anyone sits there or not.
 
 On a phone the screens are as wide as the phone and have larger text. The side view and the list of flights are left out there, and the radio is written over the map.
 

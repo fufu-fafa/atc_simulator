@@ -23,7 +23,7 @@ local Team = {}
 
 --- Seconds from the first pick until the shift begins, once everyone at a desk has picked, and when the crew changes to another shift.
 local PICK_S, READY_S, CHANGE_S = 30, 5, 5
---- How long to wait for slow devices, without a sign of life from a player, and for someone to come back to an empty tower.
+--- How long to wait for slow devices, without a sign of life from a player, and for someone to come back to a shift that they left paused.
 local LOAD_S, AWAY_S, EMPTY_S = 25, 180, 120
 --- How long to wait for a crew that is on its way from the lobby, all of it.
 local ARRIVE_S = 60
@@ -453,8 +453,11 @@ function Team.new(folder: Folder, done: ({ { player: Player, desk: string } }, a
 				end
 			end
 			if shift then
-				shift.empty = if anyone then 0 else shift.empty + 0.5
-				if shift.empty > (if shift.crew and shift.crew.over then 20 else EMPTY_S) then
+				-- Without anyone at a desk it goes on by itself to its end, and then stays, so that the screens can show how it went until
+				-- the next one. Only one that stands still would never get there.
+				local still = shift.crew and not shift.crew.over and state:GetAttribute("Speed") == 0
+				shift.empty = if anyone or not still then 0 else shift.empty + 0.5
+				if shift.empty > EMPTY_S then
 					stop()
 				end
 			end

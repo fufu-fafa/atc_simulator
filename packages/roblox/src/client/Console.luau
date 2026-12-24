@@ -1,5 +1,6 @@
 --!nocheck
--- One of the three screens in the tower. While nobody sits in front of it, it shows the traffic as its position sees it. For the player
+-- One of the three screens in the tower. While nobody sits in front of it, it shows the traffic as its position sees it, and after a shift
+-- how it went, until the next one. For the player
 -- in the chair it is the whole game: the menu, the desk, the lesson, the summary and the replay. It shows the shift that the crew works
 -- together, or one that the player works alone: `game` is always the one that counts at this desk.
 
@@ -218,17 +219,20 @@ function Console:overlays()
 	Ui.list(sheet, 6)
 	self.sheet = sheet
 	self.sheetScale = Ui.make("UIScale", { Scale = 1 }, sheet)
+	--- What can be pressed on it. Only there for whoever sits at this desk.
+	self.presses = {}
 end
 
 -- Sitting down and standing up.
 function Console:seat(on: boolean)
 	self.seated = on
 	self.pointer.on = on
+	self.gui.Active = on -- whoever only walks past a summary cannot press its buttons
 	self.tab = nil
 	if not on then
 		self.menuOpen = false
 		self.lineBox:ReleaseFocus()
-	elseif self:mine() and not (self.game.sim and self.game.sim.over) then
+	elseif self:mine() and (self.summary or not (self.game.sim and self.game.sim.over)) then
 		self.menuOpen = false
 	else
 		self:openMenu()
@@ -280,7 +284,9 @@ function Console:arrange()
 		self.calls.Visible = false
 		self.callButton:style("plain")
 	end
-	self.idle.Visible = not self.seated
+	-- How the shift went stays on the screen, whether someone sits here or not.
+	local summary = self.summary == true and self:mine() and not self.game.loading and not self.game.replay and not self.menuOpen
+	self.idle.Visible = not self.seated and not summary
 	if not self.seated or not self.menuOpen then
 		self.menu:hide()
 	end
@@ -303,8 +309,22 @@ function Console:arrange()
 			d.since = 1
 		end
 	end
-	self.finish.Visible = playing and self.summary == true and not self.game.replay and not self.menuOpen
+	self.finish.Visible = summary
+	if summary then
+		for _, v in self.presses do
+			v.Visible = self.seated
+		end
+		self:fit()
+	end
 	self:showFollow()
+end
+--- Many lines may be more than a small picture has room for.
+function Console:fit()
+	task.defer(function()
+		task.wait()
+		local high = self.sheet.AbsoluteSize.Y / self.sheetScale.Scale
+		self.sheetScale.Scale = math.min(1, (H - 16) / math.max(1, high))
+	end)
 end
 --- A new shift, or another one, is on the screens.
 function Console:load()
@@ -570,7 +590,7 @@ end
 function Console:showSummary(record: string?)
 	local g = self.game
 	local s = g.sim
-	self.summary = true
+	self.summary, self.presses = true, {}
 	local sheet = self.sheet
 	for _, v in sheet:GetChildren() do
 		if v:IsA("GuiObject") then
@@ -620,13 +640,15 @@ function Console:showSummary(record: string?)
 			n += 1
 			local row = Ui.make("Frame", { Size = UDim2.new(1, 0, 0, 40), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = n }, sheet)
 			Ui.make("TextLabel", { Size = UDim2.new(1, -96, 0, 40), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Text = `{Ui.clock(m.time)}: {GameModule.told(m)}`, TextSize = 14 }, row)
-			Ui.button(row, "Watch", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 3), Size = UDim2.fromOffset(82, 34) }, function()
+			local watch = Ui.button(row, "Watch", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 3), Size = UDim2.fromOffset(82, 34) }, function()
 				g:watch(s, moments, i)
 			end)
+			table.insert(self.presses, watch.gui)
 		end
 	end
 	n += 1
 	local row = Ui.make("Frame", { Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1, LayoutOrder = n }, sheet)
+	table.insert(self.presses, row)
 	local x = 0
 	local function add(words: string, wide: number, look: string, press: () -> ())
 		Ui.button(row, words, { Position = UDim2.fromOffset(x, 10), Size = UDim2.fromOffset(wide, 42), TextSize = 16 }, press):style(look)
@@ -658,12 +680,6 @@ function Console:showSummary(record: string?)
 	end
 	add("Stand up", 104, "plain", self.on.leave)
 	self:arrange()
-	-- Many lines may be more than a small picture has room for.
-	self.sheetScale.Scale = 1
-	task.defer(function()
-		task.wait()
-		self.sheetScale.Scale = math.min(1, (H - 16) / math.max(1, sheet.AbsoluteSize.Y))
-	end)
 end
 
 --- Once a frame. near: whether the player can see this screen at all.

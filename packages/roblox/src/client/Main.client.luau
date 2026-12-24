@@ -213,9 +213,7 @@ session.on = {
 	loading = function()
 		warned = {}
 		state.career = nil
-		if seated and consoles[seated] then
-			consoles[seated]:arrange() -- a summary makes room for the replay
-		end
+		screens_("arrange") -- a summary makes room for the replay, or for the next shift
 	end,
 	start = function()
 		screens_("load")
@@ -233,9 +231,7 @@ session.on = {
 		end
 		local record = if session.scored == s then nil else best(Menu.key(session.place, session.data.id, session.realistic), s)
 		session.scored = s
-		if seated and consoles[seated] then
-			consoles[seated]:showSummary(record)
-		end
+		consoles[session.kind]:showSummary(record)
 	end,
 	replay = function()
 		if seated then
@@ -285,10 +281,12 @@ team.on = {
 				end })
 			end
 		end
-		if seated then
-			consoles[seated]:showSummary(record)
-		else
-			walk:say(`{team.data.name} is over: {Ui.number(c:get_total())} points together. Sit down to see how it went, and to pick the next one.`, 12)
+		-- On all three screens, also at a desk that ran by itself or that someone has left.
+		for _, v in consoles do
+			v:showSummary(record)
+		end
+		if not seated then
+			walk:say(`{team.data.name} is over: {Ui.number(c:get_total())} points together. The screens show how it went. Sit down to pick the next one.`, 12)
 		end
 	end,
 }
@@ -340,8 +338,10 @@ walk = Walk.new(screens, {
 		if was then
 			team:tell("desk", nil)
 			consoles[was]:seat(false)
-			if mode == "own" and session.sim and session.sim.over then
-				rest()
+			if mode == "own" and session.replay then
+				session:endReplay()
+			elseif mode == "own" and session.sim and session.sim.over and not consoles[session.kind].summary then
+				rest() -- a lesson that has ended has no summary to leave on the screen
 			elseif mode == "team" and team.replay then
 				team:endReplay()
 			end
@@ -434,6 +434,9 @@ for _, d in TowerModel.DESKS do
 		idle = function(kind: string): string
 			local name = Team.NAMES[kind]
 			if mode == "own" then
+				if session.sim and session.sim.over then
+					return `Sit down to work at {name}`
+				end
 				return if kind == session.kind then "Your shift goes on. Sit down again" else "Automatic. Follows your shift"
 			end
 			local names = Team.who(kind)
@@ -634,9 +637,8 @@ remotes:WaitForChild("Career").OnClientEvent:Connect(function(points: number, al
 		return
 	end
 	state.career = { words = table.concat(words, " "), color = if best or new then rank.color else Ui.C.soft }
-	if seated then
-		consoles[seated]:showCareer()
-	else
+	screens_("showCareer")
+	if not seated then
 		task.delay(8, function() -- after how the shift went
 			walk:say(state.career and state.career.words, 9)
 		end)
@@ -646,7 +648,8 @@ end)
 -- What the server and the others do.
 local function crewChanged()
 	local now = team:now()
-	if now and mode ~= "own" then
+	-- Whoever has got up after a shift of their own is free for that of the others.
+	if now and (mode ~= "own" or not seated and session.sim and session.sim.over) then
 		join()
 	elseif now then
 		local words = `The others begin {Places.crewed(now.place, now.id).name}. You can join them from the menu.`
@@ -758,6 +761,6 @@ if crewed then
 end
 task.delay(3, function()
 	if not seated and mode ~= "own" then
-		walk:say(if team:now() then "Welcome to the tower. The others are at work: sit down at a desk to help them, or take one that runs by itself. The door behind you leads to the balcony." else "Welcome to the tower. Sit down at a desk and pick a shift: whoever sits at the other desks works it with you. The door behind you leads to the balcony.", 14)
+		walk:say(if team:now() and not team.board:GetAttribute("Over") then "Welcome to the tower. The others are at work: sit down at a desk to help them, or take one that runs by itself. The door behind you leads to the balcony." else "Welcome to the tower. Sit down at a desk and pick a shift: whoever sits at the other desks works it with you. The door behind you leads to the balcony.", 14)
 	end
 end)
