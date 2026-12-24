@@ -27,6 +27,7 @@ local part = require(here:WaitForChild("Frames"))
 local Places = require(ATC.Places)
 local Sky = require(ATC.World.Sky)
 local AirportModel = require(ATC.World.AirportModel)
+local LobbyModel = require(ATC.World.LobbyModel)
 local TowerModel = require(ATC.World.TowerModel)
 
 local me = Players.LocalPlayer
@@ -57,15 +58,15 @@ local function fly()
 end
 session.on = { finish = fly }
 Sky.prepare()
-local tower
+local tower, airport
 task.spawn(function()
 	-- The place may come with both, to be seen while editing.
 	tower = workspace:FindFirstChild("ControlTower")
-	local airport = workspace:FindFirstChild("Airport")
+	airport = AirportModel.saved()
 	local job = coroutine.create(function()
 		tower = tower or TowerModel.build(true)
 		rt.breathe()
-		airport = airport or AirportModel.build(place)
+		airport = airport or AirportModel.build(place, LobbyModel.covers)
 	end)
 	while not rt.work(job, 0.02) do
 		task.wait()
@@ -162,6 +163,11 @@ part("Shift", function(dt)
 end)
 part("Traffic", function(dt)
 	traffic:draw(dt)
+end)
+part("Trains", function()
+	if airport and airport.Parent then
+		AirportModel.move(place, airport, workspace:GetServerTimeNow())
+	end
 end)
 local rooms, rest, was = Rooms.all(), 1, nil
 part("Rooms", function(dt)

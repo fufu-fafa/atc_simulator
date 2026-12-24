@@ -6,6 +6,8 @@ local Kit = {}
 
 --- One metre of the airport is half a stud, so the longest runway is about 2,000 studs. The room at the top of the tower has the size of the players instead.
 Kit.SCALE = 0.5
+--- What a window looks like by day. Parts called Windows are lit when it is dark (see AirportModel.light); one of another colour remembers it.
+Kit.GLASS = Color3.fromRGB(80, 88, 90)
 
 export type Look = { color: Color3, material: Enum.Material?, solid: boolean?, clear: number?, shine: number?, shadow: boolean?, name: string? }
 
@@ -23,6 +25,9 @@ local function dress(p: BasePart, look: Look, parent: Instance)
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	if look.name then
 		p.Name = look.name
+		if look.name == "Windows" and look.color ~= Kit.GLASS then
+			p:SetAttribute("Day", look.color)
+		end
 	end
 	p.Parent = parent
 end
@@ -41,6 +46,50 @@ function Kit.wedge(parent: Instance, size: Vector3, at: CFrame, look: Look): Wed
 	p.CFrame = at
 	dress(p, look, parent)
 	return p
+end
+
+--- A quarter of a pyramid: its highest corner is the one at +X and -Z.
+function Kit.corner(parent: Instance, size: Vector3, at: CFrame, look: Look): CornerWedgePart
+	local p = Instance.new("CornerWedgePart")
+	p.Size = size
+	p.CFrame = at
+	dress(p, look, parent)
+	return p
+end
+
+--- A roof with two slopes that stands on `at`. The ridge runs the way `at` looks.
+function Kit.gable(parent: Instance, wide: number, high: number, long: number, at: CFrame, look: Look)
+	local half = Vector3.new(long, high, wide / 2)
+	Kit.wedge(parent, half, at * CFrame.new(-wide / 4, high / 2, 0) * CFrame.Angles(0, math.pi / 2, 0), look)
+	Kit.wedge(parent, half, at * CFrame.new(wide / 4, high / 2, 0) * CFrame.Angles(0, -math.pi / 2, 0), look)
+end
+
+--- A roof with four slopes that stands on `at`. ridge: how long its top is, along the way `at` looks; without one it is a pyramid.
+function Kit.hip(parent: Instance, wide: number, high: number, long: number, at: CFrame, look: Look, ridge: number?)
+	local top = ridge or 0
+	if top > 0.05 then
+		Kit.gable(parent, wide, high, top, at, look)
+	end
+	for k = 0, 3 do
+		local across = k % 2 == 0
+		local end_ = (long - top) / 2
+		local size = Vector3.new(if across then wide / 2 else end_, high, if across then end_ else wide / 2)
+		-- Two of the quarters are at the far end of the ridge, and two at the near one.
+		local moved = at * CFrame.new(0, 0, if k < 2 then top / 2 else -top / 2)
+		Kit.corner(parent, size, moved * CFrame.Angles(0, k * math.pi / 2, 0) * CFrame.new(-size.X / 2, high / 2, size.Z / 2), look)
+	end
+end
+
+--- A flat panel between two edges, a to b and d to c, with its outside on these four points. `more` makes it larger all round, to close the gaps
+--- between panels that stand at an angle to each other.
+function Kit.panel(parent: Instance, a: Vector3, b: Vector3, c: Vector3, d: Vector3, thick: number, look: Look, more: number?): Part?
+	local along, across = ((b + c) - (a + d)) / 2, ((d + c) - (a + b)) / 2
+	if along.Magnitude < 0.02 or across.Magnitude < 0.02 then
+		return nil
+	end
+	local out = across:Cross(along).Unit
+	local at = CFrame.fromMatrix((a + b + c + d) / 4 - out * thick / 2, along.Unit, out)
+	return Kit.box(parent, Vector3.new(along.Magnitude + (more or 0), thick, across.Magnitude + (more or 0)), at, look)
 end
 
 function Kit.ball(parent: Instance, across: number, at: Vector3, look: Look): Part

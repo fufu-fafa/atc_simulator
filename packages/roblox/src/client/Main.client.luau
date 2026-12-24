@@ -76,7 +76,7 @@ end)
 Sky.prepare()
 -- The airport outside. The first one may be part of the place; another one is built when it is first needed.
 local built = {}
-local first = workspace:FindFirstChild("Airport")
+local first = AirportModel.saved()
 if first then
 	built[first:GetAttribute("Place")] = first
 end
@@ -576,6 +576,11 @@ end, function()
 end)
 part("Traffic", function(dt)
 	traffic:draw(dt)
+end)
+part("Trains", function()
+	if shown and built[shown] then
+		AirportModel.move(Places.find(shown), built[shown], workspace:GetServerTimeNow())
+	end
 end)
 part("Radio", function()
 	if not current():busy() then

@@ -1,24 +1,34 @@
 --!nocheck
--- Builds an airport in three dimensions from the same map the simulation taxies on: runways with their markings and lights, taxiways,
--- aprons, terminals, jet bridges, and some land around it. The tower stands in the middle of the world, so everything is measured from there.
+-- Builds an airport in three dimensions from the same map the simulation taxies on: runways with their markings and lights, taxiways, aprons,
+-- and the stands with everything on them. What stands around is in Scenery.luau, and what each airport is known for in Jakarta.luau and Dubai.luau.
+-- The tower stands in the middle of the world, so everything is measured from there.
 
 local Kit = require(script.Parent.Kit)
+local PlaneModel = require(script.Parent.PlaneModel)
+local Scenery = require(script.Parent.Scenery)
+local TowerModel = require(script.Parent.TowerModel)
+local Trains = require(script.Parent.Trains)
 local rt = require(script.Parent.Parent.Sim.rt)
+local Data = script.Parent.Parent.Data
 
 local S = Kit.SCALE
 local NM_M = 1852
 local AirportModel = {}
+--- Raise this whenever the airports are built differently. A place may come with an airport in it, to be seen while editing; one that was saved before
+--- the change is not used, or the traffic would taxi through buildings that are no longer there.
+AirportModel.EDITION = 2
 
-local ASPHALT, TAXI, APRON = Color3.fromRGB(52, 55, 60), Color3.fromRGB(84, 87, 91), Color3.fromRGB(150, 151, 148)
+local ASPHALT, RUBBER = Color3.fromRGB(74, 71, 67), Color3.fromRGB(56, 54, 52)
 local WHITE, YELLOW = Color3.fromRGB(236, 238, 236), Color3.fromRGB(226, 178, 44)
-local GLASS, ROOF, WALL = Color3.fromRGB(58, 84, 104), Color3.fromRGB(222, 226, 228), Color3.fromRGB(176, 180, 182)
+local GLASS, WALL = Kit.GLASS, Color3.fromRGB(206, 200, 186)
 local DOT = "rbxasset://textures/particles/sparkles_main.dds" -- comes with Roblox
 local LAMP = {
+	street = ColorSequence.new(Color3.fromRGB(255, 206, 140)), blue = ColorSequence.new(Color3.fromRGB(70, 120, 255)),
 	warm = ColorSequence.new(Color3.fromRGB(255, 236, 190)), white = ColorSequence.new(Color3.fromRGB(255, 250, 235)), green = ColorSequence.new(Color3.fromRGB(80, 255, 150)),
 	path = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 60, 50)), ColorSequenceKeypoint.new(0.49, Color3.fromRGB(255, 60, 50)), ColorSequenceKeypoint.new(0.51, Color3.fromRGB(255, 250, 235)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 250, 235)) }),
 }
 --- Heights of what lies flat, one above the other, so that none of it flickers.
-local ON = { patch = 0.05, road = 0.12, shoulder = 0.1, apron = 0.18, taxi = 0.26, line = 0.32, runway = 0.36, paint = 0.42 }
+local ON = { shoulder = 0.1, apron = 0.18, taxi = 0.26, line = 0.32, runway = 0.36, rubber = 0.39, paint = 0.42 }
 
 --- Turns metres on the map into a place in the world, seen from above.
 function AirportModel.flat(place, x: number, y: number): Vector2
@@ -40,31 +50,40 @@ local function outline(place, v: { number }, off: number): { Vector2 }
 	return p
 end
 
---- Which squares of 24 studs have something on them, so that no tree grows on a taxiway.
-local function newGrid()
-	local used = {}
-	local function key(p: Vector2)
-		return math.floor(p.X / 24) * 4096 + math.floor(p.Y / 24)
-	end
-	return {
-		mark = function(a: Vector2, b: Vector2, wide: number)
-			local long, side = (b - a).Magnitude, math.ceil(wide / 24)
-			for d = 0, long, 12 do
-				local p = a:Lerp(b, if long > 0 then d / long else 0)
-				for dx = -side, side do
-					for dy = -side, side do
-						used[key(p + Vector2.new(dx, dy) * 24)] = true
-					end
-				end
-			end
-		end,
-		free = function(p: Vector2)
-			return not used[key(p)]
-		end,
-	}
+--- A row of lights, one every so many studs: a single glowing band with dots on it. As parts they would be too small and too many, and Roblox
+--- leaves out small parts far away when it saves on detail. kind: "runway" for those that burn all day, any other for those of the night.
+local function glow(lamps: BasePart, from: Vector2, to: Vector2, up: number, each: number, size: number, color: ColorSequence, kind: string)
+	local p, q = Instance.new("Attachment"), Instance.new("Attachment")
+	p.Position, q.Position = Vector3.new(from.X, up, from.Y), Vector3.new(to.X, up, to.Y)
+	p.Parent, q.Parent = lamps, lamps
+	local band = Instance.new("Beam")
+	band.Name = kind
+	band.Attachment0, band.Attachment1 = p, q
+	band.Width0, band.Width1, band.FaceCamera = size, size, true
+	band.Segments = math.clamp(math.ceil((to - from).Magnitude / 90), 1, 30)
+	band.Texture, band.TextureMode, band.TextureLength, band.TextureSpeed = DOT, Enum.TextureMode.Wrap, each, 0
+	band.LightEmission, band.LightInfluence, band.Brightness = 1, 0, 0.08
+	band.Transparency, band.Color, band.Enabled = NumberSequence.new(0), color, kind == "runway"
+	band.Parent = lamps
 end
 
-local function runway(place, r, model, lamps: BasePart, grid)
+--- How far the nearest taxiway is from here, if it is not further than `most`, and which way it goes there.
+local function nearest(ways, p: Vector2, most: number): (number, Vector2?)
+	local best, dir = most, nil
+	for _, way in ways do
+		for i = 2, #way do
+			local a, ab = way[i - 1], way[i] - way[i - 1]
+			local t = math.clamp((p - a):Dot(ab) / math.max(0.001, ab:Dot(ab)), 0, 1)
+			local off = (a + ab * t - p).Magnitude
+			if off < best and ab.Magnitude > 0.5 then
+				best, dir = off, ab.Unit
+			end
+		end
+	end
+	return best, dir
+end
+
+local function runway(place, r, model, lamps: BasePart, ways)
 	local a = AirportModel.flat(place, place.airport.ends[r.ends[1].id].start.x * NM_M, place.airport.ends[r.ends[1].id].start.y * NM_M)
 	local b = AirportModel.flat(place, place.airport.ends[r.ends[2].id].start.x * NM_M, place.airport.ends[r.ends[2].id].start.y * NM_M)
 	local along, long, wide = (b - a).Unit, (b - a).Magnitude, r.widthM * S
@@ -72,7 +91,6 @@ local function runway(place, r, model, lamps: BasePart, grid)
 	local function spot(d: number, off: number): Vector2
 		return a + along * d + side * off
 	end
-	grid.mark(a - along * 120, b + along * 120, 60)
 	-- A part can be 2,048 studs long at most, and Dubai's runways are longer.
 	for k = 0, 1 do
 		Kit.strip(model, a:Lerp(b, k / 2), a:Lerp(b, (k + 1) / 2), wide + 16, ON.shoulder, 0.2, { color = Color3.fromRGB(94, 97, 98), name = "Shoulder" })
@@ -88,20 +106,8 @@ local function runway(place, r, model, lamps: BasePart, grid)
 	for d = moved[1] + 70, long - moved[2] - 84, 30 do
 		mark(d, d + 15, 0, 0.7)
 	end
-	--- A row of lights, one every so many studs: a single glowing band with dots on it. As parts they would be too small and too many, and
-	--- Roblox leaves out small parts far away when it saves on detail.
 	local function row(from: Vector2, to: Vector2, each: number, size: number, color: ColorSequence)
-		local p, q = Instance.new("Attachment"), Instance.new("Attachment")
-		p.Position, q.Position = Vector3.new(from.X, 1, from.Y), Vector3.new(to.X, 1, to.Y)
-		p.Parent, q.Parent = lamps, lamps
-		local band = Instance.new("Beam")
-		band.Attachment0, band.Attachment1 = p, q
-		band.Width0, band.Width1, band.FaceCamera = size, size, true
-		band.Segments = math.clamp(math.ceil((to - from).Magnitude / 90), 1, 30)
-		band.Texture, band.TextureMode, band.TextureLength, band.TextureSpeed = DOT, Enum.TextureMode.Wrap, each, 0
-		band.LightEmission, band.LightInfluence, band.Brightness = 1, 0, 0.08
-		band.Transparency, band.Color = NumberSequence.new(0), color
-		band.Parent = lamps
+		glow(lamps, from, to, 1, each, size, color, "runway")
 	end
 	for k, e in r.ends do
 		-- From this end: `d` studs past the threshold.
@@ -120,6 +126,10 @@ local function runway(place, r, model, lamps: BasePart, grid)
 					mark(from(d), from(d + 11), s * (wide * 0.17 + i * 2.2), 1.3)
 				end
 			end
+		end
+		-- Rubber, where thousands of wheels have touched down.
+		for i, off in { -0.13, -0.09, 0.09, 0.13 } do
+			Kit.strip(model, spot(from(120 + i * 14), off * wide), spot(from(430 + i * 31), off * wide), 1.9, ON.rubber, 0.1, { color = RUBBER, name = "Rubber" })
 		end
 		-- The number, and below it the letter, for someone coming in to land.
 		local look = if k == 1 then along else -along
@@ -141,6 +151,21 @@ local function runway(place, r, model, lamps: BasePart, grid)
 		row(spot(from(-150), -10), spot(from(-150), 10), 4, 5, LAMP.white)
 		local beside = if k == 1 then -1 else 1
 		row(spot(from(170), beside * (wide / 2 + 7)), spot(from(170), beside * (wide / 2 + 27)), 5, 5, LAMP.path)
+		-- Beyond the end, the red frame of the localizer; beside the touchdown, the mast of the glide path and a windsock. Where a taxiway is in
+		-- the way, there is none.
+		local signal = Color3.fromRGB(214, 78, 44)
+		local function aid(d: number, off: number, room: number, things)
+			if nearest(ways, spot(from(d), off), room) < room then
+				return
+			end
+			for _, v in things do
+				local p = spot(from(d + (v[3] or 0)), off)
+				Kit.box(model, v[1], CFrame.lookAt(Vector3.new(p.X, v[2], p.Y), Vector3.new(p.X + along.X, v[2], p.Y + along.Y)), { color = v[4] or signal, name = "Aid" })
+			end
+		end
+		aid(-moved[k] - 150, 0, 34, { { Vector3.new(22, 0.5, 0.4), 1.7 }, { Vector3.new(22, 0.3, 0.3), 0.7, 0, WHITE } })
+		aid(150, -beside * (wide / 2 + 44), 26, { { Vector3.new(0.4, 8, 0.4), 4 }, { Vector3.new(2.6, 1.6, 2), 0.8, 4, WHITE } })
+		aid(190, beside * (wide / 2 + 40), 24, { { Vector3.new(0.22, 4.4, 0.22), 2.2, 0, WHITE }, { Vector3.new(0.85, 0.85, 1.3), 4.2, 1 }, { Vector3.new(0.6, 0.6, 1.3), 4.1, 2.3, WHITE } })
 	end
 	for _, s in { -1, 1 } do
 		row(spot(0, s * (wide / 2 + 1.4)), spot(long, s * (wide / 2 + 1.4)), 20, 5, LAMP.warm)
@@ -148,149 +173,178 @@ local function runway(place, r, model, lamps: BasePart, grid)
 	rt.breathe()
 end
 
---- A stand: the lead-in line, a gate house where there is no terminal behind it, and the bridge to the door.
-local function stand(place, s, model, near)
+--- A stand: the line that leads in, its number, the bridge to the door, and what is needed to turn an aircraft round. wall: the nearest place on a
+--- building, if there is one near enough.
+local function stand(site, s, model, wall: Vector2?, n: number)
+	local place, dice, look = site.place, Scenery.dice, site.look
 	local lane = place.ground.nodes[s.node + 1]
 	local nose, tail = AirportModel.flat(place, s["end"][1], s["end"][2]), AirportModel.flat(place, lane[1], lane[2])
 	local dir = (nose - tail).Unit
 	local side = Vector2.new(-dir.Y, dir.X)
 	Kit.strip(model, tail, nose, 0.5, ON.line, 0.08, { color = YELLOW, name = "Lead-in" })
 	Kit.strip(model, nose - side * 5, nose + side * 5, 0.4, ON.line, 0.08, { color = WHITE, name = "Stop" })
-	local pier = place.piers[s.terminal]
-	if not pier and not near(nose, 45) then
-		return nil
+	--- A box on the stand: so far ahead of the nose, so far to the right of it, and with its middle so high.
+	local function box(size: Vector3, ahead: number, right: number, up: number, color: Color3, name: string, turn: number?)
+		local p = nose + dir * ahead + side * right
+		return Kit.box(model, size, CFrame.lookAt(Vector3.new(p.X, up, p.Y), Vector3.new(p.X + dir.X, up, p.Y + dir.Y)) * CFrame.Angles(0, turn or 0, 0), { color = color, name = name })
 	end
-	local house = nose + dir * (if pier then 15 else 7)
-	if pier then
-		local at = CFrame.lookAt(Vector3.new(house.X, 0, house.Y), Vector3.new(house.X + dir.X, 0, house.Y + dir.Y))
-		Kit.box(model, Vector3.new(15, 2.6, 12), at + Vector3.new(0, 1.3, 0), { color = WALL, name = "Gate" })
-		Kit.box(model, Vector3.new(15, 3.6, 12), at + Vector3.new(0, 4.4, 0), { color = GLASS, material = Enum.Material.Glass, shine = 0.12, name = "Windows" })
-		Kit.box(model, Vector3.new(16.4, 0.7, 13.4), at + Vector3.new(0, 6.5, 0), { color = Color3.fromRGB(170, 92, 70), name = "Gate" })
+	local start = tail + dir * 9
+	local words = Kit.paint(model, s.id, 5.4, 4.4, CFrame.lookAt(Vector3.new(start.X, ON.line, start.Y) + Vector3.new(side.X, 0, side.Y) * 4.6, Vector3.new(start.X + dir.X, ON.line, start.Y + dir.Y) + Vector3.new(side.X, 0, side.Y) * 4.6), YELLOW)
+	words:FindFirstChildOfClass("SurfaceGui").MaxDistance = 900
+	-- Carts for the luggage, and a lorry, on the side away from the bridge.
+	local white, amber, dark = Color3.fromRGB(224, 226, 226), Color3.fromRGB(232, 172, 48), Color3.fromRGB(70, 76, 82)
+	if dice(n) < 0.7 then
+		local ahead, right = 1.5 + dice(n, 1) * 3, 8 + dice(n, 2) * 3
+		box(Vector3.new(0.9, 0.9, 1.5), ahead, right, 0.7, amber, "Cart")
+		for k = 1, 3 do
+			box(Vector3.new(0.85, 0.8, 1.3), ahead - k * 1.7, right, 0.65, if dice(n + k, 3) < 0.5 then dark else Color3.fromRGB(150, 160, 170), "Cart")
+		end
 	end
-	-- The bridge reaches the door behind the nose, on the left.
-	local door = nose - dir * 2.6 - side * 3.4
-	local root = nose + dir * (if pier then 9 else 7) - side * 7
-	Kit.post(model, 2.6, 5.4, Vector3.new(root.X, 0.2, root.Y), { color = WALL, name = "Bridge" })
-	Kit.strip(model, root, door, 1.7, 4.9, 1.9, { color = Color3.fromRGB(198, 203, 206), name = "Bridge" })
-	Kit.strip(model, root, door, 1.75, 4.4, 0.7, { color = GLASS, material = Enum.Material.Glass, name = "Windows" })
+	if dice(n, 4) < 0.55 then
+		local ahead, right = -4 - dice(n, 5) * 6, 10.5
+		box(Vector3.new(1.3, 1.9, 3.2), ahead, right, 1.3, white, "Lorry")
+		box(Vector3.new(1.25, 1.2, 1), ahead + 2.2, right, 0.9, if dice(n, 6) < 0.5 then amber else Color3.fromRGB(70, 110, 160), "Lorry")
+	end
+	if not wall then
+		if look.steps[s.terminal] and dice(n, 7) < 0.6 then -- a bus, where there is no building to walk to
+			box(Vector3.new(1.5, 1.6, 6.5), 4, 0.5 + dice(n, 8) * 4, 1.1, white, "Bus", math.pi / 2)
+			box(Vector3.new(1.54, 0.7, 6), 4, 0.5 + dice(n, 8) * 4, 1.35, Color3.fromRGB(44, 54, 64), "Bus", math.pi / 2)
+		end
+		return
+	end
+	-- The bridge reaches the door behind the nose, on the left. It hangs on a round tower, and a passage leads from there to the building.
+	local door, root = nose - dir * 2.6 - side * 3.4, nose + dir * 6.5 - side * 7
+	if look.gatehouses then
+		-- At Dubai a house of green glass stands at each gate, with the number on its roof. It is on legs, since the road along the building goes under it.
+		root = nose + dir * 8.4 - side * 5
+		box(Vector3.new(9.6, 4.2, 6), 9.6, -3.4, 4.5, look.gate, "Windows")
+		for _, x in { -4.4, 4.4 } do
+			for _, z in { -2.6, 2.6 } do
+				box(Vector3.new(0.6, 2.4, 0.6), 9.6 + z, x - 3.4, 1.2, WALL, "Gate")
+			end
+		end
+		box(Vector3.new(9.8, 0.4, 6.2), 9.6, -3.4, 6.7, WALL, "Gate")
+		local sign = box(Vector3.new(3.4, 1.9, 0.3), 6.9, -3.4, 8, YELLOW, "Sign")
+		local g = Instance.new("SurfaceGui")
+		g.Face, g.SizingMode, g.CanvasSize, g.LightInfluence, g.MaxDistance = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(170, 95), 0.8, 700
+		local t = Instance.new("TextLabel")
+		t.Size, t.BackgroundTransparency, t.TextScaled, t.Text, t.TextColor3, t.FontFace = UDim2.fromScale(1, 1), 1, true, s.id, Color3.fromRGB(24, 26, 28), Font.fromEnum(Enum.Font.GothamBlack)
+		t.Parent, g.Parent = g, sign
+	else
+		Kit.post(model, 2.6, 5.4, Vector3.new(root.X, 0.2, root.Y), { color = WALL, name = "Bridge" })
+	end
+	for i, way in { { wall, root }, { root, door } } do
+		local a, b, wide = way[1], way[2], if i == 1 then 2.1 else 1.7
+		Kit.strip(model, a, b, wide, 4.9, 1.9, { color = Color3.fromRGB(214, 216, 214), name = "Bridge" })
+		Kit.strip(model, a, b, wide + 0.05, 4.4, 0.7, { color = GLASS, name = "Windows" })
+	end
 	local wheel = root:Lerp(door, 0.82)
 	Kit.box(model, Vector3.new(0.5, 3, 0.5), CFrame.new(wheel.X, 1.6, wheel.Y), { color = Color3.fromRGB(70, 74, 78), name = "Bridge" })
-	return house
 end
 
---- Everything around it that nobody works with: trees, roads, houses, the sea.
-local function around(place, model, grid)
-	local look, rnd = place.look, Random.new(7)
-	for x = -2, 2 do
-		for z = -2, 2 do
-			Kit.box(model, Vector3.new(2048, 4, 2048), CFrame.new(x * 2048, -2, z * 2048), { color = look.land, material = Enum.Material.Grass, name = "Land" })
-		end
+--- Where crews have to stop before a runway: two yellow lines across the taxiway, and a red sign on each side.
+local function hold(site, h, ways, model)
+	local p = site.flat(h[1], h[2])
+	local _, dir = nearest(ways, p, 6)
+	if not dir then
+		return
 	end
-	for _ = 1, 46 do
-		local p = Vector2.new(rnd:NextNumber(-1500, 1500), rnd:NextNumber(-1500, 1500))
-		Kit.post(model, rnd:NextNumber(120, 420), 0.1, Vector3.new(p.X, ON.patch - 0.1 + rnd:NextNumber(0, 0.03), p.Y), { color = look.patch:Lerp(look.land, rnd:NextNumber(0, 0.6)), material = Enum.Material.Grass, name = "Patch" })
+	local side = Vector2.new(-dir.Y, dir.X)
+	for _, d in { -0.6, 0.6 } do
+		Kit.strip(model, p + dir * d - side * 5.6, p + dir * d + side * 5.6, 0.45, ON.line, 0.08, { color = YELLOW, name = "Hold" })
 	end
-	if look.sea then
-		Kit.box(model, Vector3.new(2048, 1, 2048), CFrame.new(-2048, -0.3, -3900), { color = Color3.fromRGB(74, 118, 138), material = Enum.Material.Glass, name = "Sea", shine = 0.1 })
-		for x = -1, 2 do
-			Kit.box(model, Vector3.new(2048, 1, 2048), CFrame.new(x * 2048, -0.3, -3900), { color = Color3.fromRGB(74, 118, 138), material = Enum.Material.Glass, name = "Sea", shine = 0.1 })
-		end
+	for _, s in { -1, 1 } do
+		local q = p + side * s * 8.6
+		local at = CFrame.lookAt(Vector3.new(q.X, 0.9, q.Y), Vector3.new(q.X + dir.X, 0.9, q.Y + dir.Y))
+		Kit.box(model, Vector3.new(2.6, 1, 0.3), at, { color = Color3.fromRGB(196, 34, 34), name = "Sign" })
+		Kit.box(model, Vector3.new(1.2, 1, 0.3), at * CFrame.new(1.95, 0, 0), { color = Color3.fromRGB(28, 30, 32), name = "Sign" })
 	end
-	-- A ring road round the tower, with a car park.
-	local ring = {}
-	for k = 0, 24 do
-		local a = k / 24 * 2 * math.pi
-		table.insert(ring, Vector2.new(math.cos(a) * 118, math.sin(a) * 92))
-	end
-	for i = 1, #ring - 1 do
-		grid.mark(ring[i], ring[i + 1], 12)
-	end
-	grid.mark(Vector2.new(-60, 0), Vector2.new(60, 0), 60)
-	Kit.line(model, ring, 11, ON.road, 0.14, { color = Color3.fromRGB(70, 72, 76), name = "Road" })
-	Kit.box(model, Vector3.new(74, 0.14, 44), CFrame.new(58, ON.road - 0.06, 34), { color = Color3.fromRGB(78, 80, 84), name = "Car park" })
-	local paints = { Color3.fromRGB(228, 230, 232), Color3.fromRGB(60, 64, 70), Color3.fromRGB(168, 40, 44), Color3.fromRGB(46, 84, 140), Color3.fromRGB(160, 164, 168) }
-	for row = 0, 2 do
-		for k = 0, 15 do
-			if rnd:NextNumber() < 0.7 then
-				local at = CFrame.new(26 + k * 4.3, 0.75, 20 + row * 14)
-				Kit.box(model, Vector3.new(1.7, 0.8, 3.6), at, { color = paints[rnd:NextInteger(1, #paints)], name = "Car" })
-				Kit.box(model, Vector3.new(1.5, 0.6, 1.9), at + Vector3.new(0, 0.65, 0.2), { color = Color3.fromRGB(40, 46, 52), name = "Car" })
-			end
-		end
-	end
-	rt.breathe()
-	local planted, tries = 0, 0
-	while planted < look.trees and tries < look.trees * 12 do
-		tries += 1
-		local far = if planted < look.trees * 0.45 then rnd:NextNumber(70, 420) else rnd:NextNumber(300, 1700)
-		local a = rnd:NextNumber(0, 2 * math.pi)
-		local p = Vector2.new(math.cos(a) * far, math.sin(a) * far)
-		if grid.free(p) then
-			planted += 1
-			local tall = rnd:NextNumber(5, 9)
-			local foot = Vector3.new(p.X, 0, p.Y)
-			Kit.post(model, 0.8, tall * 0.6, foot, { color = Color3.fromRGB(104, 82, 60), name = "Tree" })
-			local green = Color3.fromRGB(62, 96, 52):Lerp(Color3.fromRGB(96, 124, 64), rnd:NextNumber())
-			Kit.ball(model, tall * 0.9, foot + Vector3.new(0, tall * 0.8, 0), { color = green, material = Enum.Material.Grass, name = "Tree" })
-			if look.trees > 100 then
-				Kit.ball(model, tall * 0.6, foot + Vector3.new(tall * 0.28, tall * 0.6, tall * 0.16), { color = green, material = Enum.Material.Grass, name = "Tree" })
-			end
-		end
-	end
-	rt.breathe()
-	-- The town, further out than any runway and never under a final.
-	for _ = 1, 340 do
-		local a, far = rnd:NextNumber(0, 2 * math.pi), rnd:NextNumber(1500, 3300)
-		local p = Vector2.new(math.cos(a) * far, math.sin(a) * far)
-		local clear = not look.sea or p.Y > -2700
-		for _, e in place.airport.ends do
-			local t = AirportModel.flat(place, e.threshold.x * NM_M, e.threshold.y * NM_M)
-			local d = Vector2.new(math.sin(math.rad(e.course)), -math.cos(math.rad(e.course)))
-			if math.abs((p - t):Cross(d)) < 230 then
-				clear = false
-			end
-		end
-		if clear and grid.free(p) then
-			local tall = rnd:NextNumber(6, 20)
-			if look.tall and p.X < -200 and p.Y > 600 and rnd:NextNumber() < 0.5 then -- a skyline to the south-west
-				tall = rnd:NextNumber(60, 210)
-			end
-			local size = Vector3.new(rnd:NextNumber(18, 52), tall, rnd:NextNumber(18, 52))
-			if tall > 40 then
-				size = Vector3.new(rnd:NextNumber(18, 30), tall, rnd:NextNumber(18, 30))
-			end
-			local tone = look.city:Lerp(if tall > 40 then Color3.fromRGB(120, 146, 164) else Color3.fromRGB(150, 140, 130), rnd:NextNumber(0, 0.7))
-			Kit.box(model, size, CFrame.new(p.X, tall / 2, p.Y) * CFrame.Angles(0, rnd:NextNumber(0, math.pi), 0), { color = tone, name = "House" })
-		end
-	end
-	rt.breathe()
 end
 
---- The whole airport, as a model that is not in the world yet.
-function AirportModel.build(place): Model
+--- An aircraft that stays where it is: in for maintenance, or a freighter, on an apron that nobody taxies over.
+local function park(site, kind: string, code: string, x: number, y: number, heading: number)
+	local plane = PlaneModel.new(kind, code)
+	local root = plane.PrimaryPart
+	root.CFrame = CFrame.new(site.at(x, y, 0.2)) * CFrame.Angles(0, -math.rad(heading), 0)
+	for _, p in plane:GetChildren() do
+		local weld = p:FindFirstChildOfClass("Weld")
+		if p.Name == "Beacon" or p.Name == "Strobe" or p.Name == "Landing" then
+			p:Destroy()
+		elseif weld then -- it never moves, so nothing has to hold it together
+			p.CFrame, p.Anchored = root.CFrame * weld.C0, true
+			weld:Destroy()
+		end
+	end
+	root:Destroy()
+	plane.Parent = site.group("Parked")
+end
+
+--- What the parts of the model are put together with. keep: is this place needed for something else, so that nothing from the map goes there?
+local function siteOf(place, model: Model?, keep: ((Vector3, number) -> boolean)?)
+	local folders = {}
+	local site = { place = place, look = place.look, data = require(Data[`{place.id}_scenery`]), own = require(script.Parent[place.look.own]) }
+	function site.flat(x: number, y: number): Vector2
+		return AirportModel.flat(place, x, y)
+	end
+	function site.at(x: number, y: number, up: number?): Vector3
+		return AirportModel.at(place, x, y, up)
+	end
+	function site.group(name: string): Folder
+		if not folders[name] then
+			local f = Instance.new("Folder")
+			f.Name = name
+			f.Parent = model
+			folders[name] = f
+		end
+		return folders[name]
+	end
+	function site.taken(p: Vector3, across: number): boolean
+		return site.own.taken(site, p, across) or keep ~= nil and keep(p, across)
+	end
+	--- A building with a flat roof and walls of glass, from its outline on the map.
+	function site.extrude(v: { number }, tall: number, roof: Color3)
+		local to, triangles = site.group("Terminals"), Kit.triangles(outline(place, v, 1))
+		Kit.solid(to, triangles, 0, 2.2, { color = WALL, name = "Terminal", shadow = true })
+		Kit.solid(to, triangles, 2.2, tall - 3, { color = GLASS, material = Enum.Material.Glass, shine = 0.05, name = "Windows", shadow = true })
+		Kit.solid(to, triangles, tall - 0.8, 0.8, { color = roof, name = "Terminal", shadow = true })
+		rt.breathe()
+	end
+	--- Lamps along a road.
+	function site.glow(a: Vector2, b: Vector2, up: number, each: number, size: number, kind: string)
+		glow(site.lamps, a, b, up, each, size, LAMP[kind], kind)
+	end
+	return site
+end
+
+--- The whole airport, as a model that is not in the world yet. keep: see siteOf.
+function AirportModel.build(place, keep: ((Vector3, number) -> boolean)?): Model
 	local model = Instance.new("Model")
 	model.Name = "Airport"
 	model:SetAttribute("Place", place.id)
-	local function group(name: string): Folder
-		local f = Instance.new("Folder")
-		f.Name = name
-		f.Parent = model
-		return f
+	model:SetAttribute("Edition", AirportModel.EDITION)
+	local site, g, look = siteOf(place, model, keep), place.ground, place.look
+	-- These exist even if nothing is in them, since the light goes through them all.
+	for _, name in { "Land", "Aprons", "Taxiways", "Runways", "Lights", "Terminals", "Stands", "Town", "Tower", "Rails", "Trains" } do
+		site.group(name)
 	end
-	local land, aprons, taxiways, runways, lights, buildings, stands = group("Land"), group("Aprons"), group("Taxiways"), group("Runways"), group("Lights"), group("Terminals"), group("Stands")
-	local g, grid = place.ground, newGrid()
+	local lamps = Kit.box(site.group("Lights"), Vector3.one, CFrame.new(), { color = WHITE, clear = 1, name = "Lamps" })
+	site.lamps = lamps
+	Scenery.land(site)
 
 	for _, v in g.aprons do
-		local p = outline(place, v, 1.6)
-		for i, q in p do
-			grid.mark(q, p[i % #p + 1], 24)
+		if #v / 2 <= look.corners then -- the others are part of the concrete that Scenery.land has put there
+			Kit.solid(site.group("Aprons"), Kit.triangles(outline(place, v, 1.6)), 0, ON.apron, { color = look.apron, material = Enum.Material.Concrete, name = "Apron" })
+			rt.breathe()
 		end
-		Kit.solid(aprons, Kit.triangles(p), 0, ON.apron, { color = APRON, name = "Apron" })
 	end
 	rt.breathe()
 
 	-- Taxiways in one plain colour, since the pieces overlap: with a pattern on them they would flicker.
-	for _, e in g.edges do
+	local taxiways, ways = site.group("Taxiways"), {}
+	for n, e in g.edges do
+		if n % 40 == 0 then
+			rt.breathe()
+		end
 		local p = { AirportModel.flat(place, g.nodes[e.a + 1][1], g.nodes[e.a + 1][2]) }
 		for i = 1, #e.pts, 2 do
 			table.insert(p, AirportModel.flat(place, e.pts[i], e.pts[i + 1]))
@@ -299,86 +353,128 @@ function AirportModel.build(place): Model
 		if e.runway then
 			continue
 		end
-		p = Kit.thin(p, 0.35)
-		Kit.line(taxiways, p, 11.5, ON.taxi, 0.24, { color = TAXI, name = e.name })
+		table.insert(ways, p)
+		if e.name ~= "" and look.shoulder then
+			Kit.line(taxiways, Kit.thin(p, 1.5), 18.5, ON.shoulder, 0.3, { color = look.shoulder, name = "Shoulder" })
+		end
+		Kit.line(taxiways, Kit.thin(p, 0.9), 11.5, ON.taxi, 0.24, { color = look.taxi, name = e.name })
+		p = Kit.thin(p, 0.4)
 		if not e.closed then
 			Kit.line(taxiways, p, 0.42, ON.line, 0.08, { color = YELLOW, name = "Centreline" })
 		end
-		for i = 1, #p - 1 do
-			grid.mark(p[i], p[i + 1], 24)
-		end
-	end
-	rt.breathe()
-	local lamps = Kit.box(lights, Vector3.one, CFrame.new(), { color = WHITE, clear = 1, name = "Lamps" })
-	for _, r in place.airport.data.runways do
-		runway(place, r, runways, lamps, grid)
-	end
-
-	-- Terminals: a plinth, a band of glass and a roof, all with the same outline.
-	local shapes = {}
-	for _, v in g.terminals do
-		local p = outline(place, v, 1)
-		local triangles = Kit.triangles(p)
-		table.insert(shapes, p)
-		local area = 0
-		for _, t in triangles do
-			area += math.abs((t[2] - t[1]):Cross(t[3] - t[1])) / 2
-		end
-		local tall = if area > 9000 then 15 elseif area > 1500 then 11 else 7
-		Kit.solid(buildings, triangles, 0, 2.4, { color = WALL, name = "Terminal", shadow = true })
-		Kit.solid(buildings, triangles, 2.4, tall - 3.2, { color = GLASS, material = Enum.Material.Glass, shine = 0.14, name = "Windows", shadow = true })
-		Kit.solid(buildings, triangles, tall - 0.8, 0.8, { color = ROOF, name = "Terminal", shadow = true })
-		for i, q in p do
-			grid.mark(q, p[i % #p + 1], 24)
-		end
-		rt.breathe()
-	end
-	--- Is there a terminal within so many studs of this place?
-	local function near(p: Vector2, far: number): boolean
-		for _, o in shapes do
-			for i, a in o do
-				local b = o[i % #o + 1]
-				local ab = b - a
-				local t = math.clamp((p - a):Dot(ab) / math.max(0.001, ab:Dot(ab)), 0, 1)
-				if (a + ab * t - p).Magnitude < far then
-					return true
+		-- At night: blue lights along both edges, or green ones down the middle.
+		for i = 2, #p do
+			local a, b = p[i - 1], p[i]
+			if e.name ~= "" and (b - a).Magnitude > look.lights.from then
+				local side = Vector2.new(-(b - a).Unit.Y, (b - a).Unit.X) * look.lights.off
+				for _, s in if look.lights.off > 0 then { -1, 1 } else { 0 } do
+					glow(lamps, a + side * s, b + side * s, 0.8, look.lights.each, 2.6, LAMP[look.lights.color], look.lights.color)
 				end
 			end
 		end
-		return false
 	end
-	-- Where the map has gates but no building, a pier links their gate houses.
-	local last, lastName = nil, nil
-	for _, s in g.stands do
-		local house = stand(place, s, stands, near)
-		local letter = string.match(s.id, "^%a")
-		if house and place.piers[s.terminal] then
-			if last and lastName == letter and (house - last).Magnitude < 130 then
-				Kit.strip(buildings, last, house, 9, 2.6, 2.6, { color = WALL, name = "Pier", shadow = true }, 2)
-				Kit.strip(buildings, last, house, 9, 6, 3.4, { color = GLASS, material = Enum.Material.Glass, shine = 0.12, name = "Windows", shadow = true }, 2)
-				Kit.strip(buildings, last, house, 11, 6.9, 0.9, { color = Color3.fromRGB(170, 92, 70), name = "Pier", shadow = true }, 3)
-				grid.mark(last, house, 24)
-			end
-			last, lastName = house, letter
+	rt.breathe()
+	for _, r in place.airport.data.runways do
+		runway(place, r, site.group("Runways"), lamps, ways)
+	end
+	for i, h in g.holds do
+		hold(site, h, ways, site.group("Runways"))
+		if i % 12 == 0 then
+			rt.breathe()
 		end
 	end
 	rt.breathe()
-	around(place, land, grid)
+
+	-- What the airport is known for, and the stands around it.
+	site.own.build(site)
+	rt.breathe()
+	local shapes = {}
+	for _, v in g.terminals do
+		table.insert(shapes, outline(place, v, 1))
+	end
+	--- The nearest place on a building, and how far it is.
+	local function near(p: Vector2): (Vector2, number)
+		local best, off = p, math.huge
+		for _, o in shapes do
+			for i, a in o do
+				local ab = o[i % #o + 1] - a
+				local q = a + ab * math.clamp((p - a):Dot(ab) / math.max(0.001, ab:Dot(ab)), 0, 1)
+				if (q - p).Magnitude < off then
+					best, off = q, (q - p).Magnitude
+				end
+			end
+		end
+		return best, off
+	end
+	local last
+	for n, s in g.stands do
+		if n % 8 == 0 then
+			rt.breathe()
+		end
+		local nose = AirportModel.flat(place, s["end"][1], s["end"][2])
+		local wall = site.own.door(site, s.id)
+		if not wall and not look.steps[s.terminal] then
+			local q, off = near(nose)
+			wall = if off < 45 then q else nil
+		end
+		stand(site, s, site.group("Stands"), wall, n)
+		-- Light masts between every other pair of stands.
+		if n % 2 == 0 and last and (last - nose).Magnitude < 60 then
+			local lane = AirportModel.flat(place, g.nodes[s.node + 1][1], g.nodes[s.node + 1][2])
+			Scenery.mast(site.group("Stands"), (last + nose) / 2 + (nose - lane).Unit * 5, 17)
+		end
+		last = nose
+	end
+	for _, v in look.parked do
+		park(site, table.unpack(v))
+		rt.breathe()
+	end
+
+	Scenery.roads(site)
+	Scenery.town(site)
+	Scenery.greens(site)
+	Trains.build(site, site.own.TRAINS)
+	site.own.shaft(site, TowerModel.FLOOR, TowerModel.HEIGHT)
 	return model
 end
 
---- How bright the runway lights are, and the light behind the windows, if there is any.
+--- The airport that came with the place, if it did and is still as it would be built now.
+function AirportModel.saved(): Model?
+	local model = workspace:FindFirstChild("Airport")
+	if model and model:GetAttribute("Edition") ~= AirportModel.EDITION then
+		model:Destroy()
+		return nil
+	end
+	return model
+end
+
+local lines = setmetatable({}, { __mode = "k" })
+--- Moves the trains. Call it in every frame, with a time in seconds.
+function AirportModel.move(place, model: Model, now: number)
+	local own = require(script.Parent[place.look.own])
+	if not lines[model] then
+		lines[model] = Trains.lines(siteOf(place), own.TRAINS)
+	end
+	Trains.move(model, own.TRAINS, lines[model], now)
+end
+
+--- How bright the runway lights are, and the light behind the windows, if there is any. Where it is dark, streets, taxiways and masts are lit too.
 function AirportModel.light(model: Instance, lamps: number, windows: Color3?)
 	for _, b in model.Lights.Lamps:GetChildren() do
 		if b:IsA("Beam") then
 			b.Brightness = lamps
+			b.Enabled = lamps > 1 or b.Name == "runway"
 		end
 	end
-	for _, group in { model.Terminals, model.Stands } do
+	for _, group in { model.Terminals, model.Stands, model.Town, model.Tower, model.Rails } do
+		local day = if group == model.Terminals then Enum.Material.Glass else Enum.Material.SmoothPlastic
 		for _, p in group:GetChildren() do
 			if p.Name == "Windows" then
-				p.Material = if windows then Enum.Material.Neon else Enum.Material.Glass
-				p.Color = windows or GLASS
+				p.Material = if windows then Enum.Material.Neon else day
+				p.Color = windows or p:GetAttribute("Day") or GLASS
+			elseif p.Name == "Glow" then
+				p.Material = if lamps > 1 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				p.Color = if lamps > 1 then Color3.fromRGB(255, 240, 206) else Color3.fromRGB(196, 200, 200)
 			end
 		end
 	end

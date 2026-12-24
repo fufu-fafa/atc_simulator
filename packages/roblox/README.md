@@ -73,6 +73,15 @@ If the host leaves, it is whoever has been there longest.
 
 Someone who has not finished a lesson or a shift yet is offered the three lessons on arrival, one for each desk. **Start** takes them to a tower of their own, where the lesson begins at once, and its last card has the way back to the lobby. After **Not now**, or once they are in a crew room, the offer does not come up again on that visit.
 
+### The airports
+
+Both look like the real ones, and the control tower stands where the real one does.
+
+- **Jakarta:** Terminals 1 and 2 are two halves of a ring with tiled roofs. Gardens reach out from them, with a pavilion for every gate. Terminal 3 is one long wave of a roof. The Skytrain runs between them, and there are the hangars and the cargo halls, the wood and the golf course, villages and rice fields. On the horizon are the towers of the city and the volcanoes south of it.
+- **Dubai:** the tower stands between Concourses B and C, so aircraft park right below it. Around it are Terminals 1, 2 and 3, Concourses A and D, the hangars with their folded roofs, and the metro with its golden stations. Beyond are the town, the creek, and the Burj Khalifa in the distance.
+
+After dark the taxiways, streets, windows and light masts are lit. The aircraft by the hangars and cargo halls are only there to be looked at.
+
 ### Points and ranks
 
 When a shift is finished, the points of your desk count for your career. On your own a shift counts once, with your best score. From the points comes the rank over your head: Trainee, Junior controller from 1,000, Controller from 5,000, Senior controller from 15,000, Supervisor from 40,000, and Tower chief from 100,000.
@@ -121,10 +130,10 @@ For the lobby, write `sync/lobby` instead. It replaces the folders called `ATC`,
 | Folder | What | In Roblox |
 | --- | --- | --- |
 | `packages/sim/src`, `packages/app/src/lessons.ts` and `chips.ts` | The simulation, the lessons, and where the taxiway buttons go, turned into Luau by `tools/roblox/to-luau.mjs` | `ReplicatedStorage/ATC/Sim` |
-| `data/` | Maps, shifts and aircraft, from `tools/roblox/data.mjs` | `ReplicatedStorage/ATC/Data` |
+| `data/` | Maps, shifts, aircraft, and what stands around the airports, from `tools/roblox/data.mjs` | `ReplicatedStorage/ATC/Data` |
 | `src/sim` | `rt.luau`: what JavaScript has and Luau does not. `maths.luau`: sine and the like, the same on every device. `fast.luau`: quicker versions of the few slow functions | `ReplicatedStorage/ATC/Sim` |
 | `src/shared` | The two airports, how a shift is started, the ranks, and the words of the intercom | `ReplicatedStorage/ATC` |
-| `src/world` | The tower, the terminal, the airports, the aircraft and the sky, all made of parts | `ReplicatedStorage/ATC/World` |
+| `src/world` | The tower, the terminal, the airports, the aircraft and the sky, all made of parts. `AirportModel.luau` has the runways, taxiways and stands, `Scenery.luau` what is on the map around them, `Jakarta.luau` and `Dubai.luau` what each airport is known for, and `Trains.luau` the trains | `ReplicatedStorage/ATC/World` |
 | `src/client` | The screens, walking and sitting, the traffic outside, sound. `Game.luau` is a shift of one's own, `Team.luau` the one that everyone works together | `StarterPlayerScripts/ATC` |
 | `src/server` | Chairs and scores. `Team.luau` keeps the time of the shift that everyone works together, `Check.luau` looks at everything players send, `Crew.luau` is for a crew that comes from the lobby, and `Offer.luau` tells the lobby which desk is free | `ServerScriptService/ATC` |
 | `src/lobby` | What only the lobby has: `Rooms.luau` on the server decides who is in which crew and when it leaves, `Quick.luau` is Quick join, and `Lessons.luau` knows who is new. Of the two folders above it takes the scripts named in `tools/build-roblox.mjs` | The same two places, in the lobby |
@@ -139,7 +148,10 @@ A few things to know:
 - Screens, signs and name tags are put straight into the `PlayerGui`, each with `ResetOnSpawn = false`. In a folder that does not help: Roblox deletes the folder when a player starts again, with everything in it.
 - The best crews are in another memory store (`Best.luau`), where an entry disappears by itself after a week.
 - The automatic radar (`packages/sim/src/auto-radar.ts`) plans far ahead and takes its time, so only the server runs it, a little in every frame. Tower and Ground without a player are part of the simulation.
-- North is −Z, east is +X, half a stud is a metre, and the tower always stands at 0, 0, 0. The other airport is brought to it.
+- North is −Z, east is +X, half a stud is a metre, and the tower always stands at 0, 0, 0. The other airport is brought to it. Where the tower is on the map, and all colours, are in `Places.luau`.
+- What stands around an airport is in `data/airports/*/scenery.json`. `tools/build-scenery.mjs` makes it from OpenStreetMap and leaves out or shortens whatever the wing of an aircraft could touch on a taxiway, or what would stand on a road; `packages/sim/test/scenery.test.ts` checks both.
+- An airport may be saved with the place, as the command above does it. Raise `EDITION` in `AirportModel.luau` when you change how airports are built: one that was saved before is then built anew when the game starts.
+- Jakarta has about 16,700 parts and Dubai 21,500. From the tower that is up to 320,000 triangles and 275 draw calls; Roblox names about 800,000 and 600 as what most devices can show at 60 frames a second. It has not been tried on a phone yet. Woods cost the most, since a ball has far more triangles than a box.
 - The converter handles the TypeScript that is used here and stops with the file and line at anything it does not know.
 - `rt.breathe()` in a long calculation lets the frame go on. Without it, finding the way to a gate at Dubai takes up to a third of a second at once.
 

@@ -39,6 +39,8 @@ export function airportData(root, id, folder, sub) {
   return [
     [`${id}_map`, module(`data/${dir}`, { airport, arrivals: read(root, `${dir}/arrivals.json`), rules: read(root, `${dir}/tower.json`), coast: coast(read(root, `${dir}/coast.json`), airport.reference) })],
     [`${id}_ground`, module(`data/${dir}/ground.json`, read(root, `${dir}/ground.json`))],
+    // What stands around it, as it is on the map. Only the view from the window needs it.
+    [`${id}_scenery`, module(`data/${dir}/scenery.json`, read(root, `${dir}/scenery.json`))],
     [`${id}_shifts`, module(`data/scenarios/${sub}`, { shifts: all('shift'), towers: all('tower'), grounds: all('ground'), crew: read(root, `scenarios/${sub}crew.json`) })],
     // A shift played by the careful player from the tests, for the view from the window while nobody works.
     [`${id}_demo`, module(`packages/roblox/data/demo-${id}.json`, JSON.parse(readFileSync(`${root}/packages/roblox/data/demo-${id}.json`, 'utf8')))],

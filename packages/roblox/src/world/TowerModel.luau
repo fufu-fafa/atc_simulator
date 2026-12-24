@@ -1,5 +1,6 @@
 --!nocheck
--- The control tower: a shaft, a balcony, and the room at the top with a desk for each position, radar, tower and ground.
+-- The control tower: a balcony, and the room at the top with a desk for each position, radar, tower and ground. What carries it comes with the
+-- airport, since every airport has a tower of its own (see `shaft` in Jakarta.luau and Dubai.luau).
 -- It stands at the middle of the world. North is away from the players when they come in, and so are the desks.
 
 local Kit = require(script.Parent.Kit)
@@ -44,23 +45,6 @@ local function light(part: BasePart, color: Color3, bright: number, far: number)
 	local l = Instance.new("PointLight")
 	l.Color, l.Brightness, l.Range, l.Shadows = color, bright, far, false
 	l.Parent = part
-end
-
-local function shaft(parent: Instance)
-	local m = model("Shaft", parent)
-	Kit.post(m, 19, F - 13, Vector3.zero, { color = CONCRETE, material = Enum.Material.Concrete, shadow = true })
-	for k = 0, 5 do
-		local d = out(k * 60 + 30)
-		Kit.box(m, Vector3.new(1.6, F - 12, 2.4), CFrame.lookAt(d * 9.6, d * 20) + Vector3.new(0, (F - 12) / 2, 0), { color = LIGHT, shadow = true })
-	end
-	for k = 0, 7 do
-		local across = 19 + (k / 7) ^ 1.6 * 32
-		Kit.post(m, across, 1.75, Vector3.new(0, F - 14.4 + k * 1.7, 0), { color = if k % 2 == 0 then CONCRETE else LIGHT, shadow = k == 7 })
-	end
-	-- The building at its foot.
-	Kit.box(m, Vector3.new(66, 9, 34), CFrame.new(0, 4.5, 4), { color = LIGHT, shadow = true, solid = true })
-	Kit.box(m, Vector3.new(66.6, 3.2, 34.6), CFrame.new(0, 5.6, 4), { color = Color3.fromRGB(58, 84, 104), material = Enum.Material.Glass, shine = 0.1 })
-	Kit.box(m, Vector3.new(70, 0.8, 38), CFrame.new(0, 9.4, 4), { color = MID, shadow = true })
 end
 
 local function windows(parent: Instance)
@@ -312,7 +296,6 @@ end
 function TowerModel.build(outside: boolean?): Model
 	local all = Instance.new("Model")
 	all.Name = "ControlTower"
-	shaft(all)
 	room(all)
 	windows(all)
 	balcony(all)

@@ -44,7 +44,7 @@ TowerModel.build(lobby).Parent = workspace
 if lobby then
 	LobbyModel.build().Parent = workspace
 end
-AirportModel.build(Places.list[1]).Parent = workspace
+AirportModel.build(Places.list[1], if lobby then LobbyModel.covers else nil).Parent = workspace
 Sky.prepare()
 Sky.set("day", Places.list[1].look.haze)
 workspace.StreamingEnabled = false

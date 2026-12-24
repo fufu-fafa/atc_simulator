@@ -16,7 +16,7 @@ local WIDE, DEEP, TALL, FIRST = 20, 22, 12, 41
 local DOOR, LINTEL = 6.4, 9
 --- Where one stands to claim a desk: so far to the side, so far into the room, and how near is near enough.
 local SIDE, SPOT, NEAR = { radar = -6.4, tower = 0, ground = 6.4 }, 12.4, 3
---- It stands beside Terminal 3 and looks straight at the control tower, which is the middle of the world.
+--- It stands beside Terminal 3, in the wood on the other side of the road, and looks straight at the control tower, which is the middle of the world.
 local PLACE = Vector3.new(363, LobbyModel.FLOOR, -238)
 local AT = CFrame.lookAt(PLACE, Vector3.new(0, PLACE.Y, 0))
 
@@ -29,6 +29,11 @@ local PANE = { color = Color3.fromRGB(172, 204, 210), clear = 0.94, shine = 0.03
 --- A place in the hall: to the right of its middle line, up, and back from its middle, looking at the window.
 local function at(x: number, y: number, z: number): CFrame
 	return AT * CFrame.new(x, y, z)
+end
+--- Does the building stand here? Then nothing from the map is put in its place (see AirportModel.build). across: how far around it to stay clear.
+function LobbyModel.covers(p: Vector3, across: number): boolean
+	local here = AT:PointToObjectSpace(p)
+	return math.abs(here.X) < HALF + DEEP + 5 + across and math.abs(here.Z) < LONG + 5 + across
 end
 --- The middle of a room's door, on the floor, looking into the room. The first four are on the left, with 1 and 5 nearest to where people arrive.
 function LobbyModel.room(n: number): CFrame

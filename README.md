@@ -141,8 +141,8 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 
 - `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `crew.ts` joins radar, tower and ground into one shift for up to three desks, and `auto-radar.ts` is the radar controller for when nobody sits there; both are for the Roblox version. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
 - `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board. `places.ts` lists the airports to choose from, each with its files and shifts. `lessons.ts` holds the tutorial: the steps of each lesson, what each one waits for, and the tips; it never touches the screen, and its test plays every lesson by doing what the card says. `planes.ts` holds the shape of each aircraft type from above: small icons show it with larger engines and propellers, and its flaps, windows and fin come up as you zoom in.
-- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, with the traffic of the lessons in `lesson1.json` to `lesson3.json`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code.
-- `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, and `build-ground.mjs` the taxiways and gates from OpenStreetMap. Both take the airport's folder name, and say at the top how to get their input.
+- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, with the traffic of the lessons in `lesson1.json` to `lesson3.json`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code. `scenery.json` in each folder is what stands around the runways, and only the Roblox version uses it.
+- `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, `build-ground.mjs` the taxiways and gates from OpenStreetMap, and `build-scenery.mjs` the buildings, roads, water and trees around them. They take the airport's folder name, and say at the top how to get their input.
 
 ## Where the data comes from
 
@@ -167,6 +167,9 @@ Jakarta:
 | 45 NM entry points, missed approach turns | Invented | Replace from the AIP |
 | Runway 24 and 06 approaches | Game plan: no ILS on 06/24 | Flown visually; the 10 NM sighting distance is a game value |
 | 07R approach | Game plan: ILS, as on 25L; missed approach turns right, away from 06 | Check against the AIP |
+| Buildings, roads, rails, water, fields and trees around the airport, and where the control tower stands (Roblox version) | © OpenStreetMap contributors | Open Database Licence, also for `scenery.json`. Small houses far away share one block. The map has few heights, the rest are typical ones |
+| Shape of the terminals and the tower (Roblox version) | Measured on the same map; heights, roofs and colours by eye, from photos and satellite pictures | Simplified |
+| Skylines and mountains on the horizon, suburbs beyond the map, aircraft that never move (Roblox version) | Real directions, approximate heights | The single buildings are made up |
 
 Dubai:
 
@@ -178,6 +181,7 @@ Dubai:
 | Minimum altitudes over terrain | UAE AIP minimum altitude chart | The circle round the Burj Khalifa is as published, the one for the Hajar Mountains is simplified |
 | Usual direction on each taxiway | UAE AIP taxi route charts | |
 | Taxiways, aprons, terminals, stands, holding points, coastline | © OpenStreetMap contributors | Open Database Licence, as for Jakarta |
+| Surroundings, terminals, tower and skylines (Roblox version) | As for Jakarta | The Burj Khalifa and the Dubai Frame stand in their real direction, as large as they look from the tower |
 | Landing on 30R above the wake of 30L | Dubai's Approach Peak Offload | That it takes the wake gap down to 3 NM is a game value |
 | 2 NM and 4 NM before a take-off, fog times and gaps, wind change, time allowances | Game values | |
 | Flights an hour, aircraft types and airlines | Game values, checked against [the airport's slot coordinator](https://www.acl-uk.org/wp-content/uploads/2025/05/W25ScheduleCoordinationPackV1.0-1.pdf) | The real runways are limited to 40 to 66 movements an hour. In summer 2025, 49% of flights were wide-bodies and 12.5% of the A380's size |
