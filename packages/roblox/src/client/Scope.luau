@@ -28,7 +28,7 @@ function Scope.new(parent: GuiObject, events)
 	local self = setmetatable({ parent = parent, on = events or {}, center = { x = 0, y = 0 }, scale = 7, whole = true, follow = false, watch = false, ready = false, planes = {}, runways = {}, exits = {}, labels = Labels.new(SPOTS, LABEL_W, LABEL_H) }, Scope)
 	self.far = MapLayer.new(parent, 260, 1)
 	self.under = Canvas.new(parent, 3)
-	self.over = Canvas.new(parent, 4)
+	self.over = Canvas.new(parent, 4, C.deep)
 	return self
 end
 
@@ -551,7 +551,7 @@ function Scope:draw(game, dt: number, mark, quiet: boolean?)
 		end
 		for _, f in game.taxi:get_others() do
 			local px, py = self:at(f.a.pos)
-			c:plane(f.a.perf.type, px, py, f.a.heading, Canvas.sizeOf(f.a.perf, scale / NM_M, 14), C.soft, 0, 3)
+			c:plane(f.a.perf.type, px, py, f.a.heading, Canvas.sizeOf(f.a.perf, scale / NM_M, 14), C.soft, 0, 3, C.deep)
 			if scale > GROUND_NAMES then
 				c:text(f.a.callsign, px + 16, py - 8, C.soft, 12, "left", true)
 				c:text(if f.plan.arriving then `to gate {f.plan.gate}` else `to {f.plan.runway}`, px + 16, py + 5, C.soft, 12)
@@ -654,7 +654,7 @@ function Scope:draw(game, dt: number, mark, quiet: boolean?)
 			c:plane(v.a.perf.type, v.x + d, v.y + d, v.heading, v.size, Color3.new(0, 0, 0), 0.6, 3)
 		end
 		local waiting = radar and not quiet and not v.f.exit and not v.f.tower and v.f.asked and sim.established(v.a)
-		c:plane(v.a.perf.type, v.x, v.y, v.heading, v.size, if waiting and blink then C.red else color, 0, 4)
+		c:plane(v.a.perf.type, v.x, v.y, v.heading, v.size, if waiting and blink then C.red else color, 0, 4, C.deep)
 		local level, reach = levelOf(alerts, id), Canvas.reachOf(v.a.perf, v.size)
 		if waiting then
 			c:ring(v.x, v.y, math.max(15, reach + (if level then 13 else 6)), C.amber, 2.5)

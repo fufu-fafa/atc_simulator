@@ -22,7 +22,8 @@ function MapLayer:place(x: number, y: number): UDim2
 	return UDim2.fromScale(0.5 + x / self.span, 0.5 - y / self.span)
 end
 
---- A line through these points ({ {x, y}, ... }). wide: in pixels, or with `real` in the units of the map, but at least `least` pixels.
+--- A line through these points ({ {x, y}, ... }). wide: in pixels, or with `real` in the units of the map, but at least `least` pixels. more: so many
+--- pixels on top of that. from: hidden while it is narrower than this.
 function MapLayer:path(points, color: Color3, wide: number, options)
 	options = options or {}
 	local n = #points
@@ -37,7 +38,7 @@ function MapLayer:path(points, color: Color3, wide: number, options)
 		end
 		g:SetControlPoints(dots)
 		if options.real then
-			table.insert(self.sized, { g = g, wide = wide, least = options.least or 1 })
+			table.insert(self.sized, { g = g, wide = wide, least = options.least or 1, more = options.more or 0, from = options.from })
 		end
 	end
 end
@@ -133,7 +134,10 @@ function MapLayer:show(x: number, y: number, scale: number)
 	if self.scale == 0 or math.abs(scale / self.scale - 1) > 0.03 then
 		self.scale = scale
 		for _, l in self.sized do
-			l.g.Thickness = math.clamp(l.wide * scale, l.least, 100)
+			l.g.Thickness = math.clamp(l.wide * scale + l.more, l.least, 97 + l.more)
+			if l.from then
+				l.g.Visible = l.wide * scale >= l.from
+			end
 		end
 		for _, n in self.names do
 			local on = scale >= n.from and scale < n.to

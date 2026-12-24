@@ -13,10 +13,11 @@ function Labels:clear()
 	self.at = {}
 end
 
---- planes: { { id, x, y, reach } }. Fills `at` with the place of each label.
-function Labels:place(planes, width: number, height: number)
+--- planes: { { id, x, y, reach } }. taken: places to leave free if there is another ({ { x, y, w, h } }). Fills `at` with the place of each label.
+function Labels:place(planes, width: number, height: number, taken)
 	local w, h, spots = self.w, self.h, self.spots
 	local done, at = {}, {}
+	taken = taken or {}
 	for _, p in planes do
 		local old = self.at[p.id] and self.at[p.id].spot or 1
 		local out = math.max(0, (p.reach or 0) - 15)
@@ -34,6 +35,11 @@ function Labels:place(planes, width: number, height: number)
 			for _, o in done do
 				if x < o.x + w and o.x < x + w and y < o.y + h and o.y < y + h then
 					cost += 10
+				end
+			end
+			for _, o in taken do
+				if x < o.x + o.w and o.x < x + w and y < o.y + o.h and o.y < y + h then
+					cost += 4
 				end
 			end
 			if cost < low then

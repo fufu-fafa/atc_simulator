@@ -8,9 +8,10 @@ local C = Ui.C
 local Canvas = {}
 Canvas.__index = Canvas
 
-function Canvas.new(parent: GuiObject, z: number)
+--- halo: goes round every word, for a canvas that lies over a map. Without it words are lost on whatever is as light as they are.
+function Canvas.new(parent: GuiObject, z: number, halo: Color3?)
 	local root = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = z, Active = false }, parent)
-	return setmetatable({ root = root, pools = {}, used = {} }, Canvas)
+	return setmetatable({ root = root, halo = halo, pools = {}, used = {} }, Canvas)
 end
 
 function Canvas:begin()
@@ -123,7 +124,11 @@ end
 
 function Canvas:text(s: string, x: number, y: number, color: Color3, size: number?, align: string?, bold: boolean?, z: number?, mono: boolean?)
 	local e = take(self, "text", function(root)
-		return { g = Ui.make("TextLabel", { Size = UDim2.fromOffset(420, 20), AnchorPoint = Vector2.new(0, 0.5) }, root) }
+		local g = Ui.make("TextLabel", { Size = UDim2.fromOffset(420, 20), AnchorPoint = Vector2.new(0, 0.5) }, root)
+		if self.halo then
+			Ui.make("UIStroke", { Color = self.halo, Thickness = 1.8, Transparency = 0.1 }, g)
+		end
+		return { g = g }
 	end)
 	local g = e.g
 	size, align, z = size or 13, align or "left", z or 3
@@ -289,12 +294,13 @@ local SHAPES = {
 }
 local KINDS = { A320 = "jet", B738 = "jet", AT76 = "prop", A333 = "wide", A359 = "wide", B77W = "wide", A388 = "four" }
 
-local function plane(root: GuiObject, kind: string)
+--- more: how many pixels wider each part is, for the edge that lies under an aircraft.
+local function plane(root: GuiObject, kind: string, more: number)
 	local s = SHAPES[kind]
 	local g = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1 }, root)
 	local parts = {}
 	local function part(x: number, y: number, w: number, h: number, turn: number, round: number)
-		local p = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + x, 0.5 + y), Size = UDim2.fromScale(w, h), Rotation = turn }, g)
+		local p = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + x, 0.5 + y), Size = UDim2.new(w, more, h, more), Rotation = turn }, g)
 		Ui.make("UICorner", { CornerRadius = UDim.new(round, 0) }, p)
 		table.insert(parts, p)
 	end
@@ -317,14 +323,21 @@ local function plane(root: GuiObject, kind: string)
 	return { g = g, parts = parts }
 end
 
---- An aircraft of this type around a point: `size` pixels long, with its nose to `heading`.
-function Canvas:plane(kind: string, x: number, y: number, heading: number, size: number, color: Color3, clear: number?, z: number?)
+--- An aircraft of this type around a point: `size` pixels long, with its nose to `heading`. edge: goes round it, so that it stands out on
+--- whatever it is on.
+function Canvas:plane(kind: string, x: number, y: number, heading: number, size: number, color: Color3, clear: number?, z: number?, edge: Color3?)
+	clear, z = clear or 0, z or 4
+	if edge then
+		self:shape("edge ", kind, 5, x, y, heading, size, edge, clear, z - 1)
+	end
+	self:shape("plane ", kind, 0, x, y, heading, size, color, clear, z)
+end
+function Canvas:shape(pool: string, kind: string, more: number, x: number, y: number, heading: number, size: number, color: Color3, clear: number, z: number)
 	local shape = KINDS[kind] or "jet"
-	local e = take(self, "plane " .. shape, function(root)
-		return plane(root, shape)
+	local e = take(self, pool .. shape, function(root)
+		return plane(root, shape, more)
 	end)
 	local g = e.g
-	clear, z = clear or 0, z or 4
 	if not (near(e.x, x, 0.15) and near(e.y, y, 0.15)) then
 		e.x, e.y = x, y
 		g.Position = UDim2.fromOffset(x, y)

@@ -24,7 +24,7 @@ Field.__index = Field
 function Field.new(parent: GuiObject, events)
 	local self = setmetatable({ parent = parent, on = events or {}, center = { x = -400, y = 1000 }, scale = 0.25, whole = true, follow = false, watch = false, ready = false, view = { -2000, 2000, -2000, 2000 }, planes = {}, chips = {}, labels = Labels.new(SPOTS, 78, 30, 0.3), placer = chips.Chips.new() }, Field)
 	self.under = Canvas.new(parent, 3)
-	self.over = Canvas.new(parent, 4)
+	self.over = Canvas.new(parent, 4, C.deep)
 	return self
 end
 
@@ -321,7 +321,7 @@ function Field:draw(game, waits, dt: number, overlay, quiet: boolean?)
 				local d = math.clamp(v.a.altitude / 60, 3, 22)
 				c:plane(v.a.perf.type, v.px + d, v.py + d, v.heading, v.size, Color3.new(0, 0, 0), 0.6, 3)
 			end
-			c:plane(v.a.perf.type, v.px, v.py, sim.norm360(v.heading), v.size, if mine then C.mag elseif quiet then Ui.mix(C.ink, C.field, 0.85) else C.ink, 0, 4)
+			c:plane(v.a.perf.type, v.px, v.py, sim.norm360(v.heading), v.size, if mine then C.mag elseif quiet then Ui.mix(C.ink, C.field, 0.85) else C.ink, 0, 4, C.deep)
 			if not quiet and not radar and waits(v.f) then
 				c:ring(v.px, v.py, math.max(15, v.reach + 6), C.amber, 2.5)
 			end
@@ -359,7 +359,13 @@ function Field:draw(game, waits, dt: number, overlay, quiet: boolean?)
 		end
 	end
 
-	self.labels:place(planes, w, h)
+	-- Whoever waits for a take-off stands right beside the name of the runway, which has to stay in view.
+	local ends = {}
+	for _, r in self.layer.ends do
+		local x, y = self:at(r.x, r.y)
+		table.insert(ends, { x = x + r.dx - 19, y = y + r.dy - 9, w = 38, h = 18 })
+	end
+	self.labels:place(planes, w, h, ends)
 	for _, v in list do
 		local l = self.labels.at[v.a.callsign]
 		if l and places[v.a.callsign] == v then
@@ -370,7 +376,7 @@ function Field:draw(game, waits, dt: number, overlay, quiet: boolean?)
 			end
 			local mine, busy = v.f == picked, not quiet and not radar and waits(v.f)
 			local color = if mine then C.mag elseif busy then C.ink else C.soft
-			c:text(v.a.callsign, l.x, l.y + 12, color, 12.5, "left", mine or busy, 6, true)
+			c:text(v.a.callsign, l.x, l.y + 12, if mine or busy then color else C.name, 12.5, "left", mine or busy, 6, true)
 			c:text(v.words, l.x, l.y + 25, color, 12, "left", false, 6)
 		end
 	end

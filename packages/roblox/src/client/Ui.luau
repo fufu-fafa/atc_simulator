@@ -5,8 +5,8 @@ local Ui = {}
 
 local rgb = Color3.fromRGB
 Ui.C = {
-	sea = rgb(13, 34, 44), land = rgb(33, 46, 44), coast = rgb(104, 154, 166), ink = rgb(234, 242, 238), soft = rgb(160, 180, 184), mag = rgb(255, 127, 174),
-	paper = rgb(18, 32, 39), line = rgb(48, 68, 74), runway = rgb(227, 233, 233), mark = rgb(28, 42, 48), onmag = rgb(42, 6, 20), amber = rgb(255, 194, 71),
+	sea = rgb(13, 34, 44), land = rgb(33, 46, 44), coast = rgb(104, 154, 166), ink = rgb(234, 242, 238), name = rgb(206, 220, 220), soft = rgb(160, 180, 184), mag = rgb(255, 127, 174),
+	paper = rgb(18, 32, 39), line = rgb(48, 68, 74), runway = rgb(227, 233, 233), tarmac = rgb(5, 10, 13), mark = rgb(28, 42, 48), onmag = rgb(42, 6, 20), amber = rgb(255, 194, 71),
 	red = rgb(255, 111, 97), storm = rgb(183, 174, 245), field = rgb(24, 38, 42), deep = rgb(10, 20, 25), rim = rgb(58, 70, 75), face = rgb(10, 15, 17), good = rgb(94, 214, 176),
 }
 local C = Ui.C

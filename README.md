@@ -168,7 +168,7 @@ Jakarta:
 | Runway 24 and 06 approaches | Game plan: no ILS on 06/24 | Flown visually; the 10 NM sighting distance is a game value |
 | 07R approach | Game plan: ILS, as on 25L; missed approach turns right, away from 06 | Check against the AIP |
 | Buildings, roads, rails, water, fields and trees around the airport, and where the control tower stands (Roblox version) | © OpenStreetMap contributors | Open Database Licence, also for `scenery.json`. Small houses far away share one block. The map has few heights, the rest are typical ones |
-| Shape of the terminals and the tower (Roblox version) | Measured on the same map; heights, roofs and colours by eye, from photos and satellite pictures | Simplified |
+| Shape of the terminals, the tower and the hall of the lobby (Roblox version) | Measured on the same map; heights, roofs and colours by eye, from photos and satellite pictures | Simplified |
 | Skylines and mountains on the horizon, suburbs beyond the map, aircraft that never move (Roblox version) | Real directions, approximate heights | The single buildings are made up |
 
 Dubai:

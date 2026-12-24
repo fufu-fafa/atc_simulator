@@ -48,6 +48,8 @@ These are the eight radar shifts of each airport, with the same arrivals. `data/
 
 ### The lobby
 
+The hall looks like the real Terminal 3 from the inside: an arch of silver triangles for a ceiling, thick columns with yellow numbers and lamps, a floor of polished stone, a gallery below slanted windows, and a wall of plants behind those who arrive. The number on a column is that of the next crew room. Through the window one sees the control tower.
+
 **Quick join**, or Q, is the short way: pick a desk or leave it at any, and it takes you
 
 1. into an open crew room here that has nobody at that desk,
@@ -121,11 +123,11 @@ Two things to turn on in the [Creator Hub](https://create.roblox.com/dashboard/c
 
     npm run roblox -- --serve
 
-hands the scripts to an open Studio, but only on this computer. Paste this into Studio's command bar to bring the place up to date:
+hands the scripts to an open Studio, but only on this computer. Paste this into Studio's command bar and press Enter to bring the place up to date:
 
-    local H = game:GetService("HttpService") local on = H.HttpEnabled H.HttpEnabled = true loadstring(H:GetAsync("http://localhost:8765/sync/tower"))() H.HttpEnabled = on
+    if _G.atcSync then return print("Still at it, one moment") end _G.atcSync = true print("Bringing the place up to date, this takes a few seconds") local H = game:GetService("HttpService") local on = H.HttpEnabled H.HttpEnabled = true local ok, err = pcall(function() loadstring(H:GetAsync("http://localhost:8765/sync/tower"))() end) H.HttpEnabled = on _G.atcSync = nil if not ok then warn(err) end
 
-For the lobby, write `sync/lobby` instead. It replaces the folders called `ATC`, the tower or the terminal, and the airport, and leaves everything else in the place alone. Edit the files here, not the scripts in Studio, or the next time overwrites them.
+For the lobby, write `sync/lobby` instead. The Output window says when it starts and when it is done, and pressing Enter again in between does nothing. The sync replaces the folders called `ATC`, the tower or the terminal, and the airport, and leaves everything else in the place alone. Edit the files here, not the scripts in Studio, or the next time overwrites them.
 
 | Folder | What | In Roblox |
 | --- | --- | --- |
@@ -149,6 +151,7 @@ A few things to know:
 - The best crews are in another memory store (`Best.luau`), where an entry disappears by itself after a week.
 - The automatic radar (`packages/sim/src/auto-radar.ts`) plans far ahead and takes its time, so only the server runs it, a little in every frame. Tower and Ground without a player are part of the simulation.
 - North is −Z, east is +X, half a stud is a metre, and the tower always stands at 0, 0, 0. The other airport is brought to it. Where the tower is on the map, and all colours, are in `Places.luau`.
+- On the maps of the screens the runways are dark, so that aircraft and their names stand out on them. Whatever is drawn over a map also gets a dark edge: `halo` in `Canvas.new` for words, `edge` in `Canvas:plane` for aircraft.
 - What stands around an airport is in `data/airports/*/scenery.json`. `tools/build-scenery.mjs` makes it from OpenStreetMap and leaves out or shortens whatever the wing of an aircraft could touch on a taxiway, or what would stand on a road; `packages/sim/test/scenery.test.ts` checks both.
 - An airport may be saved with the place, as the command above does it. Raise `EDITION` in `AirportModel.luau` when you change how airports are built: one that was saved before is then built anew when the game starts.
 - Jakarta has about 16,700 parts and Dubai 21,500. From the tower that is up to 320,000 triangles and 275 draw calls; Roblox names about 800,000 and 600 as what most devices can show at 60 frames a second. It has not been tried on a phone yet. Woods cost the most, since a ball has far more triangles than a box.

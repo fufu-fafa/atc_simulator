@@ -56,13 +56,17 @@ function AirportLayer.new(parent: GuiObject, place, under: Color3, z: number, op
 	end
 	for _, r in airport.data.runways do
 		local a, b = airport.ends[r.ends[1].id].start, airport.ends[r.ends[2].id].start
-		layer:path({ { a.x * NM_M, a.y * NM_M }, { b.x * NM_M, b.y * NM_M } }, C.runway, r.widthM, { real = true, least = options.least or 3, z = 4 })
-		-- A line across, where landings may begin.
-		for k, e in r.ends do
-			if e.displacedM then
-				local t, s = airport.ends[e.id].threshold, math.rad(airport.ends[e.id].course)
-				local dx, dy = math.cos(s) * 30, -math.sin(s) * 30
-				layer:path({ { t.x * NM_M - dx, t.y * NM_M - dy }, { t.x * NM_M + dx, t.y * NM_M + dy } }, under, 9, { real = true, least = 1, z = 5 })
+		local line = { { a.x * NM_M, a.y * NM_M }, { b.x * NM_M, b.y * NM_M } }
+		-- Dark with light edges, so that aircraft and their names stand out on it. From far away it is only a light line.
+		layer:path(line, C.runway, r.widthM, { real = true, more = 3, least = options.least or 3, z = 4 })
+		layer:path(line, C.tarmac, r.widthM, { real = true, least = 0, from = 1.5, z = 5 })
+		-- A line across at each end, and one where landings may begin.
+		for _, e in r.ends do
+			local at = airport.ends[e.id]
+			local s = math.rad(at.course)
+			local dx, dy = math.cos(s) * r.widthM / 2, -math.sin(s) * r.widthM / 2
+			for _, p in { at.start, e.displacedM and at.threshold or nil } do
+				layer:path({ { p.x * NM_M - dx, p.y * NM_M - dy }, { p.x * NM_M + dx, p.y * NM_M + dy } }, C.runway, 9, { real = true, least = 1.5, z = 5 })
 			end
 		end
 	end
@@ -111,11 +115,13 @@ function AirportLayer.names(layer, place, ground: boolean)
 	for _, s in place.ground.stands do
 		layer:name(s.id, s["end"][1], s["end"][2], C.soft, 10, { from = 0.45, z = 6 })
 	end
+	layer.ends = {} -- where the names of the runways are: a place on the map, and so many pixels from there
 	for _, r in place.airport.data.runways do
 		local a, b = place.airport.ends[r.ends[1].id], place.airport.ends[r.ends[2].id]
 		for _, v in { { a, b }, { b, a } } do
 			local d = Vector2.new(v[1].start.x - v[2].start.x, v[1].start.y - v[2].start.y).Unit * 24
 			layer:name(v[1].id, v[1].start.x * NM_M, v[1].start.y * NM_M, C.ink, 15, { bold = true, dx = d.X, dy = -d.Y, z = 7 })
+			table.insert(layer.ends, { x = v[1].start.x * NM_M, y = v[1].start.y * NM_M, dx = d.X, dy = -d.Y })
 		end
 	end
 end
