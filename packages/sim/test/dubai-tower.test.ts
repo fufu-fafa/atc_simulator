@@ -25,6 +25,15 @@ describe('tower rules at Dubai', () => {
     const first = s.flights.find(f => f.point === 'M14A')!.a.callsign; expect(s.command(first, [{ lineUp: true }])).toBeNull(); until(s, () => s.find(first)!.stage === 'lined up', 120);
   });
   it('take Terminal 2 arrivals over 30R, and send nobody else across', () => { const s = open([plan('FDB1', 'B738', '30L', 100), plan('UAE2', 'B77W', '30L', 260)]); until(s, () => s.find('FDB1')); s.command('FDB1', [{ land: true }]); stage(s, 'FDB1', 'holding'); expect(heard(s)).toMatch(/at M(10A|5A|2), request to cross runway 30 right/); s.command('UAE2', [{ land: true }]); s.command('FDB1', [{ cross: true }]); until(s, () => s.over, 2400); expect(s.over).toBe('complete'); expect(heard(s)).not.toMatch(/UAE2, at .* request to cross/); });
+  it('let nobody cross in front of a landing that has just touched down', () => {
+    const s = open([plan('FDB1', 'B738', '30L', 100), plan('UAE2', 'B77W', '30R', 260)]); until(s, () => s.find('UAE2')); for (const id of ['FDB1', 'UAE2']) s.command(id, [{ land: true }]); stage(s, 'FDB1', 'holding'); stage(s, 'UAE2', 'landing'); const f = s.find('FDB1')!;
+    expect(s.command('FDB1', [{ cross: true }])).toBe('UAE2 has just landed.'); until(s, () => !s.rule(f, { cross: true }), 120); expect(s.command('FDB1', [{ cross: true }])).toBeNull(); stage(s, 'FDB1', 'crossing'); until(s, () => f.stage === 'taxi in', 120); expect(s.losses).toEqual([]);
+  });
+  it('have a crew look again when it could not cross at once', () => {
+    const s = open([plan('FDB1', 'B738', '30L', 100), plan('UAE2', 'B77W', '30R', 330)]); until(s, () => s.find('FDB1')); s.command('FDB1', [{ land: true }]); stage(s, 'FDB1', 'holding'); const f = s.find('FDB1')!, { reserve } = s.traffic; let full = true; s.traffic.reserve = function (m, ...rest) { return m === f.mover && full ? false : reserve.call(this, m, ...rest); }; // someone stands on the other side
+    until(s, () => s.find('UAE2')); s.command('UAE2', [{ land: true }]); until(s, () => s.out(s.find('UAE2')!) < 3.6); expect(s.command('FDB1', [{ cross: true }])).toBeNull(); until(s, () => s.out(s.find('UAE2')!) < 0.6); full = false; for (let i = 0; i < 8; i++) s.step();
+    expect(f.stage).toBe('holding'); expect(f.told.size).toBe(0); expect(heard(s)).toMatch(/holding position, UAE2 is about to land/); stage(s, 'UAE2', 'landing'); until(s, () => !s.rule(f, { cross: true }), 120); s.command('FDB1', [{ cross: true }]); stage(s, 'FDB1', 'crossing'); expect(s.losses).toEqual([]); expect(s.score.goAround.count).toBe(0);
+  });
   it('name the runway in use when arrivals on 12L cross to the terminals', () => { const s = open([plan('UAE2', 'A359', '12L', 100)], false, towers[3]); s.step(); until(s, () => s.find('UAE2')); s.command('UAE2', [{ land: true }]); until(s, () => ['holding', 'taxi in'].includes(s.find('UAE2')?.stage ?? '')); until(s, () => s.find('UAE2')?.stage === 'holding' || s.over); expect(heard(s)).toMatch(/request to cross runway 12 right/); expect(heard(s)).not.toMatch(/30 (left|right)/); });
 });
 

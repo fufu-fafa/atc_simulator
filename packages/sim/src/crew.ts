@@ -141,8 +141,8 @@ export class CrewField extends Ground {
   handed(s: Flight) { const f = this.find(s.a.callsign) ?? this.inbound(s); f.early = false; f.since = this.time; f.messages = 0; this.checkIn(f); }
   /** It has touched down. */
   down(s: Flight) {
-    const f = this.find(s.a.callsign) ?? this.inbound(s), a = f.a; f.early = false; this.lastDown.set(f.plan.runway, this.time);
-    if (this.ways(f, { x: a.pos.x * 1852, y: a.pos.y * 1852 }, a.groundSpeed * 0.514444).length) { this.touchdown(f); f.messages = 0; return; }
+    const f = this.find(s.a.callsign) ?? this.inbound(s), options = this.waysFrom(f); f.early = false; this.lastDown.set(f.plan.runway, this.time);
+    if (options.best()) { this.touchdown(f, options); f.messages = 0; return; }
     this.done(f, 'landed'); f.due = Infinity; this.done(f, 'at the gate'); this.flights = this.flights.filter(o => o !== f); // no exit it can still take: nobody has to wait for it
   }
   private goes(f: TowerFlight) { f.stage = 'around'; f.since = this.time; f.told.clear(); f.acts.clear(); }
@@ -180,7 +180,7 @@ export class CrewField extends Ground {
     for (const o of this.flights) if (o.plan.runway === other && (['lining up', 'lined up', 'rolling', 'landing'].includes(o.stage) || o.stage === 'airborne' && o.a.altitude < 1500) || this.crossing(o) === other || o.stage === 'holding' && o.told.size && this.ahead(o)?.runway === other) return `${o.a.callsign} is on the runway.`;
     return next && this.out(next) < this.rules.takeOffNm + 1 ? `${next.a.callsign} is landing the other way.` : null;
   }
-  protected override crossRule(f: TowerFlight) { return super.crossRule(f) ?? this.otherWay(this.ahead(f)!.runway); }
+  protected override crossRule(f: TowerFlight, now = false) { return super.crossRule(f, now) ?? this.otherWay(this.ahead(f)!.runway); }
   protected override lineUpRule(f: TowerFlight, extra?: number) { return super.lineUpRule(f, extra) ?? this.otherWay(f.plan.runway) ?? this.crew.air.inTheWay(f.plan.runway); }
   /** What else keeps this one on the ground, and for how many seconds: the take-off before is still close, another runway has just been used, or in fog the last landing has not reported the runway clear. Before it is cleared (now is false), so does whoever goes first from another runway. */
   private heldBy(f: TowerFlight, now = false): { seconds: number; why: string } {

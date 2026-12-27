@@ -16,9 +16,9 @@ function open(l: Lesson) {
 /** Values at one end or the other of what a step allows, or the ones it suggests. */
 type Taste = 'low' | 'high' | 'as told';
 const TOLD: Record<string, number> = { '320': 330, '265': 275, '3000': 3000, '200': 210 };
-/** Does what the card says, and in the solo part what the tip says, a few seconds after it appears. */
-function play(l: Lesson, taste: Taste = 'as told') {
-  const run = open(l), { s, coach, say } = run, seen: string[] = []; let at = -1, asked = 0, watching = 0;
+/** Does what the card says, and in the solo part what the tip says, a few seconds after it appears, or as many seconds of the shift as this player needs. */
+function play(l: Lesson, taste: Taste = 'as told', slow = 0) {
+  const run = open(l), { s, coach, say } = run, seen: string[] = []; let at = -1, asked = 0, watching = 0, kind = '', since = 0;
   while (!coach.finished && s.time < 3000) {
     if (coach.i !== at) { at = coach.i; seen.push(coach.step.title); }
     const { step } = coach; expect(coach.text, step.title).not.toMatch(/undefined|NaN|null/); expect(coach.broken, `${step.title} at ${s.time} s`).toBe(false);
@@ -30,11 +30,12 @@ function play(l: Lesson, taste: Taste = 'as told') {
       expect(say(step.who!, says), step.title).toBeNull(); expect(coach.i, `${step.title} is done`).toBe(at + 1); continue;
     }
     s.step(); watching += TICK / (step.speed ?? 2); if (coach.watch() || !step.solo || s.ticks % 20 || s.time - asked < 8) continue;
-    const tip = coach.text; run.said.push(tip); const id = /[A-Z]{3}\d{3}/.exec(tip)?.[0] ?? step.who!, f = s.find(id), to = /(?:heading|to about) (\d+)/.exec(tip)?.[1]; let says: Say[] = [];
+    // The numbers in a tip change all the time: it is a new one when its words do.
+    const tip = coach.text; if (kind !== tip.replace(/\d+/g, '')) { kind = tip.replace(/\d+/g, ''); since = s.time; } if (s.time - since < slow) continue; run.said.push(tip); const id = /[A-Z]{3}\d{3}/.exec(tip)?.[0] ?? step.who!, f = s.find(id), to = /(?:heading|to about) (\d+)/.exec(tip)?.[1]; let says: Say[] = [];
     if (/down to 3,000/.test(tip)) says = [{ altitude: 3000 }]; else if (to) says = [{ heading: norm360(Number(to) + variation) }, ...tip.includes('Clear 25L') ? [{ approach: '25L' }] : []]; else if (/Press To Tower/.test(tip)) says = [{ tower: true }];
     else if (/^Clear .* to land/.test(tip)) says = [{ land: true }]; else if (/can cross/.test(tip)) says = [{ cross: true }]; else if (/can take off/.test(tip)) says = [{ takeOff: true }]; else if (/it can line up/.test(tip)) says = [{ lineUp: true }];
     else if (s instanceof Ground && f && /press (Push back|Taxi)/i.test(tip)) { const g = f as never, way = s.hasRoute(g) ? [] : s.shortest(g, [])!; says = [/Push back/.test(tip) ? { push: way } : { taxi: way }]; }
-    if (says.length) { expect(say(id, says), tip).toBeNull(); asked = s.time; }
+    if (says.length) { expect(say(id, says), tip).toBeNull(); asked = s.time; kind = ''; }
   }
   return { ...run, seen, watching };
 }
@@ -51,6 +52,9 @@ describe('the tutorial', () => {
     const { s, coach, seen, said, watching } = play(l, taste); expect(coach.finished, `${seen.at(-1)} at ${s.time} s, ${said.at(-1)}`).toBe(true); expect(seen).toHaveLength(l.steps.length - 1); expect(said.length).toBeGreaterThan(0);
     expect(s.losses).toHaveLength(0); expect(s.score.goAround.count).toBe(0); expect(s.score.commands.count).toBe(0); expect(s.score.delay.count).toBe(0); expect(watching, 'leaves time to read within the minutes the menu gives').toBeLessThan(l.minutes * 60 * 0.8);
     if (!(s instanceof Ground)) expect(s.score.landed.count).toBe(2); if (s instanceof Tower) expect(s.score.departed.count).toBeGreaterThan(0);
+  });
+  it('Radar lesson: the tips bring the second aircraft down without a go-around, however slowly one follows them', () => {
+    for (const slow of [20, 40, 60, 80, 100]) { const { s, coach, said } = play(LESSONS[0], 'as told', slow), at = `${slow} s, ${said.at(-1)}`; expect(coach.finished, at).toBe(true); expect(s.score.landed.count, at).toBe(2); expect(s.score.goAround.count, at).toBe(0); }
   });
   it('stops time while a step is read or asks for something', () => { for (const l of LESSONS) { const { coach } = open(l); expect(coach.reads && coach.holds).toBe(true); for (const [i, step] of l.steps.entries()) { coach.to(i); expect(coach.holds, step.title).toBe(!step.until); } expect(coach.finished).toBe(true); expect(coach.reads).toBe(false); } });
   it('holds back what a step has no use for, and says what to do instead', () => {

@@ -10,7 +10,7 @@ export interface Meeting { a: string; b: string; level: 'amber' | 'red'; /** Unt
 /** Warn this early, and call a tug after this long nose to nose. */
 /** CLOSE_END_S: seconds without a warning after which a near meeting is over. */
 const CLOSE_END_S = 15;
-const WARN_S = 90, TUG_S = 60, IDLE = 0.3, /** Longest way round, beyond the shortest, that is worth offering. */ DETOUR_M = 1200, /** Comfortable braking, m/s². */ SLOW = 0.6;
+const WARN_S = 90, TUG_S = 60, IDLE = 0.3, /** Longest way round, beyond the shortest, that is worth offering. */ DETOUR_M = 1200, /** Most metres of the runway it landed on that an arrival may use again: straight over it, and not along it. */ OVER_M = 200, /** Comfortable braking, m/s². */ SLOW = 0.6;
 
 /** Is this for Ground to say? */
 export const isGround = (i: FieldInstruction): i is GroundInstruction => 'push' in i || 'taxi' in i || 'hold' in i || 'go' in i;
@@ -43,7 +43,7 @@ export class Ground extends Tower {
   /** Has the player given it a route? */
   hasRoute(f: TowerFlight) { return this.routed.has(f); }
   /** Where its route has to end: ways onto its stand, or onto its runway. Heavy aircraft need the full runway. */
-  private goals(f: TowerFlight) { const p = f.plan; if (p.arriving) return [this.net.stands.get(p.gate)!.way]; const key = `${p.runway} ${p.gate} ${p.type}`; let g = this.entriesFor.get(key); if (!g) this.entriesFor.set(key, g = this.net.waysOut(p.runway, p.gate, this.fleet[p.type].lengthM / 2, this.fleet[p.type].wake !== 'M').map(w => w.ways.at(-1)!)); return g; }
+  private goals(f: TowerFlight) { const p = f.plan; if (p.arriving) return [this.net.stands.get(p.gate)!.way]; const key = `${p.runway} ${p.gate} ${p.type}`; let g = this.entriesFor.get(key); if (!g) this.entriesFor.set(key, g = this.net.waysOut(p.runway, p.gate, this.fleet[p.type].lengthM / 2, this.fleet[p.type].wake !== 'M', true).map(w => w.ways.at(-1)!)); return g; }
   /** The same as places on the map: its gate, or the holding points it may use. */
   targets(f: TowerFlight): { name: string; at: Point }[] {
     const p = f.plan; if (p.arriving) return [{ name: p.gate, at: this.net.stands.get(p.gate)!.end }];
@@ -58,25 +58,27 @@ export class Ground extends Tower {
     const have = this.chosen(f, ways); if (!have || this.finished(f, have)) return []; const goals = this.goals(f), ends = new Map(f.plan.arriving ? [[goals[0], f.plan.gate] as [number, string]] : goals.map(g => [g, this.net.entryName(g)] as [number, string])), been = new Set(have.map(w => w >> 1));
     const ok = this.net.turnings(have.at(-1) ?? null, f.plan.gate, ends, been).flatMap(t => { const all = [...have, ...t.ways], rest = this.net.onward(all[all.length - 1], goals, new Set(all.map(w => w >> 1)), !f.plan.arriving)?.slice(1); return rest ? [{ ...t, ways: all, rest, far: this.net.length(t.ways) + this.net.length(rest) }] : []; });
     // Of two ways onto the same taxiway in the same direction the nearer one will do, and nobody needs to see the long way round the airport.
-    const leads = (t: typeof ok[number]) => !!this.route(f, { ways: [...t.ways, ...t.rest] }), least = [...ok].sort((a, b) => a.far - b.far).find(leads)?.far ?? Infinity, seen = new Set<string>(); return ok.filter(t => { const key = `${t.name} ${Math.round(t.heading / 90) % 4}`; if (t.far > least + DETOUR_M || seen.has(key) || !leads(t)) return false; seen.add(key); return true; }).map(({ name, ways, at, heading }) => ({ name, ways, at, heading }));
+    const tried = new Map<typeof ok[number], boolean>(), leads = (t: typeof ok[number]) => { let yes = tried.get(t); if (yes === undefined) tried.set(t, yes = !!this.route(f, { ways: [...t.ways, ...t.rest] }, true)); return yes; }, least = [...ok].sort((a, b) => a.far - b.far).find(leads)?.far ?? Infinity, seen = new Set<string>(); return ok.filter(t => { const key = `${t.name} ${Math.round(t.heading / 90) % 4}`; if (t.far > least + DETOUR_M || seen.has(key) || !leads(t)) return false; seen.add(key); return true; }).map(({ name, ways, at, heading }) => ({ name, ways, at, heading }));
   }
   /** The chosen route as it can be given, or null while it stops short of the gate or the holding point. */
-  finished(f: TowerFlight, ways: number[]): Drawn | null { const have = this.chosen(f, ways), all = have && this.net.finish(have, this.goals(f)); return all && this.route(f, { ways: all }) ? { ways: all } : null; }
+  finished(f: TowerFlight, ways: number[]): Drawn | null { const have = this.chosen(f, ways), all = have && this.net.finish(have, this.goals(f)); return all && this.route(f, { ways: all }, true) ? { ways: all } : null; }
   /** The shortest route past these taxiways, as if it had been chosen step by step. */
   shortest(f: TowerFlight, via: Route): Drawn | null { const way = this.route(f, via); if (!way) return null; const all = way.path.ways, lane = this.net.ways[this.net.stands.get(f.plan.gate)!.way].from; return { ways: f.mover ? all : all.slice(all.findIndex(w => this.net.ways[w].from === lane)) }; }
   /** The taxiway after which a typed route leaves one out, or null if it names them all. The one it stands on goes without saying. */
   private gap(f: TowerFlight, via: Route): string | null { if (!Array.isArray(via) || !via.length) return null; const way = this.route(f, via); if (!way) return null; const names = this.names(way.path, Math.max(way.s, way.path.cusp ?? 0)), i = names.findIndex((n, k) => k > 0 && !via.includes(n)); return i < 0 ? null : names[i - 1]; }
 
   /** The route a flight would take past these taxiways, without giving it: null if there is none. With no vias: the usual way, or the one it already has. */
-  route(f: TowerFlight, via: Route): { path: Path; s: number } | null {
+  route(f: TowerFlight, via: Route, /** Only to see whether there is one: its path is a sketch. */ sketch = false): { path: Path; s: number } | null {
     const p = f.plan, m = f.mover, half = this.fleet[p.type].lengthM / 2; let way: { path: Path; s: number } | null = null;
-    if (p.arriving) { if (!m) return null; way = noRoute(via) && !this.routed.has(f) ? { path: m.path, s: m.s } : this.net.change(m.path, m.s, this.traffic.reach(m), half, this.goals(f), via); }
+    if (p.arriving) { if (!m) return null; way = noRoute(via) && !this.routed.has(f) ? { path: m.path, s: m.s } : this.net.change(m.path, m.s, this.traffic.reach(m), half, this.goals(f), via, sketch); }
     else {
-      const goals = this.goals(f); if (!m) { if (!noRoute(via)) { const path = this.net.depart(p.runway, p.gate, goals, half, via); way = path && { path, s: half }; } else way = this.usual(p, goals, half); }
+      const goals = this.goals(f); if (!m) { if (!noRoute(via)) { const path = this.net.depart(p.runway, p.gate, goals, half, via, sketch); way = path && { path, s: half }; } else way = this.usual(p, goals, half); }
       else if (noRoute(via) && f.stage === 'push') way = { path: m.path, s: m.s };
-      else { const b = this.begin(f, m); way = this.net.change(m.path, b.s, b.reach, half, goals, via); }
+      else { const b = this.begin(f, m); way = this.net.change(m.path, b.s, b.reach, half, goals, via, sketch); }
     }
-    if (!way) return null; const over = p.arriving ? way.path.strips.filter(r => r.runway !== p.runway).length : way.path.strips.length; return over > 1 ? null : way; // nobody is sent across a runway without a reason
+    if (!way) return null; const { strips } = way.path, over = p.arriving ? strips.filter(r => r.runway !== p.runway).length : strips.length, again = p.arriving ? strips.filter(r => r.runway === p.runway && r.s0 > 0) : []; if (over > 1 || again.length > 1) return null; // nobody is sent across a runway without a reason
+    // Back over the runway it landed on only straight across, and only while it can still stop in front of it.
+    return again.some(r => r.s1 - r.s0 > OVER_M || r.hold - half < way!.s + this.traffic.reach(m!) - m!.s) ? null : way;
   }
   /** The way to the holding point with fewer aircraft on their way to it. */
   private usual(p: TowerPlan, goals: number[], half: number) {

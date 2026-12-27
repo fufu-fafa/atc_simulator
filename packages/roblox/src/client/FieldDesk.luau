@@ -13,13 +13,15 @@ local Radio = require(script.Parent.RadioLog)
 
 local C = Ui.C
 local SIDE, ROW = 456, 50
+-- Seconds of a frame that finding the next taxiways may take. On a phone, a junction with many ways on needs several frames.
+local THINK_S = 0.004
 local STAGE = { final = "On final", landing = "Landed", ["taxi in"] = "Taxiing to the gate", crossing = "Crossing", around = "Going around", ["taxi out"] = "Taxiing to the runway", holding = "Waiting for you", stand = "At the gate", push = "Pushing back", ["lining up"] = "Lining up", ["lined up"] = "On the runway", rolling = "Taking off", airborne = "In the air" }
 
 local FieldDesk = {}
 FieldDesk.__index = FieldDesk
 
 local function blank()
-	return { ways = {}, before = {}, on = false, key = "", state = "", next = {}, labels = {}, route = nil, line = {}, last = nil }
+	return { ways = {}, before = {}, on = false, key = "", state = "", next = {}, labels = {}, route = nil, line = {}, last = nil, job = nil }
 end
 
 function FieldDesk.new(root: Frame, game, pointer, moved: () -> ())
@@ -165,14 +167,20 @@ function FieldDesk:pick(i: number)
 		return
 	end
 	table.insert(p.before, { ways = p.ways, last = p.last })
-	p.last, p.ways, p.key = self.field:chipAt(i) or t.at, t.ways, ""
+	p.last = self.field:chipAt(i) or t.at
+	self:turnTo(t.ways)
+end
+--- Another route so far: what followed from the one before no longer holds, and what was still being worked out for it is dropped.
+function FieldDesk:turnTo(ways)
+	local p = self.plan
+	p.ways, p.key, p.next, p.labels, p.route, p.job = ways, "", {}, {}, nil, nil
 	self.since = 1
 end
 function FieldDesk:back()
 	local was = table.remove(self.plan.before)
 	if was then
-		self.plan.ways, self.plan.last, self.plan.key = was.ways, was.last, ""
-		self.since = 1
+		self.plan.last = was.last
+		self:turnTo(was.ways)
 	end
 end
 --- Brings the plan up to date with where the aircraft is now. Returns whether there is something to plan.
@@ -191,6 +199,10 @@ function FieldDesk:planning(f): boolean
 		end
 		return false
 	end
+	if p.job then
+		self:think()
+		return true
+	end
 	local tick = tostring(t.ticks // 4)
 	if p.key == tick then
 		return true
@@ -206,21 +218,38 @@ function FieldDesk:planning(f): boolean
 	if was then
 		return true
 	end
-	p.state, p.route = state, t:finished(f, have) or nil
-	p.next = if p.route then {} else t:turnings(f, p.ways)
-	p.line = if #p.ways > 0 then g.place.net:trace(if p.route then p.route.ways else have) else {}
-	-- The same name on both sides of a junction needs its direction.
-	p.labels = {}
-	for i, v in p.next do
-		local same = 0
-		for _, o in p.next do
-			if o.name == v.name then
-				same += 1
-			end
-		end
-		p.labels[i] = if same > 1 then `{v.name} {({ "north", "east", "south", "west" })[math.floor(v.heading / 90 + 0.5) % 4 + 1]}` else v.name
+	p.state = state
+	local net, ways = g.place.net, p.ways
+	if #ways > 0 then
+		p.line = net:trace(have)
 	end
+	p.job = coroutine.create(function()
+		local route = t:finished(f, have) or nil
+		local next, labels = if route then {} else t:turnings(f, ways), {}
+		-- The same name on both sides of a junction needs its direction.
+		for i, v in next do
+			local same = 0
+			for _, o in next do
+				if o.name == v.name then
+					same += 1
+				end
+			end
+			labels[i] = if same > 1 then `{v.name} {({ "north", "east", "south", "west" })[math.floor(v.heading / 90 + 0.5) % 4 + 1]}` else v.name
+		end
+		p.route, p.next, p.labels = route, next, labels
+		p.line = if #ways > 0 then net:trace(if route then route.ways else have) else {}
+	end)
+	self:think()
 	return true
+end
+--- Goes on finding out what can come next, for a small part of this frame. It belongs to the plan: with another plan, or another route in it, it is never finished.
+function FieldDesk:think()
+	local p = self.plan
+	local job = p.job
+	p.job = nil
+	if not rt.work(job, THINK_S) then
+		p.job = job
+	end
 end
 --- The next taxiways as buttons beside the map, the same as those on it.
 function FieldDesk:row(f, open: boolean)
@@ -230,6 +259,9 @@ function FieldDesk:row(f, open: boolean)
 	Ui.set(self.list, { Position = UDim2.fromOffset(10, top), Size = UDim2.fromOffset(SIDE - 16, self.logTop - top - 6) })
 	if not open then
 		return
+	end
+	if p.job and #p.next == 0 and not p.route then
+		return -- in a moment
 	end
 	local begun = #p.before > 0
 	local title = if p.route then "Route complete" elseif #p.next > 0 then (if begun then "Then" elseif f.stage == "stand" then "First taxiway" else "Next taxiway") else "No way on from here: go back"
@@ -717,8 +749,9 @@ function FieldDesk:draw(dt: number)
 	local f = g:picked()
 	self.since += dt
 	local tenth = self.since >= 0.1
-	if tenth then
+	if tenth or self.plan.job then
 		self.open = self:planning(f)
+		tenth = tenth or not self.plan.job -- what has just been found is shown at once
 	end
 	local open = self.open and f ~= nil
 	self.field:draw(g, function(v)

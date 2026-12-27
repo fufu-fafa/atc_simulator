@@ -27,6 +27,8 @@ const RUNWAY = '25L', kindOf = (i: Say) => Object.keys(i)[0];
 const flight = (c: Now, id: string) => c.radar.find(id);
 const landed = (c: Now, id: string) => { const f = flight(c, id); return !f || f.touchdown !== null; };
 const place = (c: Now, along: number, lateral: number) => fromFrame(c.radar.airport.ends[RUNWAY], along, lateral);
+/** It has to be on final this far out: at 3,000 ft it meets the glide path about 9 NM from the runway, and further in it is too high to land. */
+const JOIN_NM = 10;
 /** The first message a flight still needs, for a player who works alone. */
 function radarTip(c: Now, id: string): string {
   const f = flight(c, id); if (!f) return `${id} is about to call.`; if (f.touchdown !== null || onGround(f.a)) return `${id} is down.`;
@@ -36,8 +38,8 @@ function radarTip(c: Now, id: string): string {
   if (a.missed) return `It is going around and climbs to 3,000 ft. In a moment, bring it back the same way.`;
   if (a.cleared.altitude > 3000) return `Bring ${id} down to 3,000 ft: set the altitude gauge, then press Send.`;
   const joins = a.cleared.approach ? joinsAt(f, c) : null;
-  if (joins !== null) return joins > 5 ? 'It is cleared, and turns onto final by itself. Wait for it.' : 'It will meet final too close to the runway. Turn it away, to come back further out.';
-  if (Math.abs(lateral) < 4.5 && along > 11) return `It is close to final. Set heading ${heading(c, c.radar.airport.ends[RUNWAY].course - Math.sign(lateral) * 28)}, press Clear 25L, then Send.`;
+  if (joins !== null) return joins > JOIN_NM ? 'It is cleared, and turns onto final by itself. Wait for it.' : `It would meet final too close to the runway, and too high. Turn it to about ${String(heading(c, c.radar.airport.ends[RUNWAY].course + 180 - Math.sign(lateral) * 30)).padStart(3, '0')}, and bring it back further out.`;
+  if (Math.abs(lateral) < 4.5 && along - Math.abs(lateral) / Math.tan(28 * Math.PI / 180) > JOIN_NM) return `It is close to final. Set heading ${heading(c, c.radar.airport.ends[RUNWAY].course - Math.sign(lateral) * 28)}, press Clear 25L, then Send.`;
   const aim = place(c, 18, Math.sign(lateral) * 3), to = heading(c, bearing(a.pos, aim)), now = c.radar.magnetic(a.cleared.heading);
   return Math.abs(turn(now, to)) <= (distance(a.pos, aim) < 7 ? 40 : 15) && !a.cleared.direct ? 'It is on its way to final. Wait until it is about 3 NM from the line.' : `Turn it to about ${String(to).padStart(3, '0')}. That takes it to the final, 18 NM out.`;
 }

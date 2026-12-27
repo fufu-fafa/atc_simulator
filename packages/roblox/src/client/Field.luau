@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ATC = ReplicatedStorage:WaitForChild("ATC")
 local rt = require(ATC.Sim.rt)
 local sim = require(ATC.Sim.index)
-local chips = require(ATC.Sim.chips)
+local chips = require(ATC.Sim.fastchips)
 local Ui = require(script.Parent.Ui)
 local Canvas = require(script.Parent.Canvas)
 local AirportLayer = require(script.Parent.AirportLayer)
@@ -16,13 +16,15 @@ local C = Ui.C
 local NM_M = 1852
 local SPOTS = { { 12, -36 }, { 12, 8 }, { -86, -36 }, { -86, 8 }, { 18, -14 }, { -92, -14 }, { -37, -46 }, { -37, 16 }, { 26, -62 }, { 26, 34 }, { -100, -62 }, { -100, 34 } }
 local ICON, CHIP_H = 21, chips.CHIP_H
+-- Finding places for the buttons: how many seconds of a frame it may take, and after how many seconds in all the best places so far have to do.
+local PLACE_S, LATE_S = 0.004, 0.35
 
 local Field = {}
 Field.__index = Field
 
 --- events: select(id), moved(), pick(n), back().
 function Field.new(parent: GuiObject, events)
-	local self = setmetatable({ parent = parent, on = events or {}, center = { x = -400, y = 1000 }, scale = 0.25, whole = true, follow = false, watch = false, ready = false, view = { -2000, 2000, -2000, 2000 }, planes = {}, chips = {}, labels = Labels.new(SPOTS, 78, 30, 0.3), placer = chips.Chips.new() }, Field)
+	local self = setmetatable({ parent = parent, on = events or {}, center = { x = -400, y = 1000 }, scale = 0.25, whole = true, follow = false, watch = false, ready = false, view = { -2000, 2000, -2000, 2000 }, planes = {}, chips = {}, spots = {}, labels = Labels.new(SPOTS, 78, 30, 0.3), placer = chips.Chips.new() }, Field)
 	self.under = Canvas.new(parent, 3)
 	self.over = Canvas.new(parent, 4, C.deep)
 	return self
@@ -424,6 +426,40 @@ function Field:draw(game, waits, dt: number, overlay, quiet: boolean?)
 	c:finish()
 end
 
+--- Finds a place for each button, a little in every frame: where many taxiways lead off, a phone needs several frames for it. `route` stands for
+--- the choices there are: with others, what was still being worked out is dropped.
+function Field:arrange(route: string, anchors, taken, soft)
+	if route ~= self.route then
+		self.route, self.spots, self.job, self.placed = route, {}, nil, nil
+	end
+	if #anchors == 0 then
+		return
+	end
+	local w, h = self.w, self.h
+	local parts = { string.format("%.0f %.0f", w, h) }
+	for _, a in anchors do
+		table.insert(parts, `{a.id} {a.x} {a.y}`)
+	end
+	local sign = table.concat(parts, "|")
+	if sign ~= self.placed and not self.job then
+		local since = os.clock()
+		self.placed = sign
+		self.job = coroutine.create(function()
+			local boxes, spots = self.placer:place(anchors, taken, soft, w, h, rt.breathe, function()
+				return os.clock() - since > LATE_S
+			end), {}
+			for i, a in anchors do
+				spots[a.id] = { x = boxes[i].x - a.x, y = boxes[i].y - a.y }
+			end
+			self.spots = spots
+		end)
+	end
+	local job = self.job
+	self.job = nil
+	if job and not rt.work(job, PLACE_S) then
+		self.job = job
+	end
+end
 --- The next taxiways as buttons, each a little way along the taxiway it stands for, and the way back.
 function Field:choices(c, overlay, targets, plane)
 	self.chips, self.backChip = {}, nil
@@ -466,39 +502,33 @@ function Field:choices(c, overlay, targets, plane)
 			table.insert(taken, self.backChip)
 		end
 	end
-	local seen, anchors = {}, {}
+	local seen, anchors, route = {}, {}, {}
 	for i, p in overlay.picks do
 		self.chips[i] = { x = -99, y = -99, w = 0, h = 0 }
+		route[i] = `{p.label} {p.at.x} {p.at.y}`
 		local x, y = self:at(p.at.x, p.at.y)
 		if x > -20 and y > -20 and x < w + 20 and y < h + 20 then
 			table.insert(seen, { i = i, x = x, y = y, label = p.label })
-			table.insert(anchors, { id = p.label, x = math.floor(x), y = math.floor(y), heading = p.heading, w = wide(p.label) })
+			table.insert(anchors, { id = route[i], x = math.floor(x), y = math.floor(y), heading = p.heading, w = wide(p.label) })
 		end
 	end
-	if #seen > 0 then
-		local soft = {}
-		for _, t in targets do
-			table.insert(soft, { x = t[1] - 13, y = t[2] - 30, w = 26, h = 43 })
-		end
-		-- Finding places takes time, so it is done again only when something has moved.
-		local sign = string.format("%.0f %.0f %.3f %d", self.center.x * self.scale, self.center.y * self.scale, self.scale, #anchors)
-		for _, a in anchors do
-			sign ..= a.id
-		end
-		if sign ~= self.placed then
-			self.boxes = self.placer:place(anchors, taken, soft, w, h)
-			self.placed = sign
-		end
-		for k, s in seen do
-			local b = self.boxes[k]
-			if b then
-				self.chips[s.i] = b
-				c:line(s.x, s.y, b.x + b.w / 2, b.y + b.h / 2, C.mag, 1.6, 0, 7)
-				c:dot(s.x, s.y, 3, C.mag, 0, 7)
-				c:box(b.x - 2, b.y - 2, b.w + 4, b.h + 4, C.mag, 0, 8)
-				c:box(b.x, b.y, b.w, b.h, C.paper, 0, 9)
-				c:text(s.label, b.x + b.w / 2, b.y + 18, C.ink, 14, "center", true, 10)
-			end
+	local soft = {}
+	for _, t in targets do
+		table.insert(soft, { x = t[1] - 13, y = t[2] - 30, w = 26, h = 43 })
+	end
+	self:arrange(table.concat(route, "|"), anchors, taken, soft)
+	for k, s in seen do
+		-- While the map moves, a button keeps its place beside its waypoint, until a better one has been found.
+		local a = anchors[k]
+		local spot = self.spots[a.id]
+		c:dot(s.x, s.y, 3, C.mag, 0, 7)
+		if spot then
+			local b = { x = math.clamp(a.x + spot.x, 4, math.max(4, w - a.w - 4)), y = math.clamp(a.y + spot.y, 4, math.max(4, h - CHIP_H - 4)), w = a.w, h = CHIP_H }
+			self.chips[s.i] = b
+			c:line(s.x, s.y, b.x + b.w / 2, b.y + b.h / 2, C.mag, 1.6, 0, 7)
+			c:box(b.x - 2, b.y - 2, b.w + 4, b.h + 4, C.mag, 0, 8)
+			c:box(b.x, b.y, b.w, b.h, C.paper, 0, 9)
+			c:text(s.label, b.x + b.w / 2, b.y + 18, C.ink, 14, "center", true, 10)
 		end
 	end
 	local b = self.backChip

@@ -43,8 +43,8 @@ export class RadarGround extends Tower {
   }
   private landed(s: Flight) {
     this.noticed.add(s.a.callsign); const a = copyAircraft(s.a), p = planOf(s.plan, a.cleared.approach ?? s.runway, true, this.rules), f = this.flight({ ...p, gate: this.freeGate(p) }); f.a = a;
-    if (!this.ways(f, { x: a.pos.x * NM_M, y: a.pos.y * NM_M }, a.groundSpeed * 0.514444).length) return; // no exit it can still take: it stays where the shift has it
-    this.flights.push(f); this.touchdown(f);
+    const options = this.waysFrom(f); if (!options.best()) return; // no exit it can still take: it stays where the shift has it
+    this.flights.push(f); this.touchdown(f, options);
   }
   private rolls(s: Flight) {
     this.noticed.add(s.a.callsign); this.count.off++; const f = this.find(s.a.callsign); this.coming = this.coming.filter(c => c.plan.callsign !== s.a.callsign); this.parked = this.parked.filter(k => k.callsign !== s.a.callsign); if (!f) return;

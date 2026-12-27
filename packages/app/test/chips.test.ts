@@ -44,6 +44,14 @@ describe('buttons for the next taxiways', () => {
       while (!g.flights[0] || arriving && g.flights[0].asks !== 'taxi') g.step(); g.flights[0].plan.gate = gate.id; views += tour(g, rnd, arriving ? `30L to ${gate.id}` : `${gate.id} to 30R`, wrong);
     } expect(views).toBeGreaterThan(1000); expect(wrong).toEqual([]);
   }, 60000);
+  it('find their places anew after they were broken off halfway', () => {
+    const list = (shift: number): Anchor[] => Array.from({ length: 9 }, (_, i) => ({ id: `K${i} ${shift}`, x: 200 + i * 14 + shift, y: 200 + i * 9, heading: i * 40, w: 44 })), c = new Chips(); c.place(list(5), [], [], W, H); let n = 0;
+    expect(() => c.place(list(0), [], [], W, H, () => { if (++n > 6) throw new Error('enough'); })).toThrow('enough'); expect(c.place(list(0), [], [], W, H)).toEqual(new Chips().place(list(0), [], [], W, H));
+  });
+  it('make do with the best places so far when time is up', () => {
+    const list: Anchor[] = Array.from({ length: 16 }, (_, i) => ({ id: `K${i}`, x: 260 + (i >> 1) * 9, y: 200 + (i >> 1) * 6, heading: i % 2 * 180 + 30, w: 70 })), places = (most: number) => { let n = 0; return new Chips().place(list, [], [], W, H, () => {}, () => ++n > most); }, wrong = [0, 5, 1000].map(n => faults(list, places(n)).length);
+    expect(wrong[0]).toBeGreaterThan(wrong[2]); expect(wrong[1]).toBeLessThanOrEqual(wrong[0]); expect(places(1000)).toEqual(new Chips().place(list, [], [], W, H));
+  });
   it('stay where they are while the map moves a little', () => {
     const at = (dx: number): Anchor[] => [['A', 200, 200, 0], ['B', 230, 210, 40], ['C', 215, 230, 200]].map(([id, x, y, heading]) => ({ id, x: Number(x) + dx, y, heading, w: 40 }) as Anchor), c = new Chips(), first = c.place(at(0), [], [], W, H).map(b => ({ ...b }));
     for (let dx = 1; dx <= 60; dx++) c.place(at(dx), [], [], W, H).forEach((b, i) => { expect(b.x - dx).toBeCloseTo(first[i].x); expect(b.y).toBeCloseTo(first[i].y); });

@@ -133,7 +133,7 @@ For the lobby, write `sync/lobby` instead. The Output window says when it starts
 | --- | --- | --- |
 | `packages/sim/src`, `packages/app/src/lessons.ts` and `chips.ts` | The simulation, the lessons, and where the taxiway buttons go, turned into Luau by `tools/roblox/to-luau.mjs` | `ReplicatedStorage/ATC/Sim` |
 | `data/` | Maps, shifts, aircraft, and what stands around the airports, from `tools/roblox/data.mjs` | `ReplicatedStorage/ATC/Data` |
-| `src/sim` | `rt.luau`: what JavaScript has and Luau does not. `maths.luau`: sine and the like, the same on every device. `fast.luau`: quicker versions of the few slow functions | `ReplicatedStorage/ATC/Sim` |
+| `src/sim` | `rt.luau`: what JavaScript has and Luau does not. `maths.luau`: sine and the like, the same on every device. `fast.luau`: quicker versions of the few slow functions. `fastchips.luau`: the same for the buttons on the map of the taxiways | `ReplicatedStorage/ATC/Sim` |
 | `src/shared` | The two airports, how a shift is started, the ranks, and the words of the intercom | `ReplicatedStorage/ATC` |
 | `src/world` | The tower, the terminal, the airports, the aircraft and the sky, all made of parts. `AirportModel.luau` has the runways, taxiways and stands, `Scenery.luau` what is on the map around them, `Jakarta.luau` and `Dubai.luau` what each airport is known for, and `Trains.luau` the trains | `ReplicatedStorage/ATC/World` |
 | `src/client` | The screens, walking and sitting, the traffic outside, sound. `Game.luau` is a shift of one's own, `Team.luau` the one that everyone works together | `StarterPlayerScripts/ATC` |
@@ -156,6 +156,7 @@ A few things to know:
 - An airport may be saved with the place, as the command above does it. Raise `EDITION` in `AirportModel.luau` when you change how airports are built: one that was saved before is then built anew when the game starts.
 - Jakarta has about 16,700 parts and Dubai 21,500. From the tower that is up to 320,000 triangles and 275 draw calls; Roblox names about 800,000 and 600 as what most devices can show at 60 frames a second. It has not been tried on a phone yet. Woods cost the most, since a ball has far more triangles than a box.
 - The converter handles the TypeScript that is used here and stops with the file and line at anything it does not know.
-- `rt.breathe()` in a long calculation lets the frame go on. Without it, finding the way to a gate at Dubai takes up to a third of a second at once.
+- `rt.breathe()` in a long calculation lets the frame go on. But the screens are not drawn while a step of the simulation is half done, so each step has to stay short as well: a landing at Dubai used to stop them for a third of a second on a computer, and longer on a phone. What the player asks for by tapping (the next taxiways, and the places for their buttons) is worked out in slices of 4 ms in `FieldDesk.luau` and `Field.luau`, and dropped when they tap on.
+- `fast.luau` takes the place of `search`, `back` and `build` in `ground.ts`, and `fastchips.luau` that of `Scene` in `chips.ts`. Whoever changes one of these has to change the other too, or Roblox quietly goes on with the old one: compare both in Studio.
 
 The aircraft are not painted like real airlines. The sounds come with Roblox, apart from the hum of the room, which is by Pro Sound Effects from Roblox's audio library. Maps © OpenStreetMap contributors, Open Database Licence.

@@ -21,6 +21,24 @@ describe('ground routes at Dubai', () => {
   it('take Terminal 2 arrivals over 30R where the player says, and name that crossing', () => { for (const by of ['M10A', 'M5A', 'M2']) { const s = open([plan('FDB1', 'B738', '30L', 100)]); until(s, () => s.find('FDB1')?.asks === 'taxi'); const f = s.find('FDB1')!, drawn = s.shortest(f, [by]); expect(drawn, by).not.toBeNull(); expect(s.command('FDB1', [{ taxi: drawn! }])).toBeNull(); until(s, () => !f.want && !f.told.size); expect(f.point).toBe(by); until(s, () => s.over === 'complete', 2400); expect(s.score.landed.count).toBe(1); } });
 });
 
+describe('back over the runway it landed on, at Dubai', () => {
+  /** Lands a flydubai flight that leaves 30L to the south, although its gate is in the north, with a stream of landings behind it. */
+  const south = (gap: number, realistic = false) => { for (let seed = 1; seed < 40; seed++) { const s = new Ground(airport, net, rules, grounds[1], fleet, [plan('FDB1', 'B738', '30L', 100), ...Array.from({ length: 12 }, (_, i) => plan(`UAE${i + 2}`, 'B77W', '30L', 100 + gap * (i + 1)))], seed, realistic); until(s, () => s.find('FDB1')?.asks === 'taxi'); const f = s.find('FDB1')!; if (f.mover!.path.names[0].startsWith('K')) return { s, f }; } throw new Error('nobody left to the south'); };
+  /** The route these taxiways lead to, with the rest of the way as the game would go on. */
+  const onward = (s: Ground, f: TowerFlight, names: string[]) => { const ways = press(s, f, names), rest = net.onward(ways.at(-1)!, [net.stands.get(f.plan.gate)!.way], new Set(ways.map(w => w >> 1)))!.slice(1); return { ways: [...ways, ...rest] }; };
+  const again = (s: Ground, f: TowerFlight, ways: number[]) => s.route(f, { ways })?.path.strips.filter(r => r.runway === '30L' && r.s0 > 0) ?? [];
+  it('goes only with a clearance from Tower, and never in front of a landing', () => {
+    for (const gap of [85, 100, 120, 150]) for (const wait of [0, 20, 40, 60]) {
+      const { s, f } = south(gap), at = `landings every ${gap} s, answered after ${wait} s`, end = s.time + wait; while (s.time < end) s.step(); const drawn = onward(s, f, ['K', 'K11', 'M13B']); expect(again(s, f, drawn.ways).length, at).toBe(1); expect(s.command('FDB1', [{ taxi: drawn }]), at).toBeNull(); let on = 0;
+      while (s.flights.includes(f) && s.time < end + 2400 && !s.over) { s.step(); for (const o of s.flights) if (o.asks === 'taxi' && o !== f) { const way = s.shortest(o, []); if (way) s.command(o.a.callsign, [{ taxi: way }]); } const m = f.mover!, r = m.path.strips.find(r => r.runway === '30L' && r.s0 > 0); if (r && m.s + m.half > r.s0 && m.s - m.half < r.s1) { on++; expect(f.stage, `${at}, on the runway`).toBe('crossing'); } }
+      expect(on, at).toBeGreaterThan(0); expect(s.flights.includes(f), `${at}, at its gate`).toBe(false); expect(s.log.filter(l => /incursion|collided/i.test(l.text)), at).toEqual([]); expect(s.losses, at).toEqual([]); expect(s.score.goAround.count, at).toBe(0);
+    }
+  }, 60000);
+  it('is offered straight across, and never along the runway', () => {
+    const { s, f } = south(150); let over = 0, seen = 0; const look = (ways: number[], depth: number) => { for (const t of s.turnings(f, ways)) { seen++; const rest = net.onward(t.ways.at(-1)!, [net.stands.get(f.plan.gate)!.way], new Set(t.ways.map(w => w >> 1)))!.slice(1), strips = again(s, f, [...t.ways, ...rest]); over += strips.length; expect(strips.length).toBeLessThanOrEqual(1); for (const r of strips) expect(r.s1 - r.s0, `${t.name}: metres of runway`).toBeLessThanOrEqual(200); if (depth < 3) look(t.ways, depth + 1); } }; look([], 0); expect(seen).toBeGreaterThan(20); expect(over).toBeGreaterThan(0);
+  });
+});
+
 describe('waiting beside a runway at Dubai', () => {
   it('leaves the taxiway in front free: a 777 passes an arrival that has no route yet', () => {
     const s = open([plan('UAE1', 'A388', '30L', 100), plan('UAE2', 'B77W', '30L', 260)], true); until(s, () => s.find('UAE1')?.asks === 'taxi' && s.find('UAE1')!.mover!.still > 5); const wait = s.find('UAE1')!, at = { ...wait.a.pos };

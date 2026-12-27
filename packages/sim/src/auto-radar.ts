@@ -98,13 +98,13 @@ export class AutoRadar {
     for (const gap of this.gaps) {
       const blocked: { o: Option; by: string }[] = [];
       for (const round of [0, 1, 2]) for (const o of options(f, round)) {
-        let by = '', n = 0, first = Infinity; for (const [k, p] of rest) { const t = this.meet(o.path, p.path, gap); if (t < Infinity) { by = k; first = Math.min(first, t); n++; if (n > 1) break; } }
+        this.pause(); let by = '', n = 0, first = Infinity; for (const [k, p] of rest) { const t = this.meet(o.path, p.path, gap); if (t < Infinity) { by = k; first = Math.min(first, t); n++; if (n > 1) break; } }
         if (!n) { this.take(f, o, true); return; } if (n === 1) blocked.push({ o, by }); if (first > longest) { longest = first; best = o; }
       }
       // Nothing is free: let the one aircraft in the way move over.
       for (const { o, by } of blocked.slice(0, 250)) {
         const g = s.find(by); if (!g || !this.free(g)) continue; this.pause();
-        for (const round of [0, 1]) for (const q of options(g, round)) if (this.meet(o.path, q.path, gap) === Infinity && rest.every(([k, p]) => k === by || this.meet(q.path, p.path, gap) === Infinity)) { this.take(f, o, true); this.take(g, q, true); return; }
+        for (const round of [0, 1]) for (const q of options(g, round)) { this.pause(); if (this.meet(o.path, q.path, gap) === Infinity && rest.every(([k, p]) => k === by || this.meet(q.path, p.path, gap) === Infinity)) { this.take(f, o, true); this.take(g, q, true); return; } }
       }
     }
     if (!this.stuck.includes(id)) this.stuck.push(id);
@@ -124,6 +124,7 @@ export class AutoRadar {
   private fly(f: Flight, from: Script): Path | null {
     this.pause(); const { airport, data, realistic, storms } = this.s, close = !!airport.arrivals!.close, at = this.now, a = copyAircraft(f.a), script = from.copy(), due = f.queue.map(q => ({ at: q.at, instructions: q.instructions })), path: Path = { t0: Math.ceil(at / EVERY) * EVERY, at: [], nearEntry: false, landed: null }, h = airport.arrivals!.departures.handoff; let left = Infinity;
     for (let t = at; t < at + LONGEST_S; t++) {
+      if (t % 100 === 0) this.pause();
       if (!due.length && !onGround(a) && a.phase !== 'flare') { const instructions = script.next(a, t); if (instructions.length) due.push({ at: t + REPLY, instructions }); }
       while (due.length && due[0].at <= t) for (const i of due.shift()!.instructions) {
         if ('heading' in i) { if (close && Math.abs(turn(a.heading, i.heading)) > 165) return null; // half a circle: the crew could turn either way

@@ -82,7 +82,7 @@ local function onward(net)
 	return all
 end
 
-function GroundNet.search(self, starts, goal, avoid, via, most)
+function GroundNet.search(self, starts, goal, avoid, via, most, left)
 	rt.breathe()
 	via, most = via or {}, most or math.huge
 	local ways, V = self.ways, #via
@@ -100,7 +100,8 @@ function GroundNet.search(self, starts, goal, avoid, via, most)
 		end
 		return k
 	end
-	-- What is open, as a heap: the cheapest on top, and of two that cost the same the one found first.
+	-- What is open, as a heap: the cheapest on top, and of two that cost the same the one found first. With `left`, the least that is
+	-- still to come counts as well.
 	local keys, costs, turns, n, made = {}, {}, {}, 0, 0
 	local function put(key, cost)
 		n += 1
@@ -120,10 +121,10 @@ function GroundNet.search(self, starts, goal, avoid, via, most)
 	for _, s in starts do
 		local key = s.way * K + reach(ways[s.way + 1], 0)
 		best[key] = s.cost
-		put(key, s.cost)
+		put(key, if left then s.cost + left[s.way + 1] else s.cost)
 	end
 	while n > 0 do
-		local key, cost = keys[1], costs[1]
+		local key = keys[1]
 		local lk, lc, lt = keys[n], costs[n], turns[n]
 		n -= 1
 		if n > 0 then
@@ -149,6 +150,7 @@ function GroundNet.search(self, starts, goal, avoid, via, most)
 			continue
 		end
 		done[key] = true
+		local cost = best[key]
 		local k = key % K
 		local w = ways[(key - k) / K + 1]
 		if k == V and goal(w) then
@@ -168,15 +170,114 @@ function GroundNet.search(self, starts, goal, avoid, via, most)
 			if done[to] then
 				continue
 			end
+			local rest = if left then left[e.id + 1] else 0
+			if rest == math.huge then
+				continue
+			end
 			local c = cost + e.metres * avoid(next) + e.bend
 			if c <= most and c < (best[to] or math.huge) then
 				best[to] = c
 				from[to] = key
-				put(to, c)
+				put(to, c + rest)
 			end
 		end
 	end
 	return nil
+end
+
+--- The other way round: for each way, those that lead onto it, and what the bend adds.
+local function leading(net)
+	local all = table.create(#net.ways)
+	for i, n in net.ways do
+		local from = {}
+		for _, out in net.leaving[n.from + 1] do
+			local id = bit32.bxor(out, 1)
+			local w = net.ways[id + 1]
+			local bend = abs(between(w["in"], n.out))
+			if id ~= bit32.bxor(n.id, 1) and not w.stand and (n.stand or bend <= 50) then
+				table.insert(from, { at = id + 1, bend = if bend > 25 then 60 else 0 })
+			end
+		end
+		all[i] = { metres = n.length * (if n.runway then ON_RUNWAY else 1), named = n.name ~= "", from = from }
+	end
+	return all
+end
+--- One search from the goals back over the whole airport. Which of two ways that cost the same comes first makes no difference here.
+function GroundNet.back(self, goals, price)
+	rt.breathe()
+	local ways = self.ways
+	self.leads = self.leads or leading(self)
+	local leads, count = self.leads, #ways
+	local left, next, done = table.create(count, math.huge), table.create(count, -1), table.create(count, false)
+	local keys, costs, n = {}, {}, 0
+	local function put(at, cost)
+		n += 1
+		local i = n
+		while i > 1 do
+			local up = i // 2
+			if costs[up] <= cost then
+				break
+			end
+			keys[i], costs[i] = keys[up], costs[up]
+			i = up
+		end
+		keys[i], costs[i] = at, cost
+	end
+	for _, way in goals do
+		left[way + 1] = 0
+		put(way + 1, 0)
+	end
+	while n > 0 do
+		local at, cost = keys[1], costs[1]
+		local lk, lc = keys[n], costs[n]
+		n -= 1
+		if n > 0 then
+			local i = 1
+			while true do
+				local c = i * 2
+				if c > n then
+					break
+				end
+				if c < n and costs[c + 1] < costs[c] then
+					c += 1
+				end
+				if costs[c] >= lc then
+					break
+				end
+				keys[i], costs[i] = keys[c], costs[c]
+				i = c
+			end
+			keys[i], costs[i] = lk, lc
+		end
+		if done[at] then
+			continue
+		end
+		done[at] = true
+		local lead = leads[at]
+		local own = lead.metres * price(ways[at])
+		if own == math.huge then
+			continue
+		end
+		for _, e in lead.from do
+			local w = e.at
+			if done[w] then
+				continue
+			end
+			local c = cost + own + e.bend
+			local least = left[w]
+			if c < least then
+				left[w], next[w] = c, at - 1
+				put(w, c)
+			elseif c == least and next[w] >= 0 then
+				-- A piece of taxiway that is in the data twice: the one with a name, or else the first.
+				local other = leads[next[w] + 1].named
+				if if lead.named == other then at - 1 < next[w] else lead.named then
+					next[w] = at - 1
+				end
+			end
+		end
+	end
+	return { left = left, next = next }
 end
 
 --- Sharp corners become curves.
@@ -188,20 +289,19 @@ local function round(from)
 			q[m] = p
 		end
 	end
-	local way, long, at = table.create(m), table.create(m), {}
+	local way, long = table.create(m), table.create(m)
 	for i = 1, m - 1 do
 		local a, b = q[i], q[i + 1]
 		way[i] = towards(a.x, a.y, b.x, b.y)
 		long[i] = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
-		at[a] = i
 	end
-	at[q[m]] = m
-	local out, n, i = {}, 0, 1
+	-- at: which point of the line it was, or 0 on a curve.
+	local out, at, n, i = table.create(m), table.create(m), 0, 1
 	while i <= m do
 		local bend = if i > 1 and i < m then abs(between(way[i - 1], way[i])) else 0
 		if bend < 40 then
 			n += 1
-			out[n] = q[i]
+			out[n], at[n] = q[i], i
 			i += 1
 			continue
 		end
@@ -217,14 +317,15 @@ local function round(from)
 			b += 1
 		end
 		local p, c, r = q[a], q[i], q[b]
-		while n > 0 and (at[out[n]] or 0) > a do
-			out[n] = nil
+		while n > 0 and at[n] > a do
+			out[n], at[n] = nil, nil
 			n -= 1
 		end
 		for k = 1, 8 do
 			local f = k / 9
 			local near = if f < 0.5 then p else r
 			n += 1
+			at[n] = 0
 			out[n] = {
 				x = (1 - f) ^ 2 * p.x + 2 * f * (1 - f) * c.x + f * f * r.x,
 				y = (1 - f) ^ 2 * p.y + 2 * f * (1 - f) * c.y + f * f * r.y,
@@ -243,8 +344,8 @@ local function round(from)
 	return out, n
 end
 
---- The same line with a point every four metres, more or less, added to a longer one.
-local function spread(q, m, all, n, first)
+--- The same line with a point every four metres, more or less, added to a longer one. Without `all`, only where each point is and the way it is on.
+local function spread(q, m, all, x, y, on, n, first)
 	local long, total = table.create(m), 0
 	for i = 1, m - 1 do
 		local a, b = q[i], q[i + 1]
@@ -267,28 +368,114 @@ local function spread(q, m, all, n, first)
 		local a, b = q[k], q[k + 1] or q[k]
 		local near = if f < 0.5 then a else b
 		n += 1
-		all[n] = { x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, cell = near.cell, limit = near.limit, name = near.name, way = near.way }
+		x[n], y[n], on[n] = a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, near.way
+		if all then
+			all[n] = { x = x[n], y = y[n], cell = near.cell, limit = near.limit, name = near.name, way = near.way }
+		end
 	end
 	return n
 end
 
-function GroundNet.build(self, raw, cuspAt, runway, brake, half, arriving, ways)
+--- The runways touched, each by the end that is in use when its own is, and where to stop before them.
+local function touched(self, x, y, on, n, runway)
+	local strips, ends = {}, self.airport.ends
+	-- Which ways come near a runway at all, worked out once for each.
+	local beside = self.beside
+	if not beside then
+		beside = {}
+		self.beside = beside
+	end
+	for r0, r in self.airport.data.runways do
+		local e, open = ends[r.ends[1].id], nil
+		local far, sin, cos = e.lengthNm * NM_M + 80, maths.sin(e.course * RAD), maths.cos(e.course * RAD)
+		local sx, sy, tx, ty = e.start.x, e.start.y, e.threshold.x, e.threshold.y
+		local way, near = nil, true
+		for i = 1, n do
+			if on[i] ~= way then
+				way = on[i]
+				near = true
+				if way >= 0 then
+					local list = beside[way]
+					if not list then
+						list = {}
+						for _, k in self:runwaysBy(way) do
+							list[k + 1] = true
+						end
+						beside[way] = list
+					end
+					near = list[r0] == true
+				end
+			end
+			if near then
+				local px, py = x[i] / NM_M, y[i] / NM_M
+				local side = ((px - tx) * cos - (py - ty) * sin) * NM_M
+				if side < HALF_STRIP and side > -HALF_STRIP then
+					local past = ((px - sx) * sin + (py - sy) * cos) * NM_M
+					if past > -80 and past < far then
+						if not open then
+							local id = nil
+							for _, o in r.ends do
+								if o.id == runway or abs(between(ends[o.id].course, ends[runway].course)) < 90 then
+									id = o.id
+									break
+								end
+							end
+							open = { runway = id, s0 = (i - 1) * STEP, s1 = 0, hold = 0 }
+							table.insert(strips, open)
+						end
+						open.s1 = (i - 1) * STEP
+						continue
+					end
+				end
+			end
+			open = nil
+		end
+	end
+	rt.sort(strips, function(a, b)
+		return a.s0 - b.s0
+	end)
+	for k, r in strips do
+		local low = max(if k > 1 then strips[k - 1].s1 else 0, r.s0 - 200)
+		local i0, best = ceil(low / STEP), -1
+		local i1 = i0
+		local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
+		while i1 * STEP < r.s0 do
+			local px, py = x[i1 + 1], y[i1 + 1]
+			x0, x1, y0, y1 = min(x0, px), max(x1, px), min(y0, py), max(y1, py)
+			i1 += 1
+		end
+		for _, h in self.holds do
+			if h.x > x0 - 9 and h.x < x1 + 9 and h.y > y0 - 9 and h.y < y1 + 9 then
+				for i = i0, i1 - 1 do
+					local dx, dy = x[i + 1] - h.x, y[i + 1] - h.y
+					if sqrt(dx * dx + dy * dy) < 9 then
+						best = max(best, i * STEP)
+					end
+				end
+			end
+		end
+		r.hold = if best >= 0 then best else max(low, r.s0 - 40)
+	end
+	return strips
+end
+
+function GroundNet.build(self, raw, cuspAt, runway, brake, half, arriving, ways, sketch)
 	rt.breathe()
-	local all, n, cusp = {}, 0, nil
+	local all, x, y, on, n, cusp = if sketch then nil else {}, {}, {}, {}, 0, nil
 	if cuspAt == nil then
 		local q, m = round(raw)
-		n = spread(q, m, all, 0, true)
+		n = spread(q, m, all, x, y, on, 0, true)
 	else
 		local q, m = round(rt.slice(raw, 0, cuspAt + 1))
-		n = spread(q, m, all, 0, true)
+		n = spread(q, m, all, x, y, on, 0, true)
 		cusp = (n - 1) * STEP
 		q, m = round(rt.slice(raw, cuspAt))
-		n = spread(q, m, all, n, false)
+		n = spread(q, m, all, x, y, on, n, false)
 	end
-	local x, y, v, t = table.create(n), table.create(n), table.create(n, 0), table.create(n, 0)
-	for i, p in all do
-		x[i], y[i] = p.x, p.y
+	if sketch then
+		return { x = {}, y = {}, v = {}, t = {}, length = (n - 1) * STEP, cells = {}, strips = touched(self, x, y, on, n, runway), cusp = cusp, names = {}, pts = {}, ways = ways, arriving = arriving, runway = runway, brake = brake }
 	end
+	local v, t = table.create(n, 0), table.create(n, 0)
 	-- Speed: slower in bends, seen over three points to each side, and braking in time for what comes next.
 	local ahead = table.create(n)
 	for i = 1, n - 3 do
@@ -333,61 +520,7 @@ function GroundNet.build(self, raw, cuspAt, runway, brake, half, arriving, ways)
 			table.insert(names, p.name)
 		end
 	end
-	-- The runways touched, each by the end that is in use when its own is, and where to stop before them.
-	local strips, ends = {}, self.airport.ends
-	for _, r in self.airport.data.runways do
-		local e, open = ends[r.ends[1].id], nil
-		local far, sin, cos = e.lengthNm * NM_M + 80, maths.sin(e.course * RAD), maths.cos(e.course * RAD)
-		local sx, sy, tx, ty = e.start.x, e.start.y, e.threshold.x, e.threshold.y
-		for i = 1, n do
-			local px, py = x[i] / NM_M, y[i] / NM_M
-			local side = ((px - tx) * cos - (py - ty) * sin) * NM_M
-			if side < HALF_STRIP and side > -HALF_STRIP then
-				local past = ((px - sx) * sin + (py - sy) * cos) * NM_M
-				if past > -80 and past < far then
-					if not open then
-						local id = nil
-						for _, o in r.ends do
-							if o.id == runway or abs(between(ends[o.id].course, ends[runway].course)) < 90 then
-								id = o.id
-								break
-							end
-						end
-						open = { runway = id, s0 = (i - 1) * STEP, s1 = 0, hold = 0 }
-						table.insert(strips, open)
-					end
-					open.s1 = (i - 1) * STEP
-					continue
-				end
-			end
-			open = nil
-		end
-	end
-	rt.sort(strips, function(a, b)
-		return a.s0 - b.s0
-	end)
-	for k, r in strips do
-		local low = max(if k > 1 then strips[k - 1].s1 else 0, r.s0 - 200)
-		local i0, best = ceil(low / STEP), -1
-		local i1 = i0
-		local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
-		while i1 * STEP < r.s0 do
-			local px, py = x[i1 + 1], y[i1 + 1]
-			x0, x1, y0, y1 = min(x0, px), max(x1, px), min(y0, py), max(y1, py)
-			i1 += 1
-		end
-		for _, h in self.holds do
-			if h.x > x0 - 9 and h.x < x1 + 9 and h.y > y0 - 9 and h.y < y1 + 9 then
-				for i = i0, i1 - 1 do
-					local dx, dy = x[i + 1] - h.x, y[i + 1] - h.y
-					if sqrt(dx * dx + dy * dy) < 9 then
-						best = max(best, i * STEP)
-					end
-				end
-			end
-		end
-		r.hold = if best >= 0 then best else max(low, r.s0 - 40)
-	end
+	local strips = touched(self, x, y, on, n, runway)
 	return { x = x, y = y, v = v, t = t, length = (n - 1) * STEP, cells = cells, strips = strips, cusp = cusp, names = names, pts = all, ways = ways, arriving = arriving, runway = runway, brake = brake }
 end
 
