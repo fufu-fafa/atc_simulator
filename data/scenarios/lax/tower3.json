@@ -1,0 +1,19 @@
+{
+  "id": "T3",
+  "name": "Rush hour",
+  "position": "Tower North",
+  "teaches": "A full 24R and 24L, with heavy aircraft",
+  "brief": [
+    "Sixteen landings on 24R and sixteen take-offs from 24L, about 44 movements an hour, an A380 each way among them.",
+    "Each way off 24R leads straight to its own crossing: V, W, Y or Z. There is room for one aircraft between the runways, so whoever waits there blocks that exit for the next landing.",
+    "Behind a heavy everyone waits two minutes, and three behind the A380. Use that time to let several aircraft cross together."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "seed": 3,
+  "arrivals": [
+    {"runway": "24R", "flights": 16, "perHour": 22, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "B752", "weight": 1, "airlines": ["DAL"]}, {"type": "A359", "weight": 1, "airlines": ["DAL", "SIA"]}, {"type": "B789", "weight": 1, "airlines": ["ANZ", "QFA", "VIR"]}], "include": [{"type": "A388", "airline": "UAE"}]}
+  ],
+  "departures": [
+    {"runway": "24L", "flights": 16, "perHour": 22, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "B752", "weight": 1, "airlines": ["DAL"]}, {"type": "A359", "weight": 1, "airlines": ["DAL", "SIA"]}, {"type": "B789", "weight": 1, "airlines": ["ANZ", "QFA", "VIR"]}], "include": [{"type": "A388", "airline": "QFA"}]}
+  ]
+}

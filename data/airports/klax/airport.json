@@ -1,0 +1,422 @@
+{
+  "icao": "KLAX",
+  "iata": "LAX",
+  "city": "Los Angeles",
+  "name": "Los Angeles International",
+  "reference": [
+    33.942496,
+    -118.408049
+  ],
+  "variationDeg": 12,
+  "transitionAltitudeFt": 18000,
+  "transitionLevel": 180,
+  "thresholdCrossingFt": 50,
+  "glidePathDeg": 3,
+  "view": {
+    "x": 5,
+    "y": 1,
+    "widthNm": 100,
+    "heightNm": 70,
+    "name": [
+      0,
+      1.6
+    ]
+  },
+  "mapCredit": "© OpenStreetMap contributors",
+  "radio": {
+    "arrival": "SoCal Approach",
+    "departure": "SoCal Departure",
+    "control": "Los Angeles Center",
+    "tower": "Los Angeles Tower",
+    "ground": "Los Angeles Ground"
+  },
+  "taxi": {
+    "fast": "^[A-Z]$",
+    "main": {
+      "names": "^[A-Z]$|^(E6|E7|E8|E16|E18|B1|B2|B17|H[679])$",
+      "from": 0.14,
+      "everyM": 900
+    },
+    "across": {
+      "24R": "^[STUVWZ]$",
+      "06L": "^[STUVWZ]$",
+      "25L": "^([FGJQ]|B2|B17)$",
+      "07R": "^([FGJQ]|B2|B17)$"
+    },
+    "entries": {
+      "24L": [
+        "E6",
+        "E7",
+        "E8"
+      ],
+      "25R": [
+        "B1",
+        "F"
+      ],
+      "06R": [
+        "E18",
+        "E16"
+      ],
+      "07L": [
+        "B17"
+      ]
+    },
+    "arriving": {
+      "B": 1.3,
+      "E": 1.3
+    },
+    "leaving": {
+      "C": 1.3,
+      "D": 1.3
+    },
+    "heavyM": 3000,
+    "tight": true,
+    "flow": {
+      "24R": {
+        "B": -1,
+        "E": -1,
+        "D": -1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "24L": {
+        "B": -1,
+        "E": -1,
+        "D": -1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "25R": {
+        "B": -1,
+        "E": -1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "25L": {
+        "B": -1,
+        "E": -1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "06L": {
+        "B": -1,
+        "E": -1,
+        "D": 1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "06R": {
+        "B": -1,
+        "E": -1,
+        "D": 1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "07L": {
+        "B": -1,
+        "E": -1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      },
+      "07R": {
+        "B": -1,
+        "E": -1,
+        "K": 353,
+        "L": 353,
+        "P": 173,
+        "Y": 173
+      }
+    }
+  },
+  "runways": [
+    {
+      "lengthM": 2721,
+      "widthM": 46,
+      "role": "Landing",
+      "ends": [
+        {
+          "id": "06L",
+          "lat": 33.949112,
+          "lon": -118.43116,
+          "elevationFt": 113
+        },
+        {
+          "id": "24R",
+          "lat": 33.952104,
+          "lon": -118.401949,
+          "elevationFt": 119
+        }
+      ]
+    },
+    {
+      "lengthM": 3318,
+      "widthM": 46,
+      "role": "Take-off",
+      "ends": [
+        {
+          "id": "06R",
+          "lat": 33.946816,
+          "lon": -118.434668,
+          "elevationFt": 110,
+          "displacedM": 164
+        },
+        {
+          "id": "24L",
+          "lat": 33.950463,
+          "lon": -118.399046,
+          "elevationFt": 113,
+          "displacedM": 244
+        }
+      ]
+    },
+    {
+      "lengthM": 3939,
+      "widthM": 46,
+      "role": "Take-off",
+      "ends": [
+        {
+          "id": "07L",
+          "lat": 33.935552,
+          "lon": -118.422065,
+          "elevationFt": 115,
+          "displacedM": 254
+        },
+        {
+          "id": "25R",
+          "lat": 33.939878,
+          "lon": -118.379778,
+          "elevationFt": 94,
+          "displacedM": 292
+        }
+      ]
+    },
+    {
+      "lengthM": 3382,
+      "widthM": 61,
+      "role": "Landing",
+      "ends": [
+        {
+          "id": "07R",
+          "lat": 33.933649,
+          "lon": -118.419018,
+          "elevationFt": 122
+        },
+        {
+          "id": "25L",
+          "lat": 33.937363,
+          "lon": -118.382714,
+          "elevationFt": 98
+        }
+      ]
+    }
+  ],
+  "neighbours": [
+    {
+      "icao": "KBUR",
+      "name": "Burbank",
+      "widthM": 46,
+      "label": true,
+      "ends": [
+        {
+          "id": "08",
+          "lat": 34.197918,
+          "lon": -118.369165
+        },
+        {
+          "id": "26",
+          "lat": 34.197654,
+          "lon": -118.349982
+        }
+      ]
+    },
+    {
+      "icao": "KLGB",
+      "name": "Long Beach",
+      "widthM": 61,
+      "label": true,
+      "ends": [
+        {
+          "id": "08L",
+          "lat": 33.822766,
+          "lon": -118.163532
+        },
+        {
+          "id": "26R",
+          "lat": 33.822704,
+          "lon": -118.143164
+        }
+      ]
+    },
+    {
+      "icao": "KSNA",
+      "name": "John Wayne",
+      "widthM": 46,
+      "label": true,
+      "ends": [
+        {
+          "id": "02L",
+          "lat": 33.667812,
+          "lon": -117.873852
+        },
+        {
+          "id": "20R",
+          "lat": 33.681655,
+          "lon": -117.86508
+        }
+      ]
+    },
+    {
+      "icao": "KONT",
+      "name": "Ontario",
+      "widthM": 46,
+      "label": true,
+      "ends": [
+        {
+          "id": "08L",
+          "lat": 34.0569,
+          "lon": -117.623001
+        },
+        {
+          "id": "26R",
+          "lat": 34.056896,
+          "lon": -117.582557
+        }
+      ]
+    },
+    {
+      "icao": "KSMO",
+      "name": "Santa Monica",
+      "widthM": 46,
+      "ends": [
+        {
+          "id": "03",
+          "lat": 34.012371,
+          "lon": -118.455409
+        },
+        {
+          "id": "21",
+          "lat": 34.019252,
+          "lon": -118.447272
+        }
+      ]
+    }
+  ],
+  "beacons": [
+    {
+      "id": "CRCUS",
+      "name": "CRCUS",
+      "lat": 34.0732,
+      "lon": -117.49844
+    },
+    {
+      "id": "SEAVU",
+      "name": "SEAVU",
+      "lat": 33.97241,
+      "lon": -117.48849
+    },
+    {
+      "id": "IRNMN",
+      "name": "IRNMN",
+      "lat": 34.25571,
+      "lon": -118.89405
+    },
+    {
+      "id": "RYDRR",
+      "name": "RYDRR",
+      "lat": 34.18612,
+      "lon": -119.06316
+    },
+    {
+      "id": "OLAAA",
+      "name": "OLAAA",
+      "lat": 33.26228,
+      "lon": -117.53259
+    },
+    {
+      "id": "GMN",
+      "name": "Gorman",
+      "lat": 34.80403,
+      "lon": -118.86136
+    },
+    {
+      "id": "SUMMR",
+      "name": "SUMMR",
+      "lat": 33.92238,
+      "lon": -119.01665
+    },
+    {
+      "id": "ORCKA",
+      "name": "ORCKA",
+      "lat": 34.34973,
+      "lon": -117.69314
+    },
+    {
+      "id": "DOTSS",
+      "name": "DOTSS",
+      "lat": 33.64411,
+      "lon": -117.79528
+    },
+    {
+      "id": "ZILLI",
+      "name": "ZILLI",
+      "lat": 33.68667,
+      "lon": -118.66722
+    },
+    {
+      "id": "SMO",
+      "name": "Santa Monica",
+      "lat": 34.01024,
+      "lon": -118.45672
+    },
+    {
+      "id": "BAYST",
+      "name": "BAYST",
+      "lat": 34.02965,
+      "lon": -118.66367
+    },
+    {
+      "id": "BASET",
+      "name": "BASET",
+      "lat": 33.97871,
+      "lon": -117.97854
+    },
+    {
+      "id": "SLI",
+      "name": "Seal Beach",
+      "lat": 33.7833,
+      "lon": -118.05476
+    },
+    {
+      "id": "MADOW",
+      "name": "MADOW",
+      "lat": 33.6236,
+      "lon": -117.9964
+    },
+    {
+      "id": "SXC",
+      "name": "Catalina",
+      "lat": 33.37506,
+      "lon": -118.41991
+    },
+    {
+      "id": "TRTON",
+      "name": "TRTON",
+      "lat": 33.88944,
+      "lon": -118.73889
+    }
+  ]
+}

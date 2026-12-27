@@ -1,0 +1,17 @@
+{
+  "type": "A21N",
+  "wake": "M",
+  "lengthM": 44.5,
+  "spanM": 35.8,
+  "source": "OpenAP kinematic (WRAP) set for the A321, rounded",
+  "approachKt": 146,
+  "touchdownKt": 142,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 146,
+  "descentFastFpm": 1850,
+  "descentSlowFpm": 1180,
+  "climbFpm": 2600,
+  "bankDeg": 25,
+  "brakingMps2": 1.21
+}

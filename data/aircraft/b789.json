@@ -1,0 +1,17 @@
+{
+  "type": "B789",
+  "wake": "H",
+  "lengthM": 62.8,
+  "spanM": 60.1,
+  "source": "OpenAP kinematic (WRAP) set for the 787-9, rounded",
+  "approachKt": 150,
+  "touchdownKt": 144,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 150,
+  "descentFastFpm": 1800,
+  "descentSlowFpm": 1220,
+  "climbFpm": 2090,
+  "bankDeg": 25,
+  "brakingMps2": 1.11
+}

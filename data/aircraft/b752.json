@@ -1,0 +1,17 @@
+{
+  "type": "B752",
+  "wake": "M",
+  "lengthM": 47.3,
+  "spanM": 41.1,
+  "source": "OpenAP kinematic (WRAP) set for the 757-200, rounded",
+  "approachKt": 134,
+  "touchdownKt": 130,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 134,
+  "descentFastFpm": 1880,
+  "descentSlowFpm": 1210,
+  "climbFpm": 2560,
+  "bankDeg": 25,
+  "brakingMps2": 1.03
+}

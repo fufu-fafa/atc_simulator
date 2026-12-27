@@ -1,4 +1,4 @@
-import { approachFrame, distance, gapBehind, oneFinal, type Flight, type Shift } from '../../sim/src';
+import { approachFrame, distance, gapBehind, oneFinal, takeOffRunways, type Flight, type Shift } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 
 /** Heights: a line for one final, a line with two finals that count as one, and the line for departures. */
@@ -12,7 +12,7 @@ export class Finals {
   constructor(private canvas: HTMLCanvasElement, private colors: { now: Colors }) {}
   draw(shift: Shift, selected: string | null) {
     const { g, w, h } = fit(this.canvas), c = this.colors.now; if (!w || !h) return; g.clearRect(0, 0, w, h); const L = 50;
-    const d = shift.data.departures, change = shift.data.change, outs = d ? [...new Set([d.runway, ...Object.values(d.byAirline ?? {}), ...change ? [change.departures] : []])] : []; let top = 0;
+    const d = shift.data.departures, outs = takeOffRunways(shift.data); let top = 0;
     for (const group of lines(shift)) {
       // Of two finals side by side one threshold comes first. Distances count from there, and the other one lies beyond it.
       const pair = group.length > 1, end = shift.airport.ends[group.reduce((p, q) => approachFrame(shift.airport.ends[p], shift.airport.ends[q].threshold).along > 0 ? q : p)], along = (f: Flight) => approachFrame(end, f.a.pos).along, starts = new Map(group.map(r => [r, approachFrame(end, shift.airport.ends[r].threshold).along])), least = Math.min(...starts.values());

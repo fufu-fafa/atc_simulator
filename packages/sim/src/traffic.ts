@@ -13,8 +13,8 @@ export interface ShiftData {
   /** Normal times by entry and by exit, where the shift does not use the runways the airport's own times are for. */ minutes?: Record<string, number>; exitMinutes?: Record<string, number>;
   change?: RunwayChange;
 }
-/** The wind swings round during the shift, and the airport turns with it. at: when the new runways open for approach clearances and take-offs, and the old ones take no new approach clearances. graceS: how long after that crews already cleared for an old runway may still land on it. The wind turns from turnS before `at` until the grace is over. departures: the new take-off runway. minutes: normal time from check-in to landing on the new runways, by entry; exitMinutes: from being ready at the new take-off runway to Control, by exit. */
-export interface RunwayChange { at: number; graceS: number; turnS: number; wind: Wind; runways: string[]; departures: string; minutes: Record<string, number>; exitMinutes: Record<string, number> }
+/** The wind swings round during the shift, and the airport turns with it. at: when the new runways open for approach clearances and take-offs, and the old ones take no new approach clearances. graceS: how long after that crews already cleared for an old runway may still land on it. The wind turns from turnS before `at` until the grace is over. departures: the new take-off runway. byAirline: another one for these airlines, as before the change. minutes: normal time from check-in to landing on the new runways, by entry; exitMinutes: from being ready at the new take-off runway to Control, by exit. */
+export interface RunwayChange { at: number; graceS: number; turnS: number; wind: Wind; runways: string[]; departures: string; byAirline?: Record<string, string>; minutes: Record<string, number>; exitMinutes: Record<string, number> }
 /** Arrivals due to land this soon after the change still go to the old runways, since they will be cleared for an approach before it. Departures ready this soon before it already go from the new runway, and wait for it to open: from the old one they would climb out into the first arrivals for the new runways. */
 const OLD_UNTIL_S = 300, NEW_FROM_S = 240;
 
@@ -33,6 +33,10 @@ export const minutesFrom = (shift: ShiftData, entry: { id: string; minutes: numb
 export const allRunways = (shift: ShiftData) => shift.change ? [...new Set([...shift.runways, ...shift.change.runways])] : shift.runways;
 /** When landings on this runway must stop: once the grace after a change is over, for a runway that is not in use after it. */
 export const closesAt = (shift: ShiftData, runway: string) => shift.change && !shift.change.runways.includes(runway) ? shift.change.at + shift.change.graceS : Infinity;
+/** The runways that take-offs move to with a change. */
+export const newTakeOffs = (c: RunwayChange) => [...new Set([c.departures, ...Object.values(c.byAirline ?? {})])];
+/** Every runway the shift has take-offs from, at one time or another. */
+export const takeOffRunways = (shift: ShiftData) => { const d = shift.departures; return d ? [...new Set([d.runway, ...Object.values(d.byAirline ?? {}), ...shift.change ? newTakeOffs(shift.change) : []])] : []; };
 export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }
 /** rangeNm: how far out it checks in, where that is not the entry's own distance. */
 export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number; rangeNm?: number }
@@ -46,13 +50,13 @@ const SAME_ENTRY_S = 150;
 const WAKES = 'LMHJ';
 export const tooBigFor = (airport: Airport, runway: string, wake: string) => WAKES.indexOf(wake) > WAKES.indexOf(airport.arrivals?.approaches[runway]?.maxWake ?? 'J');
 
-/** Which flights are of the types that have to be there: never one of the first two or the last two. */
-const placed = (types: string[] | undefined, flights: number, rnd: () => number) => { const must = new Map<number, { type: string; airlines: string[] }>(); for (const type of types ?? []) { let i; do i = 2 + Math.floor(rnd() * (flights - 4)); while (must.has(i)); must.set(i, { type, airlines: ['UAE'] }); } return must; };
+/** Which flights are of the types that have to be there: never one of the first two or the last two. They fly for the airlines that the mix has for that type; it may give the type no weight. */
+const placed = (types: string[] | undefined, mix: ShiftData['mix'], flights: number, rnd: () => number) => { const must = new Map<number, { type: string; airlines: string[] }>(); for (const type of types ?? []) { let i; do i = 2 + Math.floor(rnd() * (flights - 4)); while (must.has(i)); must.set(i, { type, airlines: mix.find(m => m.type === type)?.airlines ?? ['UAE'] }); } return must; };
 
 /** The arrivals of one shift. The same shift and seed always give the same list. */
 export function makeTraffic(shift: ShiftData, airport: Airport, fleet: Fleet, airlines: Record<string, string>, seed: number): Arrival[] {
   const rnd = random(seed * 7919 + 13), pick = <T>(list: T[], weight: (v: T) => number) => { let r = rnd() * list.reduce((s, v) => s + weight(v), 0); return list.find(v => (r -= weight(v)) < 0) ?? list[list.length - 1]; };
-  const out: Arrival[] = [], last: Record<string, number> = {}, numbers = new Set<number>(), must = placed(shift.include, shift.flights, rnd);
+  const out: Arrival[] = [], last: Record<string, number> = {}, numbers = new Set<number>(), must = placed(shift.include, shift.mix, shift.flights, rnd);
   // Each entry's arrivals go to the northern or the southern runway in use when they land, or to the first one.
   const sides = (runways: string[]) => { const byNorth = [...runways].sort((p, q) => airport.ends[q].threshold.y - airport.ends[p].threshold.y); return { runways, north: byNorth[0], south: byNorth[byNorth.length - 1] }; }, before = sides(shift.runways), after = shift.change ? sides(shift.change.runways) : before;
   let at = 0;
@@ -72,10 +76,10 @@ export function makeTraffic(shift: ShiftData, airport: Airport, fleet: Fleet, ai
 export function makeDepartures(shift: ShiftData, arrivals: Arrival[], airlines: Record<string, string>, seed: number): Departure[] {
   const d = shift.departures; if (!d) return [];
   const rnd = random(seed * 6007 + 29), pick = <T>(list: [T, number][]) => { let r = rnd() * list.reduce((s, v) => s + v[1], 0); return (list.find(v => (r -= v[1]) < 0) ?? list[list.length - 1])[0]; };
-  const numbers = new Set(arrivals.map(a => Number(a.callsign.slice(3)))), out: Departure[] = [], must = placed(d.include, d.flights, rnd); let at = 20;
+  const numbers = new Set(arrivals.map(a => Number(a.callsign.slice(3)))), out: Departure[] = [], must = placed(d.include, shift.mix, d.flights, rnd); let at = 20;
   for (let i = 0; i < d.flights; i++) {
     const kind = must.get(i) ?? pick(shift.mix.map(m => [m, m.weight])), airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
-    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: shift.change && Math.round(at) >= shift.change.at - NEW_FROM_S ? shift.change.departures : d.byAirline?.[airline] ?? d.runway, exit: pick(Object.entries(d.exits)) });
+    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: shift.change && Math.round(at) >= shift.change.at - NEW_FROM_S ? shift.change.byAirline?.[airline] ?? shift.change.departures : d.byAirline?.[airline] ?? d.runway, exit: pick(Object.entries(d.exits)) });
     at += 3600 / d.perHour * (0.65 + 0.7 * rnd());
   }
   return out;

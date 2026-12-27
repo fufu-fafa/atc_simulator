@@ -1,0 +1,24 @@
+{
+  "id": "4",
+  "name": "Make the gap",
+  "teaches": "Spacing arrivals so departures can go",
+  "brief": [
+    "Land ten aircraft on 25L while ten leave from 25R, right beside it.",
+    "Tower lets a departure go when the next landing on 25L is at least 2 NM out and the one before is far enough ahead: 75 seconds, or two minutes behind a heavy. So leave about 4 NM between landings.",
+    "Departures turn left over the bay by themselves and climb to 5,000 ft. Climb each one clear of the arrivals and turn it towards its exit. Those for ORCKA have to come back over the arrivals, so give them height first.",
+    "Hand each departure to Los Angeles Center beyond 25 NM and above 10,000 ft."
+  ],
+  "runways": ["25L"],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "perHour": 18,
+  "flights": 10,
+  "seed": 9,
+  "entries": {"northeast": 2, "east": 4, "northwest": 1, "south": 2},
+  "mix": [
+    {"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]},
+    {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]},
+    {"type": "E75L", "weight": 2, "airlines": ["SKW"]},
+    {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL", "ANA", "JAL"]}
+  ],
+  "departures": {"runway": "25R", "perHour": 20, "flights": 10, "exits": {"west": 3, "north": 2, "northeast": 2, "east": 4, "southwest": 1}}
+}

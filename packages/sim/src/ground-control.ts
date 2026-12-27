@@ -34,6 +34,9 @@ export class Ground extends Tower {
   /** An arrival stops clear of the runway until it has its route. */
   protected override leave(f: TowerFlight, options: ReturnType<Ground['ways']>) { super.leave(f, options); const m = f.mover!; if (!f.told.has('taxi') && !this.routed.has(f)) m.pause = this.offAt(m, f.plan.runway) + m.half + 8; }
 
+  /** Where the runways lie close together, it waits for its route right in front of the next one. Until it has it, it is still Ground's. */
+  protected override knowsWay(f: TowerFlight) { return this.routed.has(f); }
+
   // Routes.
   /** Is it being pushed back? */
   pushing(f: TowerFlight) { const m = f.mover; return !!m && m.path.cusp !== null && m.s <= m.path.cusp; }

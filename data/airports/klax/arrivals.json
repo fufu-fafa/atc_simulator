@@ -1,0 +1,49 @@
+{
+  "note": "Fixes are the FAA's (NASR, 24 December 2026): where its published arrivals come in and its departures leave. Aircraft appear on the line from the airport through the fix, at the distance given here. side: which runway an entry's arrivals use, the northern or the southern one. The wake table is the FAA's consolidated one (JO 7110.65, table 5-5-2), grouped as A380, other heavies and the rest; so are the times between take-offs, except the 75 seconds behind a smaller jet, which are a game value. linked: with a take-off on one runway and a landing on the other one of the pair, the landing must be 2 NM out; the 4 NM on one runway is a game value, and so are the 10 NM a landing the other way must be out, at night over the ocean or around a change of wind: then the two pass about 3 NM and 1,000 ft apart even if nobody says a word. close is empty, since of each pair only one runway takes landings. apart and turnDeg: the two halves of the airport are 1.4 km apart, so take-offs from both may go at once, because their routes turn away from each other; the published ones do so by about 33 degrees towards the west and 15 towards the east, here it is always 35. For watchS seconds in the air such a pair needs no other separation, unless one is turned towards the other. 25R and 07L cannot take an A380. Terrain circles and their minimum altitudes are simplified for the game. minutes: normal time from check-in to landing on 24R or 25L, or from being ready to Control from 24L or 25R, measured with the test bot, with a minute or two to spare. join: where the way in meets a final, for placing storms.",
+  "entries": [
+    { "id": "northeast", "beacon": "CRCUS", "rangeNm": 46, "altitudeFt": 11000, "ias": 250, "minutes": 15, "side": "north", "join": { "runway": "24R", "along": 20, "lateral": 3 } },
+    { "id": "east", "beacon": "SEAVU", "rangeNm": 46, "altitudeFt": 10000, "ias": 250, "minutes": 15, "side": "south", "join": { "runway": "25L", "along": 20, "lateral": -3 } },
+    { "id": "northwest", "beacon": "IRNMN", "rangeNm": 42, "altitudeFt": 12000, "ias": 250, "minutes": 20, "side": "north", "join": { "runway": "24R", "along": 8, "lateral": 8 } },
+    { "id": "west", "beacon": "RYDRR", "rangeNm": 44, "altitudeFt": 13000, "ias": 250, "minutes": 21, "side": "north", "join": { "runway": "24R", "along": 8, "lateral": 8 } },
+    { "id": "south", "beacon": "OLAAA", "rangeNm": 42, "altitudeFt": 11000, "ias": 250, "minutes": 15, "side": "south", "join": { "runway": "25L", "along": 12, "lateral": -8 } }
+  ],
+  "approaches": {
+    "24R": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": 0, "above": true },
+    "24L": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": 0, "above": true },
+    "25R": { "kind": "ILS", "maxWake": "H", "missedTurnDeg": -15 },
+    "25L": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": -15 },
+    "06L": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": -15, "above": true },
+    "06R": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": -15, "above": true },
+    "07L": { "kind": "ILS", "maxWake": "H", "missedTurnDeg": 0 },
+    "07R": { "kind": "ILS", "maxWake": "J", "missedTurnDeg": 0 }
+  },
+  "departures": {
+    "exits": [
+      { "id": "west", "beacon": "SUMMR", "minutes": 10 },
+      { "id": "north", "beacon": "GMN", "minutes": 10 },
+      { "id": "northeast", "beacon": "ORCKA", "minutes": 11 },
+      { "id": "east", "beacon": "DOTSS", "minutes": 10 },
+      { "id": "southwest", "beacon": "ZILLI", "minutes": 10 }
+    ],
+    "rollM": { "24L": 310, "25R": 290, "06R": 200, "07L": 140 },
+    "climbFt": 5000,
+    "handoff": { "nm": 25, "altitudeFt": 10000 },
+    "turnDeg": { "25R": -35, "06R": -20, "07L": 15 },
+    "apart": [["24L", "25R"], ["06R", "07L"]],
+    "watchS": 120,
+    "linked": { "24L": { "runway": "24R", "nm": 2 }, "25R": { "runway": "25L", "nm": 2 }, "06R": { "runway": "06L", "nm": 2 }, "07L": { "runway": "07R", "nm": 2 } },
+    "sameNm": 4,
+    "headOnNm": 10,
+    "afterSeconds": { "M": { "M": 75, "H": 75, "J": 75 }, "H": { "M": 120, "H": 120, "J": 120 }, "J": { "M": 180, "H": 180, "J": 180 } }
+  },
+  "independent": [["24R", "25L"], ["06L", "07R"]],
+  "close": [],
+  "wakeNm": { "J": { "H": 5, "M": 7, "L": 8 }, "H": { "M": 5, "L": 6 }, "M": { "L": 4 } },
+  "ilsRange": { "localizerNm": 25, "glideNm": 10 },
+  "terrain": [
+    { "name": "San Gabriel Mountains", "lat": 34.3, "lon": -117.58, "radiusNm": 11, "minimumFt": 11000 },
+    { "name": "Mt Wilson", "lat": 34.24, "lon": -118.08, "radiusNm": 7, "minimumFt": 7000 },
+    { "name": "Santiago Peak", "lat": 33.711, "lon": -117.534, "radiusNm": 7, "minimumFt": 7000 },
+    { "name": "Palos Verdes", "lat": 33.752, "lon": -118.345, "radiusNm": 4, "minimumFt": 3000 }
+  ]
+}

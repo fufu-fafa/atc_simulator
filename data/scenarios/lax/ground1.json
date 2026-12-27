@@ -1,0 +1,21 @@
+{
+  "id": "G1",
+  "name": "Push and taxi",
+  "position": "Ground North",
+  "ground": true,
+  "teaches": "Pushbacks and routes around Terminals 1 to 3",
+  "brief": [
+    "Eight aircraft come in from 24R and eight go out to 24L. Tower looks after the runways.",
+    "Approve each pushback when the lane behind the gate is free, then send the aircraft to E6, E7 or E8.",
+    "Taxiways D and E both run east here, towards the start of the runway. Keep arrivals on D and send departures along E, so that they stay out of each other's way."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "seed": 1,
+  "view": [-2250, 950, 180, 1080],
+  "arrivals": [
+    {"runway": "24R", "flights": 8, "perHour": 14, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}]}
+  ],
+  "departures": [
+    {"runway": "24L", "flights": 8, "perHour": 14, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}]}
+  ]
+}

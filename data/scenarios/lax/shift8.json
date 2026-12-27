@@ -1,0 +1,29 @@
+{
+  "id": "8",
+  "name": "Thanksgiving Sunday",
+  "teaches": "Everything together, on the busiest day of the year",
+  "brief": [
+    "Everyone flies home after Thanksgiving: thirty-two arrivals and twenty-eight departures in about 45 minutes, on all four runways.",
+    "24R and 25L take the landings, 24L and 25R the take-offs. Tower lets a departure go when the next landing on the runway beside it is at least 2 NM out. The two sides do not wait for each other.",
+    "Southwest, JetBlue and Delta leave from 24L, next to their terminals, and climb straight ahead. Everyone else leaves from 25R and turns left over the bay.",
+    "Every arrival has 3 minutes more to land. Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["24R", "25L"],
+  "wind": {"surface": [250, 9], "at10000": [280, 20]},
+  "perHour": 42,
+  "flights": 32,
+  "seed": 9,
+  "entries": {"northeast": 4, "east": 4, "northwest": 3, "west": 1, "south": 2},
+  "mix": [
+    {"type": "B738", "weight": 5, "airlines": ["SWA", "SWA", "AAL", "UAL", "ASA", "DAL"]},
+    {"type": "A21N", "weight": 4, "airlines": ["AAL", "DAL", "UAL", "JBU"]},
+    {"type": "E75L", "weight": 2, "airlines": ["SKW"]},
+    {"type": "B752", "weight": 1, "airlines": ["DAL", "UAL"]},
+    {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL", "ANA", "JAL"]},
+    {"type": "A359", "weight": 0.5, "airlines": ["DAL"]}
+  ],
+  "extraMinutes": 3,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "departures": {"runway": "25R", "byAirline": {"SWA": "24L", "JBU": "24L", "DAL": "24L"}, "perHour": 37, "flights": 28, "exits": {"west": 3, "north": 2, "northeast": 2, "east": 4, "southwest": 1}}
+}

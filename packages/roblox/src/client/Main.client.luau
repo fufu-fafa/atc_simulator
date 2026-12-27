@@ -225,7 +225,7 @@ session.on = {
 		end
 		-- The server flies the shift again from its messages before it believes a score.
 		local s = session.sim
-		if s.over == "complete" and not session.sent then
+		if s.over == "complete" and session.sent ~= s then
 			session.sent = s
 			remotes.Finished:FireServer({ place = session.place.id, id = session.data.id, seed = session.seed, realistic = session.realistic, log = s.playerLog, total = s:get_total() })
 		end

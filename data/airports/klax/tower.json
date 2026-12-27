@@ -1,0 +1,12 @@
+{
+  "note": "Terminals: Terminal 5 is being rebuilt until 2028. T3 stands for Terminals 2 and 3, T7 for 7 and 8, TB for the Tom Bradley terminal with its West Gates, TR for American's regional gates. Which airline uses which is approximate. The seconds behind a heavy and an A380 are the FAA's (JO 7110.65, 3-9-6); the 75 behind a smaller jet, the 3 NM on one runway and the allowances are game values. linkedNm: the FAA wants 2 NM between a take-off and the next landing on the runway beside it (JO 7110.65, 5-8-4). Crossings are the taxiways arrivals use to get over the inner runway: from 24R and 06L each exit leads straight to its own, from 25L and 07R they may choose, along taxiway H between the runways.",
+  "terminals": { "T1": ["SWA", "JBU"], "T3": ["DAL"], "T4": ["AAL"], "T6": ["ASA"], "T7": ["UAL"], "TR": ["SKW"], "TB": ["UAE", "QFA", "SIA", "KAL", "BAW", "DLH", "AFR", "ANA", "JAL", "CPA", "EVA", "ANZ", "VIR", "THY", "CAL"] },
+  "views": { "24R": [-2800, 1050, 40, 1250], "24L": [-2800, 1050, 40, 1250], "06L": [-2800, 1050, 40, 1250], "06R": [-2800, 1050, 40, 1250], "25L": [-1550, 2950, -1200, 60], "25R": [-1550, 2950, -1200, 60], "07L": [-1550, 2950, -1200, 60], "07R": [-1550, 2950, -1200, 60] },
+  "finalNm": 12,
+  "takeOffNm": 3,
+  "linkedNm": 2,
+  "slowKt": 60,
+  "afterSeconds": { "M": { "M": 75, "H": 75, "J": 75 }, "H": { "M": 120, "H": 120, "J": 120 }, "J": { "M": 180, "H": 180, "J": 180 } },
+  "crossings": { "24R": ["V", "W", "Y", "Z"], "25L": ["J", "L", "Q"], "06L": ["U", "T", "S", "R"], "07R": ["G", "B2", "F"] },
+  "allowance": { "landedS": 180, "readyS": 240, "taxiInS": 150, "taxiOutS": 150 }
+}

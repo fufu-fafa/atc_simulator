@@ -1,0 +1,21 @@
+{
+  "id": "T4",
+  "name": "Santa Ana",
+  "position": "Tower North and South",
+  "teaches": "All four runways, and all of them the other way round",
+  "brief": [
+    "The desert wind blows from the north-east. Eighteen aircraft land on 06L and 07R and eighteen leave from 06R and 07L, some 70 movements an hour.",
+    "The two sides do not affect each other, so the hard part is keeping an eye on both.",
+    "Everything lies at the other end now: landings leave their runway close to the terminals, and take-offs begin by the sea. 07L has only one holding point, B17, so nobody can overtake there."
+  ],
+  "wind": {"surface": [50, 16], "at10000": [40, 28]},
+  "seed": 4,
+  "arrivals": [
+    {"runway": "06L", "flights": 9, "perHour": 17, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "A359", "weight": 1, "airlines": ["DAL", "SIA"]}]},
+    {"runway": "07R", "flights": 9, "perHour": 17, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 2, "airlines": ["SKW"]}, {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL"]}]}
+  ],
+  "departures": [
+    {"runway": "06R", "flights": 9, "perHour": 17, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "A359", "weight": 1, "airlines": ["DAL", "SIA"]}]},
+    {"runway": "07L", "flights": 9, "perHour": 17, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 2, "airlines": ["SKW"]}, {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL"]}]}
+  ]
+}

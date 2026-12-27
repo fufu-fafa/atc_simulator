@@ -1,0 +1,22 @@
+{
+  "id": "2",
+  "name": "Side by side",
+  "teaches": "Two finals at once, one mile apart",
+  "brief": [
+    "Land twelve aircraft on 24R and 25L, the outer runway on each side of the terminals.",
+    "Once two aircraft are on the two finals, they do not affect each other. Until then they need 3 NM or 1,000 ft, so bring traffic for 24R in at 4,000 ft and traffic for 25L at 3,000.",
+    "Traffic from the north-east, the north-west and the ocean goes to 24R, traffic from the east and the south to 25L."
+  ],
+  "runways": ["24R", "25L"],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "perHour": 22,
+  "flights": 12,
+  "seed": 9,
+  "entries": {"northeast": 3, "east": 4, "northwest": 2, "west": 1, "south": 2},
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "AAL", "UAL", "ASA", "DAL"]},
+    {"type": "A21N", "weight": 3, "airlines": ["AAL", "DAL", "UAL", "JBU"]},
+    {"type": "E75L", "weight": 2, "airlines": ["SKW"]},
+    {"type": "B752", "weight": 1, "airlines": ["DAL", "UAL"]}
+  ]
+}

@@ -1,14 +1,14 @@
-# ATC simulator: Jakarta and Dubai
+# ATC simulator: Jakarta, Dubai and Los Angeles
 
-Phase 3. Choose an airport at the top of the menu: Jakarta (CGK) or Dubai (DXB). Each has its own map, traffic, rules and seventeen shifts, and keeps its own best scores. At both there are three places to work, each in a relaxed or a realistic mode:
+Phase 3. Choose an airport at the top of the menu: Jakarta (CGK), Dubai (DXB) or Los Angeles (LAX). Each has its own map, traffic, rules and seventeen shifts, and keeps its own best scores. At each there are three places to work, in a relaxed or a realistic mode:
 
-- **Radar (shifts 1 to 8):** you are Arrival and, in shifts 4, 6, 7 and 8, Departure too. Guide airliners onto the runways, climb departures out through them, steer around storms, and keep everyone apart.
-- **Tower (shifts T1 to T5):** clear landings, fit take-offs between them, and let aircraft cross the take-off runway to reach their gates. Everyone taxies by themselves. T5 is the busiest hour, as in radar shift 8: the Mudik peak at Jakarta, with all three runways at about 76 movements an hour, and the midnight wave at Dubai.
+- **Radar (shifts 1 to 8):** you are Arrival and, in shifts 4, 6, 7 and 8 (at Los Angeles in 5 as well), Departure too. Guide airliners onto the runways, climb departures out through them, steer around storms, and keep everyone apart.
+- **Tower (shifts T1 to T5):** clear landings, fit take-offs between them, and let aircraft cross the take-off runway to reach their gates. Everyone taxies by themselves. T5 is the busiest hour, as in radar shift 8: the Mudik peak at Jakarta, with all three runways at about 76 movements an hour, the midnight wave at Dubai, and Thanksgiving Sunday at Los Angeles, on four runways.
 - **Ground (shifts G1 to G4):** approve pushbacks, choose taxi routes, and keep aircraft from meeting nose to nose. Tower runs by itself. G4 is the same traffic as T5 on the taxiways.
 
 New players start with the [tutorial](#tutorial): three short lessons at Jakarta, one for each place to work.
 
-The rules below are written for Jakarta's runways. What is different at Dubai has [its own section](#dubai).
+The rules below are written for Jakarta's runways. What is different at [Dubai](#dubai) and at [Los Angeles](#los-angeles) has its own section.
 
 For entertainment only, not for navigation.
 
@@ -23,7 +23,7 @@ For entertainment only, not for navigation.
 
 Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
 
-In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. Crews meet in a lobby first, a hall of the terminal. It uses the same simulation and data; see [its README](packages/roblox/README.md).
+In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. Crews meet in a lobby first, a hall of the terminal. It uses the same simulation and data, for Jakarta and Dubai so far; see [its README](packages/roblox/README.md).
 
 ## Tutorial
 
@@ -125,6 +125,22 @@ Dubai has two runways, 12L/30R and 12R/30L, only 385 m apart, and the second thr
 - **Tower:** a take-off from 30R needs the next landing on 30L at least 2 NM out, and the next one on 30R at least 3 NM. Only flydubai, at Terminal 2, crosses 30R; when landings are on 12L (T4), nearly everyone crosses 12R. In T2 the northern runway is being resurfaced, as in 2022, and in G1 the southern one, as in 2019.
 - **Ground:** Emirates uses Terminal 3, flydubai Terminal 2, everyone else Terminal 1. Departures from Terminals 1 and 3 go round the end of 12R/30L to reach 30R: west along Z or K, up L3 or L4, and back east along M. The suggested routes follow the one-way flow of Dubai's own taxi charts. Flydubai arrivals cross 30R at M10A, M5A or M2, where you say.
 
+## Los Angeles
+
+LAX has four runways in two pairs, 24R and 24L north of the terminals, 25R and 25L south of them. On each side the outer runway takes landings and the inner one take-offs, so every arrival has to cross a take-off runway to reach its gate. The rules are Jakarta's, except for these:
+
+- **Traffic:** about as many flights as at Jakarta, up to 32 arrivals and 28 departures in shift 8. Most are 737s, A321s and regional jets, with a 757 now and then. In shifts 3 and 6 nearly half are long-haul heavies, and A380s come in shifts 3 and 5.
+- **Two sides (shifts 2, 3, 5, 7 and 8):** the finals of 24R and 25L are one mile apart, and independent once both aircraft are on them. While one is still joining, 3 NM or 1,000 ft is needed, so bring traffic for 24R in 1,000 ft higher. Traffic from the north-east, the north-west and the ocean goes to 24R, the rest to 25L.
+- **Wake gaps:** the FAA's. Behind an A380, 7 NM for a smaller jet and 5 for a heavy; behind another heavy, 5 for a smaller jet and 3 for a heavy.
+- **Departures:** with both sides open, Southwest, JetBlue and Delta leave from 24L, and so do the A380s, which 25R cannot take. Everyone else leaves from 25R. Tower clears a take-off while the next landing beside it is at least 2 NM out, 75 seconds after the one before, or 120 behind a heavy and 180 behind an A380. The two sides do not wait for each other: 24L climbs straight ahead and 25R turns 35° left over the bay by itself. Such a pair needs no other separation for the first two minutes, unless one of them is turned towards the other.
+- **Marine layer (shift 5):** LAX has fog where the others have storms. Leave 6 NM between landings on each final. Tower holds take-offs until the next landing beside them is at least 4 NM out.
+- **Over the ocean (shift 6):** between midnight and 6:30 aircraft land on 06R, coming in from the sea, and take off from 25R, out towards it. Tower lets a departure go only while the next landing is at least 10 NM out.
+- **Santa Ana (shift 7):** at 25:00 the airport turns round, from 24R, 24L, 25R and 25L to 06L, 06R, 07L and 07R, which are the same runways from the other end. Crews already cleared for the old ones may land until 33:00.
+- **Thanksgiving Sunday (shift 8):** all four runways, 24R and 25L for landings, 24L and 25R for take-offs.
+- **High ground:** 3,000 ft over Palos Verdes, 7,000 around Mt Wilson and Santiago Peak, 11,000 over the San Gabriel Mountains.
+- **Tower:** from 24R each exit leads straight to a crossing of its own, V, W, Y or Z, with room for one aircraft between the runways. From 25L arrivals queue on taxiway H and cross at J, L or Q. In T2, 25L is closed and 25R takes everything; in T4 the Santa Ana blows.
+- **Ground:** Southwest and JetBlue use Terminal 1, Delta 2 and 3, American 4, Alaska 6, United 7 and 8, SkyWest American's regional gates, everyone else the Tom Bradley terminal and its West Gates. Terminal 5 is being rebuilt, and has no gates. Between the southern terminals lie alleys with one lane and one way out, so look who is on the way in before you push anyone back. B and E are one-way towards the start of the take-off runway, K and L lead north, P and Y south. Heavy aircraft need E6 or E7 on 24L.
+
 ## Replay
 
 At the end of every shift, radar, Tower or Ground, the summary lists up to five moments to watch again: everything that cost points, worst first, then, if there are fewer than three of those, the closest calls.
@@ -132,7 +148,7 @@ At the end of every shift, radar, Tower or Ground, the summary lists up to five 
 | Position | Moments that cost points | Close calls |
 | --- | --- | --- |
 | Radar | Separation lost, go-arounds, flights that left the airspace, storms entered, late flights | Two aircraft within 1 NM of their minimum without the height to be apart; two in line on one final do not count, since a tight gap there is the aim |
-| Tower | Runway rules broken, runway incursions, go-arounds, late flights | Take-offs started with the next landing less than 1 NM outside the rule: 3 NM, or 2 NM for the runway beside it at Dubai |
+| Tower | Runway rules broken, runway incursions, go-arounds, late flights | Take-offs started with the next landing less than 1 NM outside the rule: 3 NM, or 2 NM for the runway beside it at Dubai and Los Angeles |
 | Ground | Nose-to-nose meetings that needed a tug, late flights | Warnings of a nose-to-nose meeting that never became one |
 
 A late flight's moment is when its clock ran out, so the replay shows where it was stuck. Watch plays the shift again from its start with your own messages, fast up to 45 seconds before the moment, then at 2× until the moment itself, where it pauses. The map keeps the aircraft in view and rings them; a pair is joined by a line with the distance between them, and on the radar the height too. A box under the map, in place of the final approach strip and side view or the runway board, says what happened, how close it was and your last message to them before it. Press a speed to see what happened next. Nothing can be sent during a replay.
@@ -141,7 +157,7 @@ A late flight's moment is when its clock ran out, so the replay shows where it w
 
 - `packages/sim`: the simulation. `shift.ts` runs a radar shift, `tower.ts` a Tower shift, and `ground-control.ts` a Ground shift. `storm.ts` places the storms. `radar-ground.ts` lets aircraft taxi in a radar shift; it follows the shift and never changes it. `crew.ts` joins radar, tower and ground into one shift for up to three desks, and `auto-radar.ts` is the radar controller for when nobody sits there; both are for the Roblox version. `ground.ts` is the taxiing itself: an aircraft gets the next piece of taxiway only if everyone could still finish their route afterwards, which is what rules out a deadlock. Realistic Ground shifts switch that off. `sim.ts` is phase 0's single scripted flight, kept for its tests. Each position keeps the moments for the replay as it goes; `session.ts` picks which to show. It never touches the screen, and the same inputs always give the same flight.
 - `packages/app`: the screens, drawn on canvas. `scope.ts` is the radar, which shows taxiways, terminals and taxiing aircraft once you zoom in close, `field.ts` the airport map, `desk.ts` the Tower and Ground strips and the runway board. `places.ts` lists the airports to choose from, each with its files and shifts. `lessons.ts` holds the tutorial: the steps of each lesson, what each one waits for, and the tips; it never touches the screen, and its test plays every lesson by doing what the card says. `planes.ts` holds the shape of each aircraft type from above: small icons show it with larger engines and propellers, and its flaps, windows and fin come up as you zoom in.
-- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta and `omdb` for Dubai. Jakarta's shifts are in `scenarios`, with the traffic of the lessons in `lesson1.json` to `lesson3.json`, Dubai's in `scenarios/dxb`. What sets an airport apart (runways that depend on each other, wake table, callsigns, taxi flow) is in its files, not in the code. `scenery.json` in each folder is what stands around the runways, and only the Roblox version uses it.
+- `data`: airport, aircraft and scenario files. Airports are in folders named after their ICAO codes, `wiii` for Jakarta, `omdb` for Dubai and `klax` for Los Angeles. Jakarta's shifts are in `scenarios`, with the traffic of the lessons in `lesson1.json` to `lesson3.json`, Dubai's in `scenarios/dxb` and Los Angeles' in `scenarios/lax`. What sets an airport apart (runways that depend on each other or work side by side, wake table, callsigns, taxi flow) is in its files, not in the code. `scenery.json` is what stands around the runways, and `crew.json` what a crew's shift needs: only the Roblox version uses them, so Los Angeles has neither yet.
 - `tools`: `build.mjs` makes the page. `build-data.mjs` rebuilds the airport and coastline files from the OurAirports CSV files, `build-ground.mjs` the taxiways and gates from OpenStreetMap, and `build-scenery.mjs` the buildings, roads, water and trees around them. They take the airport's folder name, and say at the top how to get their input.
 
 ## Where the data comes from
@@ -159,7 +175,7 @@ Jakarta:
 | A320 speeds and rates | OpenAP kinematic set (LGPL) | Rounded; measured from real flights |
 | Turning points on each route | Invented | Replace with published arrival fixes from the AIP |
 | Other aircraft types | Game plan | Approximate; not yet checked against a published set |
-| Aircraft shapes | Top views in the planning documents of [Airbus](https://aircraft.airbus.com/en/customer-care/fleet-wide-care/airport-operations-and-aircraft-characteristics/aircraft-characteristics) and [Boeing](https://www.boeing.com/commercial/airports/plan-manuals), and [ATR's fact sheet](https://www.atr-aircraft.com/wp-content/uploads/2020/07/Factsheets_-_ATR_72-600.pdf) | Measured by hand and simplified |
+| Aircraft shapes | Top views in the planning documents of [Airbus](https://aircraft.airbus.com/en/customer-care/fleet-wide-care/airport-operations-and-aircraft-characteristics/aircraft-characteristics) and [Boeing](https://www.boeing.com/commercial/airports/plan-manuals), [ATR's fact sheet](https://www.atr-aircraft.com/wp-content/uploads/2020/07/Factsheets_-_ATR_72-600.pdf) and [Embraer's sheet on turning](https://www.pista73.com/media/2014/09/Embraer_E175.pdf) | Measured by hand and simplified. Embraer's shows the E170: the E175 is that, 1.78 m longer, with the wider wing tips of the newer ones |
 | Minimum altitudes over terrain | Simplified for the game | Two circles, around Mt Pangrango and Mt Salak |
 | Departure exits, climb and handoff limits, the 4 NM link between 25R and 24 (07L and 06 the other way), the 4 NM a landing on the same runway must be out | Game values, using the real beacons | Replace the exits with published departure routes from the AIP |
 | Shift 7's wind change: when it comes, how long crews may still land with a tailwind, the 15 NM Tower keeps between a take-off and a landing the other way | Game values | |
@@ -187,3 +203,19 @@ Dubai:
 | Flights an hour, aircraft types and airlines | Game values, checked against [the airport's slot coordinator](https://www.acl-uk.org/wp-content/uploads/2025/05/W25ScheduleCoordinationPackV1.0-1.pdf) | The real runways are limited to 40 to 66 movements an hour. In summer 2025, 49% of flights were wide-bodies and 12.5% of the A380's size |
 | Which airline uses which terminal | Game values | Approximate |
 | A350 | Approximate, as the other types | Not yet checked against a published set |
+
+Los Angeles:
+
+| Data | Source | Notes |
+| --- | --- | --- |
+| Runway ends, displaced thresholds, lengths, elevations | FAA NASR, 24 December 2026, and the FAA's airport diagram | Cross-checked with OurAirports, within 5 m, and with [AirNav](https://www.airnav.com/airport/KLAX) |
+| Fixes where arrivals come in and departures leave | FAA NASR, 24 December 2026 | From its published arrival and departure routes. Aircraft appear on the line from the airport through the fix, 42 to 46 NM out |
+| Wake gaps, minutes behind a heavy or an A380, 2 NM between a take-off and a landing beside it | FAA order JO 7110.65, 5-5-4, 3-9-6 and 5-8-4 | Grouped as A380, other heavies and the rest. The 75 seconds behind a smaller jet are a game value |
+| Which runways land and take off, operations over the ocean, no A380 on 25R and 07L, usual direction on each taxiway | [Procedures of VATSIM's Los Angeles tower](https://laartcc.org/document/los-angeles-tower-lax), which follow the real ones | |
+| Take-offs from both sides at once, and the turn after them | FAA order JO 7110.65, 5-8-3, and the published departure routes | The FAA allows it where the runways are at least 2,500 ft apart and the courses part by 15° or more. The real ones part by about 33° towards the west and 15° towards the east, here always by 35° |
+| 10 NM before a take-off towards a landing, fog times and gaps, wind change, time allowances, heights of the entries | Game values | At 10 NM the two pass about 3 NM and 1,000 ft apart even if the player says nothing |
+| Taxiways, aprons, terminals, gates, holding points, coastline | © OpenStreetMap contributors | Open Database Licence, as for Jakarta. Where the map draws a junction as a plain cross, `build-ground.mjs` adds the curves that aircraft follow. Cargo ramps, hangars and remote stands are left out |
+| Flights an hour, aircraft types and airlines | Game values | |
+| Which airline uses which terminal | Game values | Approximate |
+| Minimum altitudes over terrain | Simplified for the game | Four circles |
+| A321neo, E175, 757, 787-9 and 747-8 | OpenAP kinematic sets (LGPL), as for the A320 | Rounded. The E175 uses the set for the E190 and the 747-8 the one for the 747-400, as OpenAP itself does |

@@ -1,0 +1,19 @@
+{
+  "id": "T2",
+  "name": "One runway for everyone",
+  "position": "Tower South",
+  "teaches": "Landings and take-offs sharing 25R",
+  "brief": [
+    "25L is closed tonight, while rubber from thousands of landings is cleaned off it. Ten aircraft land on 25R and ten leave from it, so every take-off has to fit between two landings.",
+    "Line the next departure up behind a landing, then clear it for take-off as soon as the runway is free and the next landing is at least 3 NM out.",
+    "Behind a heavy everyone waits two minutes. Choose between B1 and F who goes first."
+  ],
+  "wind": {"surface": [250, 6], "at10000": [280, 16]},
+  "seed": 2,
+  "arrivals": [
+    {"runway": "25R", "flights": 10, "perHour": 16, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 1, "airlines": ["SKW"]}, {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL"]}]}
+  ],
+  "departures": [
+    {"runway": "25R", "flights": 10, "perHour": 16, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 1, "airlines": ["SKW"]}, {"type": "B789", "weight": 1.5, "airlines": ["UAL", "AAL", "ANA", "JAL"]}]}
+  ]
+}

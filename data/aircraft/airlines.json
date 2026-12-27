@@ -22,5 +22,21 @@
   "GFA": "Gulf Air",
   "PIA": "Pakistan",
   "OMA": "Oman Air",
-  "MSR": "Egyptair"
+  "MSR": "Egyptair",
+  "SWA": "Southwest",
+  "DAL": "Delta",
+  "AAL": "American",
+  "UAL": "United",
+  "ASA": "Alaska",
+  "JBU": "JetBlue",
+  "SKW": "SkyWest",
+  "QFA": "Qantas",
+  "KAL": "Koreanair",
+  "ANA": "All Nippon",
+  "JAL": "Japanair",
+  "EVA": "Eva",
+  "ANZ": "New Zealand",
+  "VIR": "Virgin",
+  "AFR": "Airfrans",
+  "CAL": "Dynasty"
 }

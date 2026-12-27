@@ -26,7 +26,7 @@ export const noRoute = (r: Route) => Array.isArray(r) && !r.length;
 export interface Path { x: Float64Array; y: Float64Array; /** Highest speed at each point, with braking for what comes next. */ v: Float64Array; /** Seconds from the start to each point. */ t: Float64Array; length: number; cells: { id: number; s0: number; s1: number }[]; strips: Strip[]; cusp: number | null; names: string[];
   /** What is needed to change the route later. */ pts: Piece[]; /** Every way along it, in order, even those too short to have a point. */ ways: number[]; arriving: boolean; runway: string; brake: number; index?: Map<number, number[]> }
 
-const STEP = 4, CELL = 15, /** Metres between wingtips, and the widest distance between two centrelines that can matter: two A380s. */ WINGTIPS = 4, REACH = 85, TAXI = 10.3, APRON = 7.5, PUSH = 1.6, BRAKE = 0.7, PUSH_M = 48, HALF_STRIP = 60, /** Runway that a heavy aircraft wants in front of it, in metres. */ HEAVY_M = 3440, /** What a metre costs an arrival on a taxiway that leads onto the other runway, where it was told to cross by another one. */ ELSEWHERE = 50, /** The same against the usual flow of traffic, and along a runway, where nobody taxies if there is any other way. */ AGAINST = 2.5, ON_RUNWAY = 100, /** What each crossing costs in all, in metres, except the one an arrival was told to use, where traffic has a usual flow: without it, going over a runway and back would seem better than a stretch against the flow. */ CROSSING_M = 2000, /** A holding point this much further away than the nearest one is on the wrong side of the runway. */ FAR_SIDE_M = 1000;
+const STEP = 4, CELL = 15, /** Metres between wingtips, and the widest distance between two centrelines that can matter: two A380s. */ WINGTIPS = 4, REACH = 85, TAXI = 10.3, APRON = 7.5, PUSH = 1.6, BRAKE = 0.7, PUSH_M = 48, HALF_STRIP = 60, /** Runway that a heavy aircraft wants in front of it, in metres, unless the airport says otherwise. */ HEAVY_M = 3440, /** What a metre costs an arrival on a taxiway that leads onto the other runway, where it was told to cross by another one. */ ELSEWHERE = 50, /** The same against the usual flow of traffic, and along a runway, where nobody taxies if there is any other way. */ AGAINST = 2.5, ON_RUNWAY = 100, /** What each crossing costs in all, in metres, except the one an arrival was told to use, where traffic has a usual flow: without it, going over a runway and back would seem better than a stretch against the flow. */ CROSSING_M = 2000, /** A holding point this much further away than the nearest one is on the wrong side of the runway. */ FAR_SIDE_M = 1000;
 const len = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 /** The runways in metres: centreline frame of a point. past: metres from where the runway begins. side: metres to the right. */
 const onRunway = (e: RunwayEnd, p: Point) => { const q = { x: p.x / NM_M, y: p.y / NM_M }; return { past: pastStart(e, q), side: approachFrame(e, q).lateral * NM_M }; };
@@ -83,7 +83,7 @@ export class GroundNet {
   /** Would a departure use a runway to get somewhere else? Once on one, only its entry may come next. */
   private strays(w: Way, entries: number[]) { return this.runwayAt(w.from) !== null && !entries.includes(w.id); }
   /** Does this way go against the usual flow of traffic, for someone who uses this runway? */
-  private against(runway: string, w: Way) { const flow = this.airport.data.taxi.flow?.[runway]?.[w.name]; return !!flow && flow * Math.cos((w.out - this.airport.ends[runway].course) * RAD) < 0; }
+  private against(runway: string, w: Way) { const flow = this.airport.data.taxi.flow?.[runway]?.[w.name]; return !!flow && (Math.abs(flow) > 1 ? Math.cos((w.out - flow) * RAD) : flow * Math.cos((w.out - this.airport.ends[runway].course) * RAD)) < 0; }
   /** How far a path goes against the usual flow, in metres. */
   contraflow(p: Path) { return p.ways.reduce((s, id) => s + (this.against(p.runway, this.ways[id]) ? this.ways[id].length : 0), 0); }
   /** What a metre costs on each taxiway for someone who uses this runway: as liked, and more against the flow. */
@@ -101,7 +101,7 @@ export class GroundNet {
   }
   /** Taxiways on which an aircraft gets onto a runway to take off, turning it into the take-off direction. Heavy ones only take those with enough runway left. */
   entries(runway: string, heavy = false) {
-    const e = this.airport.ends[runway], names = this.airport.data.taxi.entries?.[runway], all = this.once(`on ${runway}`, () => this.ways.filter(w => !w.runway && !w.stand && Math.abs(onRunway(e, this.nodes[w.to]).side) < 8 && Math.abs(turn(e.course, w.in)) < 35).map(w => ({ way: w.id, past: onRunway(e, this.nodes[w.to]).past })).filter(x => names ? names.includes(this.entryName(x.way)) : x.past > 120 && x.past < 400).sort((a, b) => a.past - b.past)); return heavy ? all.filter(x => e.lengthNm * NM_M - x.past >= HEAVY_M) : all;
+    const e = this.airport.ends[runway], names = this.airport.data.taxi.entries?.[runway], all = this.once(`on ${runway}`, () => this.ways.filter(w => !w.runway && !w.stand && Math.abs(onRunway(e, this.nodes[w.to]).side) < 8 && Math.abs(turn(e.course, w.in)) < 35).map(w => ({ way: w.id, past: onRunway(e, this.nodes[w.to]).past })).filter(x => names ? names.includes(this.entryName(x.way)) : x.past > 120 && x.past < 400).sort((a, b) => a.past - b.past)); return heavy ? all.filter(x => e.lengthNm * NM_M - x.past >= (this.airport.data.taxi.heavyM ?? HEAVY_M)) : all;
   }
   /** Gates an aircraft can be pushed back from and still reach one of these runways. */
   gates(runways: string[]) { return [...this.stands.values()].filter(s => runways.some(r => this.entries(r).some(e => this.canReach(r, s.id, e.way)))); }
@@ -174,6 +174,8 @@ export class GroundNet {
     const last = this.ways[ways[ways.length - 1]]; if (!last) return null; if (goals.includes(last.id)) return ways;
     for (const g of goals) { const w = this.ways[g]; if (w.stand && last.to === w.from) return [...ways, g]; if (w.stand || last.name !== this.entryName(g)) continue; const list = this.search([{ way: last.id, cost: 0 }], v => v.id === g, () => 1, [], 320 + w.length); if (list) return [...ways, ...list.slice(1)]; } return null;
   }
+  /** Does this arrival go over the next runway by this taxiway? */
+  crossesBy(p: Path, name: string) { const r = p.strips[1]; return !!r && p.pts.slice(Math.floor(r.hold / STEP), Math.ceil(r.s1 / STEP) + 1).some(q => q.name === name); }
   /** The taxiway by which this path crosses the other runway, if it does. */
   crossing(p: Path) { const other = this.others.get(p.runway); return other && p.names.filter(n => other.test(n)).at(-1); }
   /** The name of the holding point before this way onto a runway. */
@@ -292,10 +294,16 @@ export class GroundTraffic {
   }
   /** Could these two ever lock each other in? */
   couldLock(a: Mover, b: Mover) { return this.locks(a, b, true).length > 0; }
+  /** An aircraft that is pushed back is in the way before it moves forwards. The first piece of its pushback that is too close to pieces j to j1 of the other one's path, or else piece i. */
+  private standsFrom(m: Mover, i: number, o: Mover, j: number, j1: number): number {
+    const { cusp, cells } = m.path, first = Math.max(0, m.next - m.held.length), apart = (m.span + o.span) / 2 + WINGTIPS; if (cusp === null) return i; const theirs = new Set(o.path.cells.slice(j, j1 + 1).map(c => c.id));
+    const meets = (id: number) => { const near = this.net.near[id], gaps = this.net.gaps[id]; for (let k = 0; k < near.length && gaps[k] < apart; k++) if (theirs.has(near[k])) return true; return false; };
+    for (let k = first; k < i && cells[k].s0 <= cusp + PUSH_M; k++) if (meets(cells[k].id)) return k; return i;
+  }
   /** Two aircraft that will meet nose to nose if they carry on as planned: in how many seconds, and on which piece. Neither gets through the stretch they share before the other one enters it. */
   meet(a: Mover, b: Mover): { seconds: number; cell: number } | null {
     const when = (m: Mover, s: number) => s <= m.s ? 0 : m.halted && s > m.pause + 1 ? Infinity : secondsBetween(m.path, m.s, s) + m.wait + (s > m.pause + 1 ? 15 : 0) + (s + m.half > m.stop ? 40 : 0);
-    let best: { seconds: number; cell: number } | null = null; for (const k of this.locks(a, b, false)) { const ca = a.path.cells, cb = b.path.cells, inA = when(a, ca[k.i].s0 - a.half), outA = when(a, ca[k.i1].s1 + a.half), inB = when(b, cb[k.j].s0 - b.half), outB = when(b, cb[k.j1].s1 + b.half), seconds = Math.max(inA, inB); if (seconds < Infinity && inA < outB && inB < outA && (!best || seconds < best.seconds)) best = { seconds, cell: ca[k.i].id }; } return best;
+    let best: { seconds: number; cell: number } | null = null; for (const k of this.locks(a, b, false)) { const ca = a.path.cells, cb = b.path.cells, inA = when(a, ca[this.standsFrom(a, k.i, b, k.j, k.j1)].s0 - a.half), outA = when(a, ca[k.i1].s1 + a.half), inB = when(b, cb[this.standsFrom(b, k.j, a, k.i, k.i1)].s0 - b.half), outB = when(b, cb[k.j1].s1 + b.half), seconds = Math.max(inA, inB); if (seconds < Infinity && inA < outB && inB < outA && (!best || seconds < best.seconds)) best = { seconds, cell: ca[k.i].id }; } return best;
   }
   /** Reserves taxiway up to this point. With `all`, either the whole stretch or nothing. */
   reserve(m: Mover, upTo: number, all = false): boolean {

@@ -2,8 +2,8 @@
 // whoever can still stop short of the stretch the two share, and gets there later, holds until the other one is through.
 import { Ground, GroundNet, makeTowerTraffic, secondsBetween, type Airport, type Fleet, type GroundInstruction, type Mover, type TowerFlight, type TowerRules, type TowerShiftData } from '../src';
 
-/** Seconds ahead that matter for a new route, how long a pushback and an arrival beside its runway wait at most, and how early a warning is acted on. */
-const AHEAD_S = 400, PUSH_WAIT_S = 300, EXIT_WAIT_S = 25, ACT_S = 75;
+/** Seconds ahead that matter for a new route, and how few still do once a pushback or an arrival beside its runway has waited this long, and how early a warning is acted on. */
+const AHEAD_S = 400, SOON_S = 150, PUSH_WAIT_S = 300, EXIT_WAIT_S = 25, ACT_S = 75, REPLY_S = 6, START_S = 70;
 export function watchGround(airport: Airport, net: GroundNet, rules: TowerRules, data: TowerShiftData, fleet: Fleet, airlines: Record<string, string>, seed: number, watch?: (s: Ground) => void, limit = 100 * 60) {
   const s = new Ground(airport, net, rules, data, fleet, makeTowerTraffic(data, airport, fleet, rules, airlines, net.gates(data.departures.map(d => d.runway)), seed), seed, true), look = watcher(s, (id, list) => s.command(id, list)); let stuck = 0, stuckWho = '';
   while (!s.over && s.time < limit) {
@@ -17,8 +17,10 @@ export function watchGround(airport: Airport, net: GroundNet, rules: TowerRules,
 export function watcher(s: Ground, say: (callsign: string, list: GroundInstruction[]) => string | null) {
   const { net } = s, sent = new Set<string>();
   /** Who holds, and for whom. */ const held = new Map<string, string>(); /** When a pair was last let go. */ const freed = new Map<string, number>(), pair = (a: string, b: string) => [a, b].sort().join(' ');
-  /** This flight as it will taxi on a route it has not been given yet. */
-  const planned = (f: TowerFlight, way: NonNullable<ReturnType<Ground['route']>>) => ({ path: way.path, s: way.s, next: 0, held: [], half: f.a.perf.lengthM / 2, span: f.a.perf.spanM, stop: way.path.strips.find(r => r.s0 > way.s && r.hold > way.s)?.hold ?? Infinity, pause: Infinity, wait: f.mover ? 0 : 70, halted: false }) as unknown as Mover;
+  /** This flight as it will taxi on a route it has not been given yet. A pushback is in the lane within seconds, but it may be a minute longer until it moves off: both have to go well. */
+  const planned = (f: TowerFlight, way: NonNullable<ReturnType<Ground['route']>>) => (f.mover ? [0] : [REPLY_S, START_S]).map(wait => ({ path: way.path, s: way.s, next: 0, held: [], half: f.a.perf.lengthM / 2, span: f.a.perf.spanM, stop: way.path.strips.find(r => r.s0 > way.s && r.hold > way.s)?.hold ?? Infinity, pause: Infinity, wait, halted: false }) as unknown as Mover);
+  /** Someone who has been told to hold will go on later, all the same. */
+  const going = (m: Mover): Mover => m.halted ? { ...m, halted: false, pause: Infinity } : m;
   /** Does whatever holds this one up lead, one after another, to that one? */
   const waitsFor = (from: Mover, to: Mover) => { let at: Mover | null = from; for (let k = 0; at && k < 8; k++) { at = s.traffic.blockedBy(at); if (at === to) return true; } return false; };
   /** Metres left before the stretch these two share, and seconds until it gets there. */
@@ -37,7 +39,7 @@ export function watcher(s: Ground, say: (callsign: string, list: GroundInstructi
     for (const f of [...s.flights].sort((a, b) => Number(b.plan.arriving) - Number(a.plan.arriving) || a.since - b.since)) {
       if (!f.asks || f.want) continue; const id = f.a.callsign, push = f.asks === 'push'; if (!push && sent.has(id)) { say(id, [{ taxi: [] }]); continue; }
       const drawn = s.shortest(f, []), way = drawn && s.route(f, drawn); if (!drawn || !way || push && s.rule(f, { push: drawn })) continue;
-      if (s.time - f.since < (push ? PUSH_WAIT_S : EXIT_WAIT_S)) { const me = planned(f, way); if (s.flights.some(o => o !== f && o.mover && !o.reached && s.hasRoute(o) && (s.traffic.meet(me, o.mover)?.seconds ?? Infinity) < AHEAD_S)) continue; }
+      { const me = planned(f, way), far = s.time - f.since < (push ? PUSH_WAIT_S : EXIT_WAIT_S) ? AHEAD_S : push ? SOON_S : 0; if (s.flights.some(o => o !== f && o.mover && !o.reached && s.hasRoute(o) && me.some(m => (s.traffic.meet(m, going(o.mover!))?.seconds ?? Infinity) < far))) continue; }
       if (!say(id, [push ? { push: drawn } : { taxi: drawn }])) sent.add(id);
     }
   };

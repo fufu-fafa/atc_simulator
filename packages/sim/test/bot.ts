@@ -2,7 +2,7 @@
 // Every aircraft has a plan: a script of instructions, and the path it should give, flown ahead on a copy. A new aircraft takes the quickest plan
 // that stays clear of all the others. If none is free it loses time (slower, other heights, a detour, the other runway), or another aircraft moves over.
 // Plans are compared with what the aircraft really do, and made again when they no longer hold.
-import { allRunways, approachFrame, bearing, centre, check, clearVisual, closesAt, copyAircraft, distance, established, glideAltitude, move, norm360, onGround, oneFinal, runwaysAt, sameStrip, wayOut, ScriptedController, Shift, stepAircraft, stormAt, strength, TICK, tooBigFor, turn, windOf, type Action, type Aircraft, type Airport, type Arrival, type Cell, type Departure, type Fleet, type Flight, type Instruction, type ShiftData, type Step } from '../src';
+import { allRunways, approachFrame, bearing, centre, check, clearVisual, closesAt, copyAircraft, distance, established, glideAltitude, move, norm360, onGround, oneFinal, runwaysAt, sameStrip, takeOffRunways, wayOut, ScriptedController, Shift, stepAircraft, stormAt, strength, TICK, tooBigFor, turn, windOf, type Action, type Aircraft, type Airport, type Arrival, type Cell, type Departure, type Fleet, type Flight, type Instruction, type ShiftData, type Step } from '../src';
 
 /** MARGIN: extra miles kept between planned paths. TOWER_NM: when to hand over to Tower. REPLY: seconds a crew usually takes to act. MOVING_FT: height wanted between two aircraft while one of them climbs or descends, since a crew may act a few seconds earlier or later. */
 const MARGIN = 0.7, TOWER_NM = 8, REPLY = 4, EVERY = 2, MOVING_FT = 1150;
@@ -61,13 +61,14 @@ function shapes(a: Aircraft, runway: string, w: World, { fast, level, every }: S
 /** The same where traffic comes from every side: straight in from far out, or first along the runway on the side it comes from, or on the other one, high enough to pass over whoever flies low there. */
 function anySide(a: Aircraft, runway: string, w: World, { fast, level, every }: Shape): Step[][] {
   const out: Step[][] = [], f = approachFrame(w.airport.ends[runway], a.pos), near = f.lateral >= 0 ? 1 : -1, far = w.realistic ? 23 : 32, first: Action[] = [{ altitude: level }, { speed: fast }];
-  // Of the two finals, the one with the nearer threshold is flown at 2,000 ft until the glide path, and the other one at 3,000.
-  const upper = w.airport.arrivals!.close!.some(c => c[1] === runway), low: Action[] = [{ altitude: upper ? 3000 : 2000 }, { speed: Math.min(210, fast) }];
+  // Of two finals side by side, the one with the nearer threshold, or the southern one, is flown at 2,000 ft until the glide path, and the other one at 3,000.
+  const upper = w.airport.arrivals!.close!.some(c => c[1] === runway) || w.airport.arrivals!.independent.some(p => p[0] === runway), low: Action[] = [{ altitude: upper ? 3000 : 2000 }, { speed: Math.min(210, fast) }];
   const some = (from: number, to: number, by: number) => { const l: number[] = []; for (let d = from; d <= to; d += by * every) l.push(d); return l; };
   for (const s of every > 1 ? [near, -near] : [near]) for (const wide of [0, 4, 8, 12]) for (const d of some((upper ? 17 : 14) - (wide ? 2 : 0), far, wide ? 3 : 1.5)) { // the other side only when the near one is full
     const over = s !== near || f.along < 0 && Math.abs(f.lateral) < 8 + wide; // it has to get to that side first, beyond the far end of the runway
     if (f.along > d - 1 && s === near && Math.abs(f.lateral) < 12) { if (!wide && f.along > d + 2) out.push([{ do: [{ vectorTo: [d, s * Math.min(4.5, Math.max(1.5, Math.abs(f.lateral)))] }, ...first] }, { when: { near: [d, s * 3], within: 13 }, do: low }, { when: { near: [d, s * Math.min(4.5, Math.max(1.5, Math.abs(f.lateral)))], within: 1.5 }, do: [{ intercept: 30 }] }]); continue; }
-    if (f.along > d) continue; const side = s * (over ? 8 : 4.5) + s * wide, turnIn: Step[] = over || wide ? [{ when: { alongAbove: d - 2 }, do: [{ base: true }, ...low] }, { when: s > 0 ? { lateralBelow: 5 } : { lateralAbove: -5 }, do: [{ intercept: 30 }] }] : [{ when: { near: [d, side], within: 11 }, do: low }, { when: { near: [d, side], within: 1.5 }, do: [{ intercept: 30 }] }];
+    if (f.along > d && (s !== near || wide || Math.abs(f.lateral) < 12)) continue; // from far to one side it can fly straight to where it turns on
+    const side = s * (over ? 8 : 4.5) + s * wide, turnIn: Step[] = over || wide ? [{ when: { alongAbove: d - 2 }, do: [{ base: true }, ...low] }, { when: s > 0 ? { lateralBelow: 5 } : { lateralAbove: -5 }, do: [{ intercept: 30 }] }] : [{ when: { near: [d, side], within: 11 }, do: low }, { when: { near: [d, side], within: 1.5 }, do: [{ intercept: 30 }] }];
     const outbound: Action[] = [{ vectorTo: [d, side] }, { altitude: over ? 5000 : level }, { speed: Math.min(over ? 220 : fast, fast) }];
     if (over && f.along < -5) out.push([{ do: [{ vectorTo: [-4, s * 8] as Fix }, { altitude: Math.max(level, 7000) }, { speed: fast }] }, { when: { near: [-4, s * 8], within: 2.5 }, do: outbound }, ...turnIn]); else if (!over || s === near) out.push([{ do: outbound }, ...turnIn]);
   } return out;
@@ -156,8 +157,10 @@ export function playShift(airport: Airport, data: ShiftData, fleet: Fleet, traff
   const s = new Shift(airport, data, fleet, traffic, seed, realistic, departures), plans = new Map<string, Plan>(), stuck: string[] = [], count = { moved: 0, again: 0 };
   const w: World = { airport, data, realistic, storms: s.storms, entries: airport.arrivals!.entries.filter(e => data.entries[e.id]).map(e => ({ ...move({ x: 0, y: 0 }, bearing({ x: 0, y: 0 }, airport.beacons[e.beacon]), e.rangeNm), altitudeFt: e.altitudeFt })) };
   // Gaps to leave between landings, widest first: on a runway with take-offs between its landings, room for one; on one linked to a take-off runway, room for those.
-  const d = data.departures, outs = d ? new Set([d.runway, ...Object.values(d.byAirline ?? {}), ...data.change ? [data.change.departures] : []]) : new Set<string>(), links = new Map([...outs].flatMap(r => { const l = airport.arrivals!.departures.linked[r]; return l ? [[l.runway, l.nm] as [string, number]] : []; })), fog = data.fog ? data.fog.finalNm + 0.3 : 0;
-  const wide = (k: number) => (r: string) => Math.max(fog, outs.has(r) ? [8, 7, 0][k] : links.has(r) && k < 2 ? links.get(r)! + [1.5, 0.3][k] : 0), gaps = d ? [0, 1, 2].map(wide) : [() => fog];
+  const d = data.departures, outs = new Set(takeOffRunways(data)), links = new Map([...outs].flatMap(r => { const l = airport.arrivals!.departures.linked[r]; return l ? [[l.runway, l.nm] as [string, number]] : []; })), fog = data.fog ? data.fog.finalNm + 0.3 : 0;
+  // Landings that face the take-offs need gaps in which one can get away.
+  const headOn = airport.arrivals!.departures.headOnNm, facing = (r: string) => headOn !== undefined && [...outs].some(o => Math.abs(turn(airport.ends[o].course, airport.ends[r].course)) > 90) && !data.change;
+  const wide = (k: number) => (r: string) => Math.max(fog, facing(r) ? [headOn! + 5, headOn! + 3, 0][k] : 0, outs.has(r) ? [8, 7, 0][k] : links.has(r) && k < 2 ? links.get(r)! + [1.5, 0.3][k] : 0), gaps = d ? [0, 1, 2].map(wide) : [() => fog];
   const free = (f: Flight) => !onGround(f.a) && f.a.phase === 'vectors' && !f.a.cleared.approach && !f.queue.some(q => q.instructions.some(i => 'approach' in i || 'control' in i));
   const take = (f: Flight, o: Option, solved: boolean) => plans.set(f.a.callsign, { ...o, solved, tried: s.time });
 

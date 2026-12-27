@@ -1,0 +1,17 @@
+{
+  "type": "E75L",
+  "wake": "M",
+  "lengthM": 31.7,
+  "spanM": 28.7,
+  "source": "OpenAP kinematic (WRAP) set for the E190, which it also uses for the E175, rounded",
+  "approachKt": 136,
+  "touchdownKt": 130,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 136,
+  "descentFastFpm": 1790,
+  "descentSlowFpm": 1160,
+  "climbFpm": 2200,
+  "bankDeg": 25,
+  "brakingMps2": 1.08
+}

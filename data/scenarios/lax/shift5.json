@@ -1,0 +1,28 @@
+{
+  "id": "5",
+  "name": "Marine layer",
+  "teaches": "Longer gaps when nobody can see the runway",
+  "brief": [
+    "On many summer mornings fog drifts in from the bay. Land twelve aircraft on 24R and 25L while ten leave from 24L and 25R, an A380 each way among them.",
+    "In fog a landing takes more than two minutes to report the runway clear. Leave 6 NM between landings on each final, or 7 behind the A380: if the runway is not clear when the next one is 1 NM out, it goes around.",
+    "Tower holds each take-off until the next landing beside it is at least 4 NM out. The two sides of the airport do not wait for each other.",
+    "Take-offs from 25R turn left over the bay by themselves, those from 24L climb straight ahead."
+  ],
+  "runways": ["24R", "25L"],
+  "wind": {"surface": [240, 3], "at10000": [290, 12]},
+  "visibilityNm": 0.2,
+  "fog": {"runwayS": 140, "finalNm": 6, "takeOffNm": 4},
+  "perHour": 18,
+  "flights": 12,
+  "seed": 8,
+  "entries": {"northeast": 3, "east": 4, "northwest": 2, "west": 1, "south": 2},
+  "include": ["A388"],
+  "mix": [
+    {"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "AAL", "UAL", "ASA", "DAL"]},
+    {"type": "A21N", "weight": 3, "airlines": ["AAL", "DAL", "UAL", "JBU"]},
+    {"type": "E75L", "weight": 2, "airlines": ["SKW"]},
+    {"type": "B789", "weight": 2, "airlines": ["UAL", "AAL", "ANA", "JAL"]},
+    {"type": "A388", "weight": 0, "airlines": ["UAE", "QFA", "BAW", "KAL", "SIA"]}
+  ],
+  "departures": {"runway": "25R", "byAirline": {"SWA": "24L", "JBU": "24L", "DAL": "24L", "UAE": "24L", "QFA": "24L", "BAW": "24L", "KAL": "24L", "SIA": "24L"}, "perHour": 16, "flights": 10, "exits": {"west": 3, "north": 2, "northeast": 2, "east": 4, "southwest": 1}, "include": ["A388"]}
+}

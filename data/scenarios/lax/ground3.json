@@ -1,0 +1,22 @@
+{
+  "id": "G3",
+  "name": "The whole airport",
+  "position": "Ground North and South",
+  "ground": true,
+  "teaches": "Both sides and the taxiways between them",
+  "brief": [
+    "Ground for all four runways, about 56 movements an hour.",
+    "The Tom Bradley terminal lies between the two sides. K and L lead north past its gates, N and P back south.",
+    "An A380 comes in on 24R and another one leaves from 24L. Heavy aircraft need E6 or E7 there, or B1 or F for 25R. Hold an aircraft for a moment when that keeps two others moving."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "seed": 3,
+  "arrivals": [
+    {"runway": "24R", "flights": 9, "perHour": 14, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "B789", "weight": 1, "airlines": ["ANZ", "QFA", "VIR"]}], "include": [{"type": "A388", "airline": "UAE"}]},
+    {"runway": "25L", "flights": 9, "perHour": 14, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 1, "airlines": ["SKW"]}, {"type": "B77W", "weight": 1, "airlines": ["EVA", "CPA", "AFR"]}]}
+  ],
+  "departures": [
+    {"runway": "24L", "flights": 9, "perHour": 14, "mix": [{"type": "B738", "weight": 4, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "B789", "weight": 1, "airlines": ["ANZ", "QFA", "VIR"]}], "include": [{"type": "A388", "airline": "QFA"}]},
+    {"runway": "25R", "flights": 9, "perHour": 14, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 1, "airlines": ["SKW"]}, {"type": "B77W", "weight": 1, "airlines": ["EVA", "CPA", "AFR"]}]}
+  ]
+}

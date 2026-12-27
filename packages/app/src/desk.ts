@@ -34,7 +34,7 @@ export class Desk {
   constructor(private colors: { now: Colors }, private on: { select(id: string): void; tell(id: string, say: FieldInstruction): boolean; moved(): void }) { this.field = new Field($<HTMLCanvasElement>('field'), colors, { ...on, pick: i => this.pick(i), back: () => this.back() }); $('next').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.pick) this.pick(Number(b.dataset.pick)); else if (b.dataset.do === 'back') this.back(); else this.forget(); }); }
   start(tower: Tower) {
     this.tower = tower; this.net = tower.net; this.field.reset(tower); this.strips.clear(); this.known.clear(); this.forget(); const lands = [...new Set(tower.data.arrivals.map(s => s.runway))], leaves = [...new Set(tower.data.departures.map(s => s.runway))];
-    const { linked } = tower.airport.arrivals!.departures, over = leaves.find(r => lands.includes(linked[r]?.runway)) ?? '', crosses = !!over && !!tower.rules.crossings[linked[over].runway];
+    const { linked } = tower.airport.arrivals!.departures, over = leaves.filter(r => lands.includes(linked[r]?.runway) && tower.rules.crossings[linked[r].runway]);
     this.bays = (tower.ground ? [
       { key: 'push', title: 'Asking for pushback', has: (f: TowerFlight) => f.stage === 'stand' },
       { key: 'ask', title: 'Asking for a route', has: (f: TowerFlight) => f.asks === 'taxi' },
@@ -42,7 +42,7 @@ export class Desk {
       { key: 'taxi', title: 'With Tower', has: () => true },
     ] : [
       { key: 'final', title: `Landing on ${lands.join(' and ')}`, has: (f: TowerFlight) => f.stage === 'final' || f.stage === 'around' },
-      ...(crosses ? [{ key: 'cross', title: `Waiting to cross ${over}`, has: (f: TowerFlight) => f.plan.arriving && f.stage === 'holding' }] : []),
+      ...(over.length ? [{ key: 'cross', title: `Waiting to cross ${over.join(' and ')}`, has: (f: TowerFlight) => f.plan.arriving && f.stage === 'holding' }] : []),
       { key: 'off', title: `Take-off from ${leaves.join(' and ')}`, has: (f: TowerFlight) => !f.plan.arriving && ['holding', 'lining up', 'lined up', 'rolling', 'airborne'].includes(f.stage) },
       { key: 'taxi', title: 'Taxiing by themselves', has: () => true },
     ]).map(b => { const s = document.createElement('section'), head = document.createElement('h3'), box = document.createElement('div'); s.className = b.key; head.textContent = b.title; s.append(head, box); return { ...b, box, head }; });

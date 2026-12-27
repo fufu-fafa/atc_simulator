@@ -16,7 +16,7 @@ describe('aircraft seen from above', () => {
     }
   });
   it('have no holes where their parts overlap', () => { for (const t of TYPES) for (const kind of ['body', 'small', 'light'] as const) for (const part of parts(drawingOf(t)[kind])) expect(turn(part), `${t} ${kind}`).toBeGreaterThan(0); });
-  it('keep their engines and propellers as small icons: four engines on an A380, two on the others', () => { for (const t of TYPES) expect(parts(drawingOf(t).small).length, t).toBe({ A388: 5 + 4, AT76: 5 + 2 + 2 }[t] ?? 5 + 2); }); // a fuselage, two wings and two halves of a tailplane, and then the engines
+  it('keep their engines and propellers as small icons: four engines on an A380 and a 747, two on the others', () => { for (const t of TYPES) expect(parts(drawingOf(t).small).length, t).toBe({ A388: 5 + 4, B748: 5 + 4, AT76: 5 + 2 + 2 }[t] ?? 5 + 2); }); // a fuselage, two wings and two halves of a tailplane, and then the engines
   it('are true to scale up close, and further out large enough to see, the longer ones larger', () => {
     const list = TYPES.map(t => fleet[t]).sort((a, b) => a.lengthM - b.lengthM); for (const p of list) expect(sizeOf(p, 4, 20)).toBe(p.lengthM * 4); const far = list.map(p => sizeOf(p, 0.01, 20)); expect(far).toEqual([...far].sort((a, b) => a - b)); expect(far[0]).toBeGreaterThan(15); expect(far.at(-1)).toBeLessThan(30);
     expect(reachOf(fleet.A388, 100)).toBeCloseTo(79.8 / 72.7 * 50, 1); expect(reachOf(fleet.B77W, 100)).toBe(50);

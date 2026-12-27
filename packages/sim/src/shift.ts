@@ -1,12 +1,12 @@
 // One shift as Arrival and Departure: many aircraft, their crews, the separation rules and the score.
-import { approachFrame, oneFinal, otherEnd, sameStrip, wayOut, type Airport } from './airport';
+import { approachFrame, firstHeading, oneFinal, otherEnd, sameStrip, takeOffsApart, wayOut, type Airport } from './airport';
 import { clearVisual, copyAircraft, goAround, stepAircraft, trueAirspeed, type Aircraft, type AircraftEvent, type GoAroundReason } from './aircraft';
 import type { Instruction } from './commands';
 import { bearing, distance, move, NM_M, norm360, turn } from './geo';
 import { check, established, findAlerts, gapBehind, onGround, VERTICAL_FT, wakeGap, type Alert } from './rules';
 import { makeStorms, stormAt, type Cell } from './storm';
 import { FREE_MESSAGES, MAX_LOSSES, minutes, pickMoments, POINTS, Session, spokenRunway, TICK, type Moment } from './session';
-import { allRunways, closesAt, minutesFrom, random, runwaysAt, tooBigFor, windOf, type Arrival, type Departure, type Fleet, type Plan, type ShiftData } from './traffic';
+import { allRunways, closesAt, minutesFrom, newTakeOffs, random, runwaysAt, tooBigFor, windOf, type Arrival, type Departure, type Fleet, type Plan, type ShiftData } from './traffic';
 
 export interface Flight {
   a: Aircraft; plan: Plan; /** Shift time by which it should land, or leave for Control. */ due: number;
@@ -30,7 +30,7 @@ const ASK_S = 100, TURN_S = 25, REFUSE_S = 40, LOOK_S = 220, SPARE_S = 45;
 /** A pair counts as a close call when it comes within CLOSE_NM of its minimum without the height to be apart; it ends once they have been clear for CLOSE_END_S. */
 const CLOSE_NM = 1, CLOSE_END_S = 15;
 const RUNWAY_SECONDS = 67, ROLL_SECONDS = 40, LINE_UP_SECONDS = 60, EDGE_NM = 65, ft = (n: number) => `${n.toLocaleString('en-US')} feet`;
-/** A take-off waits while a landing the other way, cleared for its approach, is this close to its runway: the two would meet head on. WARN_S: how long before a runway change the radio says it is coming. */
+/** A take-off waits while a landing the other way, cleared for its approach, is this close to its runway: the two would meet head on. An airport may have its own distance. WARN_S: how long before a runway change the radio says it is coming. */
 const AGAINST_NM = 15, WARN_S = 300;
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], compass = (deg: number) => COMPASS[Math.round(deg / 45) % 8];
 const both = (list: string[]) => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
@@ -127,7 +127,7 @@ export class Shift extends Session<Instruction> {
     const why = list.map(d => this.holds(d)); return why.some(w => !w) ? null : why[0];
   }
   /** Does this runway take departures by now? After a change, the new one opens at the change. */
-  opensFor(runway: string, early = 0) { const c = this.data.change; return !c || runway !== c.departures || this.time >= c.at - early; }
+  opensFor(runway: string, early = 0) { const c = this.data.change; return !c || !newTakeOffs(c).includes(runway) || this.time >= c.at - early; }
   /** Who goes next from this runway. */
   nextFrom(runway: string) { return this.ready.find(d => d.runway === runway)?.callsign ?? null; }
   /** Is it first in line for its runway? Those behind it wait, whatever their type. */
@@ -156,8 +156,8 @@ export class Shift extends Session<Instruction> {
   private onRunway(runway: string) { return this.flights.find(f => f.touchdown !== null && f.touchdown > -Infinity && sameStrip(this.airport, f.a.cleared.approach, runway) && this.time - f.touchdown < this.runwaySeconds); }
   /** A landing the other way, close enough to meet a take-off from this runway head on: cleared for its approach, or after a change on its way to a new runway. */
   protected against(runway: string): { f: Flight; runway: string } | null {
-    const course = this.airport.ends[runway].course;
-    for (const f of this.flights) { const rw = f.a.cleared.approach ?? f.a.missed?.runway ?? (this.data.change?.runways.includes(f.runway) && this.runways.includes(f.runway) ? f.runway : null); if (f.exit || f.touchdown !== null || onGround(f.a) || !rw || Math.abs(turn(this.airport.ends[rw].course, course)) < 90) continue; if (established(f.a) || f.a.missed || distance(f.a.pos, this.airport.ends[rw].threshold) < AGAINST_NM) return { f, runway: rw }; }
+    const { course } = this.airport.ends[runway], own = this.airport.arrivals!.departures.headOnNm;
+    for (const f of this.flights) { const rw = f.a.cleared.approach ?? f.a.missed?.runway ?? (this.data.change?.runways.includes(f.runway) && this.runways.includes(f.runway) ? f.runway : null); if (f.exit || f.touchdown !== null || onGround(f.a) || !rw || Math.abs(turn(this.airport.ends[rw].course, course)) < 90) continue; if (own === undefined && established(f.a) || f.a.missed || distance(f.a.pos, this.airport.ends[rw].threshold) < (own ?? AGAINST_NM)) return { f, runway: rw }; }
     return null;
   }
   /** An arrival for this runway that is, or within this many seconds could be, closer to it than a take-off allows. Those not yet on final count by straight-line distance, which is never more than they still have to fly. */
@@ -166,7 +166,7 @@ export class Shift extends Session<Instruction> {
     return this.flights.find(f => !f.exit && f.touchdown === null && !onGround(f.a) && (f.a.cleared.approach ?? f.runway) === runway && (established(f.a) ? this.frame(f).along : distance(f.a.pos, end.threshold)) - f.a.groundSpeed / 3600 * seconds < nm) ?? null;
   }
   /** When the take-offs before let this one go: wake on its own runway, a head start on another. */
-  private spacing(d: Departure) { let until = -Infinity, by: Flight | null = null; const own = this.airport.arrivals!.departures.afterSeconds; for (const [rw, l] of this.lastOff) { const t = l.at + (rw === d.runway || l.f.a.perf.wake !== 'M' ? own?.[l.f.a.perf.wake]?.[this.fleet[d.type].wake] ?? wakeSeconds(l.f) : this.fleet[d.type].climbFpm > l.f.a.perf.climbFpm * 1.2 ? OTHER_RUNWAY_FASTER_SECONDS : OTHER_RUNWAY_SECONDS); if (!l.f.gone && t > until) { until = t; by = l.f; } } return { until, by }; }
+  private spacing(d: Departure) { let until = -Infinity, by: Flight | null = null; const own = this.airport.arrivals!.departures.afterSeconds; for (const [rw, l] of this.lastOff) { if (takeOffsApart(this.airport, rw, d.runway)) continue; const t = l.at + (rw === d.runway || l.f.a.perf.wake !== 'M' ? own?.[l.f.a.perf.wake]?.[this.fleet[d.type].wake] ?? wakeSeconds(l.f) : this.fleet[d.type].climbFpm > l.f.a.perf.climbFpm * 1.2 ? OTHER_RUNWAY_FASTER_SECONDS : OTHER_RUNWAY_SECONDS); if (!l.f.gone && t > until) { until = t; by = l.f; } } return { until, by }; }
   /** Why Tower cannot let this departure go yet, or null when it can. */
   private holds(d: Departure): string | null {
     const end = this.airport.ends[d.runway], last = this.lastOff.get(d.runway), gap = this.spacing(d);
@@ -198,9 +198,9 @@ export class Shift extends Session<Instruction> {
   }
   private takeOff(d: Departure) {
     const { departures } = this.airport.arrivals!, end = this.airport.ends[d.runway], exit = departures.exits.find(e => e.id === d.exit)!, perf = this.fleet[d.type];
-    const a: Aircraft = { callsign: d.callsign, perf, pos: move(end.start, end.course, departures.rollM?.[d.runway] !== undefined ? departures.rollM[d.runway] / NM_M : 0.05), altitude: end.elevationFt, ias: 0, heading: end.course, bank: 0, vs: 0, groundSpeed: 0, track: end.course, phase: 'takeoff', takeoff: { runway: d.runway, seconds: 90 }, cleared: { heading: end.course, altitude: departures.climbFt, speed: perf.maxBelow10000Kt, approach: null } };
+    const a: Aircraft = { callsign: d.callsign, perf, pos: move(end.start, end.course, departures.rollM?.[d.runway] !== undefined ? departures.rollM[d.runway] / NM_M : 0.05), altitude: end.elevationFt, ias: 0, heading: end.course, bank: 0, vs: 0, groundSpeed: 0, track: end.course, phase: 'takeoff', takeoff: { runway: d.runway, seconds: departures.watchS ?? 90 }, cleared: { heading: firstHeading(this.airport, d.runway), altitude: departures.climbFt, speed: perf.maxBelow10000Kt, approach: null } };
     // After a change, a departure's clock starts once the old runways are closed, since landings on them hold it up until then.
-    const c = this.data.change, after = c && d.runway === c.departures, due = (after ? Math.max(d.at, c.at + c.graceS) : d.at) + (after ? c.exitMinutes[d.exit] ?? exit.minutes : this.data.exitMinutes?.[d.exit] ?? exit.minutes) * 60;
+    const c = this.data.change, after = c && newTakeOffs(c).includes(d.runway), due = (after ? Math.max(d.at, c.at + c.graceS) : d.at) + (after ? c.exitMinutes[d.exit] ?? exit.minutes : this.data.exitMinutes?.[d.exit] ?? exit.minutes) * 60;
     const f: Flight = { a, plan: d, due, exit: exit.beacon, runway: d.runway, tower: false, asked: false, sighted: false, messages: 0, touchdown: null, queue: [] };
     this.flights.push(f); this.lastOff.set(d.runway, { f, at: this.time }); this.write('Tower', `${d.spoken}, runway ${spokenRunway(d.runway)}, cleared for take-off.`, d.callsign);
   }
@@ -349,9 +349,9 @@ export class Shift extends Session<Instruction> {
   /** A runway change: said on the radio before it comes, then the new runways open, and once the grace is over crews still cleared for the old ones give up on them. */
   private turnRunways() {
     const c = this.data.change; if (!c) return; const old = this.data.runways.filter(r => !c.runways.includes(r)), t = this.time;
-    if (t === Math.max(0, c.at - WARN_S)) this.write('note', `The wind is turning to the ${compass(c.wind.surface[0])}. At ${minutes(c.at)} runways ${both(c.runways)} open for landings and ${c.departures} for take-offs, and ${both(old)} take no more approach clearances. Crews already cleared for ${both(old)} must be down by ${minutes(c.at + c.graceS)}.`);
+    if (t === Math.max(0, c.at - WARN_S)) this.write('note', `The wind is turning to the ${compass(c.wind.surface[0])}. At ${minutes(c.at)} runways ${both(c.runways)} open for landings and ${both(newTakeOffs(c))} for take-offs, and ${both(old)} take no more approach clearances. Crews already cleared for ${both(old)} must be down by ${minutes(c.at + c.graceS)}.`);
     if (t === c.at) {
-      this.write('note', `Runways ${both(c.runways)} are in use for landings, ${c.departures} for take-offs. Crews already cleared for ${both(old)} may land there until ${minutes(c.at + c.graceS)}.`);
+      this.write('note', `Runways ${both(c.runways)} are in use for landings, ${both(newTakeOffs(c))} for take-offs. Crews already cleared for ${both(old)} may land there until ${minutes(c.at + c.graceS)}.`);
       // Everyone not yet cleared now has the other end of the same runway in mind, or the first new one.
       for (const f of this.flights) if (!f.exit && !f.a.cleared.approach && !c.runways.includes(f.runway)) this.turnAround(f);
     }

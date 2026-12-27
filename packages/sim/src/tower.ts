@@ -1,5 +1,5 @@
 // One shift as Tower: landings, take-offs and runway crossings. Aircraft taxi by themselves.
-import { aboveWake, approachFrame, fromFrame, glideAltitude, oneFinal, pastStart, type Airport } from './airport';
+import { aboveWake, approachFrame, firstHeading, fromFrame, glideAltitude, oneFinal, pastStart, type Airport } from './airport';
 import { goAround, stepAircraft, type Aircraft, type Wind } from './aircraft';
 import type { FieldInstruction, TowerInstruction } from './commands';
 import { clamp, distance, norm360, turn, NM_M, type Point } from './geo';
@@ -267,7 +267,8 @@ export class Tower extends Session<FieldInstruction> {
   protected ways(f: TowerFlight, at: Point, v: number) {
     const rw = f.plan.runway, a = f.a, e = this.airport.ends[rw], brake = a.perf.brakingMps2 * 1.15, past = pastStart(e, inNm(at)), half = a.perf.lengthM / 2;
     const exits = this.net.exits(rw).filter(x => x.past > past + 60 && (x.past - past) * 2 * brake > v * v - 26 ** 2), crossings: (string | undefined)[] = this.rules.crossings[rw] ?? [undefined]; let out: { path: Path; point: string; cost: number; ok: boolean }[] = [];
-    for (const [k, x] of exits.entries()) { let round = false; for (const c of crossings) { const path = this.net.arrive(rw, at, x.way, f.plan.gate, Math.max(v, 26) + 0.5, brake, half, c); if (!path) continue; const ok = path.v[0] >= v * 0.97, over = path.strips.length > 1; if (!over && round) continue; round ||= !over; out.push({ path, point: over && c || '', ok, cost: path.t[path.t.length - 1] + k * 40 + (ok ? 0 : 1000) + this.net.contraflow(path) * 0.6 + 50 * this.flights.filter(o => o !== f && o.point === c && c && (o.stage === 'taxi in' || o.stage === 'landing' || o.stage === 'holding')).length }); } }
+    for (const [k, x] of exits.entries()) { let round = false; for (const c of crossings) { const path = this.net.arrive(rw, at, x.way, f.plan.gate, Math.max(v, 26) + 0.5, brake, half, c); if (!path) continue; const ok = path.v[0] >= v * 0.97, over = path.strips.length > 1; if (over && c && !this.net.crossesBy(path, c)) continue; // it cannot get to that crossing from this exit
+      if (!over && round) continue; round ||= !over; out.push({ path, point: over && c || '', ok, cost: path.t[path.t.length - 1] + k * 40 + (ok ? 0 : 1000) + this.net.contraflow(path) * 0.6 + 50 * this.flights.filter(o => o !== f && o.point === c && c && (o.stage === 'taxi in' || o.stage === 'landing' || o.stage === 'holding')).length }); } }
     return out.sort((p, q) => p.cost - q.cost);
   }
   /** Takes the best way that has room beyond the runway. While nothing has, it keeps the best one and looks again. */
@@ -276,13 +277,15 @@ export class Tower extends Session<FieldInstruction> {
     this.traffic.reroute(m, options[0].path); f.point = options[0].point; m.stop = options[0].path.strips[1]?.hold ?? Infinity;
   }
 
+  /** Does this arrival know its way beyond the runway in front of it? Only then can it ask to cross. */
+  protected knowsWay(_f: TowerFlight) { return true; }
   protected taxi() {
     this.traffic.step(TICK);
     for (const f of [...this.flights]) { const m = f.mover; if (!m) continue; const a = f.a, p = m.path;
       a.pos = inNm(this.traffic.position(m)); a.heading = a.track = norm360(m.heading); a.groundSpeed = a.ias = m.v / KT;
       const r = this.ahead(f), gap = r ? r.hold - m.half - m.s : Infinity;
       if (f.stage === 'landing') { if (m.s - m.half > this.offAt(m, f.plan.runway)) f.stage = 'taxi in'; else if (!m.held.length && this.ticks % 8 === 0 && m.v < 30) { const at = this.traffic.position(m), o = this.ways(f, at, m.v); if (o.length) this.leave(f, o); } }
-      else if (f.stage === 'taxi in' && r && gap < 60) { f.stage = 'holding'; f.since = this.time; this.radio('pilot', `${f.plan.spoken}, at ${f.point}, request to cross runway ${spokenRunway(r.runway)}.`, a.callsign); }
+      else if (f.stage === 'taxi in' && r && gap < 60 && this.knowsWay(f)) { f.stage = 'holding'; f.since = this.time; this.radio('pilot', `${f.plan.spoken}, at ${f.point}, request to cross runway ${spokenRunway(r.runway)}.`, a.callsign); }
       else if (f.stage === 'taxi out' && gap < 40) { f.stage = 'holding'; f.since = this.time; this.done(f, 'at the runway'); }
       if (f.stage === 'holding' && f.acts.has('cross') && r && this.traffic.reserve(m, r.s1 + 2 * m.half + 8, true)) { f.stage = 'crossing'; m.stop = p.strips.find(s => s.s0 > r.s1)?.hold ?? Infinity; f.acts.delete('cross'); f.told.delete('cross'); } // never starts unless there is room on the other side
       else if (f.stage === 'crossing' && m.s - m.half > (this.across(f)?.s1 ?? 0)) f.stage = 'taxi in';
@@ -297,7 +300,7 @@ export class Tower extends Session<FieldInstruction> {
     const careful = !this.realistic || this.auto; if (broken && careful) { f.told.delete('takeOff'); f.acts.delete('takeOff'); this.radio('pilot', `${f.plan.spoken}, holding position, ${broken.replace(/\.$/, '')}.`, a.callsign); return; }
     if (broken) this.lose(`${a.callsign} started its take-off too early: ${broken}`, `off ${a.callsign}`, [a.callsign, ...(broken.match(/\b[A-Z]{3}\d+\b/g) ?? [])], `${a.callsign} started its take-off too early`);
     else if (!this.auto) this.closeTakeOff(f);
-    const v = f.mover!.v / KT; this.traffic.remove(f.mover!); f.mover = undefined; f.stage = 'rolling'; f.since = this.time; this.lastOff.set(rw, { f, at: this.time }); a.phase = 'takeoff'; a.groundSpeed = a.ias = v; a.heading = a.track = this.airport.ends[rw].course; a.takeoff = { runway: rw, seconds: 90 }; a.cleared.heading = a.heading;
+    const v = f.mover!.v / KT; this.traffic.remove(f.mover!); f.mover = undefined; f.stage = 'rolling'; f.since = this.time; this.lastOff.set(rw, { f, at: this.time }); a.phase = 'takeoff'; a.groundSpeed = a.ias = v; a.heading = a.track = this.airport.ends[rw].course; a.takeoff = { runway: rw, seconds: this.airport.arrivals!.departures.watchS ?? 90 }; a.cleared.heading = firstHeading(this.airport, rw);
   }
 
   protected apply(f: TowerFlight, instructions: FieldInstruction[]) {

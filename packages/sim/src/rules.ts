@@ -1,7 +1,7 @@
 // Separation: how far apart two aircraft must be, and whether they are or soon will be too close.
-import { aboveWake, approachFrame, oneFinal, type Airport } from './airport';
+import { aboveWake, approachFrame, oneFinal, takeOffsApart, type Airport } from './airport';
 import { copyAircraft, stepAircraft, type Aircraft, type Wind } from './aircraft';
-import { bearing, distance, turn } from './geo';
+import { bearing, distance, turn, RAD } from './geo';
 
 export const RADAR_NM = 3, VERTICAL_FT = 1000;
 /** ICAO wake distances in NM, [ahead][behind]. Anything not listed uses the radar minimum. An airport may have its own table. */
@@ -21,11 +21,20 @@ const visualOn = (a: Aircraft, other: string | null, airport: Airport) => {
   const end = airport.ends[id]; return approachFrame(end, a.pos).lateral * approachFrame(end, airport.ends[other].threshold).lateral < 0 ? id : null;
 };
 
+/** Two take-offs side by side may close up this fast, in knots, before one counts as turning towards the other. */
+const CLOSING_KT = 60;
+/** How fast two aircraft come nearer to each other, in knots. */
+function closing(a: Aircraft, b: Aircraft) {
+  const x = b.pos.x - a.pos.x, y = b.pos.y - a.pos.y, east = (c: Aircraft) => c.groundSpeed * Math.sin(c.track * RAD), north = (c: Aircraft) => c.groundSpeed * Math.cos(c.track * RAD);
+  return -(x * (east(b) - east(a)) + y * (north(b) - north(a))) / (Math.hypot(x, y) || 1);
+}
+
 export interface Check { gap: number; need: number; vertical: number; broken: boolean }
 /** Null when the pair needs no separation: one is on the ground, or they are on independent finals. */
 export function check(a: Aircraft, b: Aircraft, airport: Airport): Check | null {
   if (onGround(a) || onGround(b)) return null;
   const besideFinal = (p: Aircraft, q: Aircraft) => p.takeoff && (established(q) || q.missed); if (besideFinal(a, b) || besideFinal(b, a)) return null; // Tower watches these
+  if (a.takeoff && b.takeoff && takeOffsApart(airport, a.takeoff.runway, b.takeoff.runway) && closing(a, b) < CLOSING_KT) return null; // just off the two sides of the airport, and neither has turned towards the other
   const onA = finalOf(a), onB = finalOf(b), fa = onA ?? visualOn(a, onB, airport), fb = onB ?? visualOn(b, onA, airport);
   if (fa && fb && fa !== fb && airport.arrivals?.independent.some(p => p.includes(fa) && p.includes(fb))) return null;
   const gap = distance(a.pos, b.pos), vertical = Math.abs(a.altitude - b.altitude);

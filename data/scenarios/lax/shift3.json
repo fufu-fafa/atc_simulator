@@ -1,0 +1,31 @@
+{
+  "id": "3",
+  "name": "Heavy evening",
+  "teaches": "The long American wake gaps",
+  "brief": [
+    "Land sixteen aircraft on 24R and 25L as the evening's long-haul flights come in, two A380s among them.",
+    "The FAA wants 5 NM for a smaller jet behind any heavy, and 7 behind an A380. Behind an A380 a heavy needs 5; between two other heavies 3 is enough. The strip under the map shows each gap and the gap needed.",
+    "So bring the heavies in one behind another on one final, and send the smaller jets to the other. Each aircraft may use either runway.",
+    "Each flight gets twelve messages before they cost points, and 2 minutes more to land. Late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["24R", "25L"],
+  "wind": {"surface": [260, 10], "at10000": [280, 24]},
+  "perHour": 26,
+  "flights": 16,
+  "seed": 4,
+  "entries": {"northeast": 3, "east": 3, "northwest": 2, "west": 3, "south": 2},
+  "include": ["A388", "A388"],
+  "extraMinutes": 2,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "mix": [
+    {"type": "B738", "weight": 3, "airlines": ["SWA", "AAL", "UAL", "ASA", "DAL"]},
+    {"type": "A21N", "weight": 2, "airlines": ["AAL", "DAL", "UAL", "JBU"]},
+    {"type": "E75L", "weight": 1, "airlines": ["SKW"]},
+    {"type": "B789", "weight": 2, "airlines": ["ANA", "JAL", "UAL", "AAL", "VIR", "ANZ"]},
+    {"type": "B77W", "weight": 1, "airlines": ["EVA", "CPA", "AFR", "UAL"]},
+    {"type": "A359", "weight": 1, "airlines": ["DAL", "SIA", "THY"]},
+    {"type": "B748", "weight": 0.5, "airlines": ["DLH", "KAL"]},
+    {"type": "A388", "weight": 0, "airlines": ["UAE", "QFA", "BAW", "KAL", "SIA"]}
+  ]
+}

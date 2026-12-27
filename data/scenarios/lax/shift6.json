@@ -1,0 +1,30 @@
+{
+  "id": "6",
+  "name": "Over the ocean",
+  "teaches": "Landings and take-offs that meet head on",
+  "brief": [
+    "Between midnight and half past six LAX keeps its noise over the sea. Nine aircraft land on 06R, coming in from the ocean, while eight take off from 25R, out towards it.",
+    "The two streams face each other. Tower lets a departure go only while the next landing is at least 10 NM out, on final or cleared for it. So leave 15 NM between two landings, or let a few in one behind another and then make a longer gap for the departures.",
+    "Take-offs turn left over the bay by themselves. Turn them further, or climb them, before the next arrival comes in.",
+    "Traffic from the east flies past the airport first, and turns back over the water. Each flight gets twelve messages before they cost points, and late flights lose 1 point every 20 seconds."
+  ],
+  "runways": ["06R"],
+  "wind": {"surface": [280, 4], "at10000": [290, 12]},
+  "perHour": 11,
+  "flights": 9,
+  "seed": 6,
+  "entries": {"northeast": 1, "east": 2, "northwest": 2, "west": 4, "south": 1},
+  "minutes": {"northeast": 23, "east": 23, "northwest": 17, "west": 17, "south": 22},
+  "exitMinutes": {"west": 14, "north": 14, "northeast": 15, "east": 14, "southwest": 13},
+  "extraMinutes": 2,
+  "freeMessages": 12,
+  "lateSeconds": 20,
+  "mix": [
+    {"type": "B738", "weight": 3, "airlines": ["SWA", "AAL", "UAL", "ASA", "DAL"]},
+    {"type": "A21N", "weight": 3, "airlines": ["AAL", "DAL", "UAL", "JBU"]},
+    {"type": "B789", "weight": 2, "airlines": ["ANA", "JAL", "UAL", "AAL", "ANZ"]},
+    {"type": "B77W", "weight": 2, "airlines": ["EVA", "CPA", "CAL", "UAL"]},
+    {"type": "A359", "weight": 1, "airlines": ["DAL", "SIA"]}
+  ],
+  "departures": {"runway": "25R", "perHour": 10, "flights": 8, "exits": {"west": 2, "north": 1, "northeast": 2, "east": 4, "southwest": 2}}
+}

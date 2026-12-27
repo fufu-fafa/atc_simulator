@@ -1,0 +1,21 @@
+{
+  "id": "T5",
+  "name": "Thanksgiving Sunday",
+  "position": "Tower North and South",
+  "teaches": "Everything together, on the busiest day of the year",
+  "brief": [
+    "Everyone flies home after Thanksgiving: thirty-two landings and twenty-eight take-offs in about 45 minutes, some 80 movements an hour on all four runways.",
+    "24R and 25L land, 24L and 25R take off, and every landing has to cross the take-off runway of its side.",
+    "Southwest, JetBlue and Delta use the northern pair, everyone else the southern one."
+  ],
+  "wind": {"surface": [250, 9], "at10000": [280, 20]},
+  "seed": 5,
+  "arrivals": [
+    {"runway": "24R", "flights": 16, "perHour": 21, "mix": [{"type": "B738", "weight": 5, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "B752", "weight": 1, "airlines": ["DAL"]}, {"type": "A359", "weight": 0.5, "airlines": ["DAL"]}]},
+    {"runway": "25L", "flights": 16, "perHour": 21, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 2, "airlines": ["SKW"]}, {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL", "ANA", "JAL"]}]}
+  ],
+  "departures": [
+    {"runway": "24L", "flights": 14, "perHour": 19, "mix": [{"type": "B738", "weight": 5, "airlines": ["SWA", "SWA", "DAL"]}, {"type": "A21N", "weight": 3, "airlines": ["DAL", "JBU"]}, {"type": "B752", "weight": 1, "airlines": ["DAL"]}, {"type": "A359", "weight": 0.5, "airlines": ["DAL"]}]},
+    {"runway": "25R", "flights": 14, "perHour": 19, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 2, "airlines": ["SKW"]}, {"type": "B789", "weight": 1, "airlines": ["UAL", "AAL", "ANA", "JAL"]}]}
+  ]
+}

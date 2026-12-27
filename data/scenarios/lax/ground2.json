@@ -1,0 +1,21 @@
+{
+  "id": "G2",
+  "name": "One way in, one way out",
+  "position": "Ground South",
+  "ground": true,
+  "teaches": "The dead-end alleys between the southern terminals",
+  "brief": [
+    "Twelve aircraft come in from 25L and twelve go out to 25R. You choose where each arrival crosses 25R: J, L or Q. Tower decides when.",
+    "Between Terminals 4, 6, 7 and 8 lie alleys with one lane and one way out: C9, C8, C7 and C6. While one aircraft pushes back there, nobody else gets in, so hold arrivals on C until it has left.",
+    "B runs one way, east towards the runway. Send departures along B and arrivals along C."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "seed": 2,
+  "view": [-1250, 2750, -1000, 130],
+  "arrivals": [
+    {"runway": "25L", "flights": 12, "perHour": 18, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 1, "airlines": ["SKW"]}, {"type": "B752", "weight": 1, "airlines": ["UAL"]}]}
+  ],
+  "departures": [
+    {"runway": "25R", "flights": 12, "perHour": 18, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 1, "airlines": ["SKW"]}, {"type": "B752", "weight": 1, "airlines": ["UAL"]}]}
+  ]
+}

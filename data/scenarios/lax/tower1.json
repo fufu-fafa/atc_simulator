@@ -1,0 +1,19 @@
+{
+  "id": "T1",
+  "name": "Between the landings",
+  "position": "Tower South",
+  "teaches": "Landings on 25L, take-offs from 25R and the crossings between them",
+  "brief": [
+    "Ten aircraft land on 25L and ten leave from 25R, 240 m beside it. Clear each landing before 1.5 NM, or the crew goes around.",
+    "A take-off from 25R may start only while the next landing on 25L is 2 NM or more away and the last one has slowed down.",
+    "Every aircraft that lands on 25L has to cross 25R to reach its gate. They line up on taxiway H between the runways: let them cross between take-offs."
+  ],
+  "wind": {"surface": [250, 8], "at10000": [280, 18]},
+  "seed": 1,
+  "arrivals": [
+    {"runway": "25L", "flights": 10, "perHour": 20, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 2, "airlines": ["SKW"]}]}
+  ],
+  "departures": [
+    {"runway": "25R", "flights": 10, "perHour": 20, "mix": [{"type": "B738", "weight": 3, "airlines": ["UAL", "AAL", "ASA"]}, {"type": "A21N", "weight": 3, "airlines": ["AAL", "UAL"]}, {"type": "E75L", "weight": 2, "airlines": ["SKW"]}]}
+  ]
+}

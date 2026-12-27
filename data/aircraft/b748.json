@@ -1,0 +1,17 @@
+{
+  "type": "B748",
+  "wake": "H",
+  "lengthM": 76.3,
+  "spanM": 68.4,
+  "source": "OpenAP kinematic (WRAP) set for the 747-400, which it also uses for the 747-8, rounded",
+  "approachKt": 154,
+  "touchdownKt": 151,
+  "maxBelow10000Kt": 250,
+  "maxKt": 320,
+  "minKt": 154,
+  "descentFastFpm": 1800,
+  "descentSlowFpm": 1240,
+  "climbFpm": 1820,
+  "bankDeg": 25,
+  "brakingMps2": 1.18
+}
