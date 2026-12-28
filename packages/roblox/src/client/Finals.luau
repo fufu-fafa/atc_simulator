@@ -56,22 +56,7 @@ function Finals:draw(game)
 	end
 	c:begin()
 	local L, ends = 56, s.airport.ends
-	local d, change = s.data.departures, s.data.change
-	local outs = {}
-	if d then
-		local list = { d.runway }
-		for _, r in d.byAirline or {} do
-			table.insert(list, r)
-		end
-		if change then
-			table.insert(list, change.departures)
-		end
-		for _, r in list do
-			if not table.find(outs, r) then
-				table.insert(outs, r)
-			end
-		end
-	end
+	local d, outs = s.data.departures, sim.takeOffRunways(s.data)
 	local top = 0
 	for _, group in groups(s) do
 		-- Of two finals side by side one threshold comes first. Distances count from there, and the other one lies beyond it.

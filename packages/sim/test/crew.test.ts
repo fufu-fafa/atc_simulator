@@ -57,3 +57,30 @@ describe('a crew', () => {
     expect(c.refuses('tower', id, [{ land: true }])).toBe(`${id} is not on final.`); expect(c.refuses('tower', id, [{ lineUp: true }])).toBeNull(); expect(c.refuses('radar', 'GIA1', [{ speed: 200 }])).toBe('GIA1 is not on the radar.'); expect(c.playerLog.length).toBe(was);
   });
 });
+
+describe('a crew at Los Angeles', () => {
+  const side = (id: string) => /^(SWA|JBU|DAL)/.test(id);
+  it('sends each airline to the runway on the side of its terminal, before a change of wind and after it', () => {
+    const c = crewOf('lax', '7', false), p = player(c); for (const d of c.leaving.values()) expect(['24L', '06R'].includes(d.runway), `${d.callsign} from ${d.runway}`).toBe(side(d.callsign)); expect(new Set([...c.leaving.values()].map(d => d.runway)).size).toBe(4); expect(c.field.runways).toEqual(['24R', '24L', '25R', '25L']);
+    until(c, () => c.time > 1501, p.look); expect(c.field.runways).toEqual(expect.arrayContaining(['06R', '07L'])); expect(c.field.runways).not.toContain('24L'); expect(c.log('ground').some(l => /Take-offs are from 07L and 06R now, landings on 06L and 07R\./.test(l.text))).toBe(true);
+    for (const f of c.field.flights) if (f.stage === 'stand') expect(f.plan.runway, f.a.callsign).toBe(side(f.a.callsign) ? '06R' : '07L');
+  }, 60000);
+  it('lets a take-off go from one side right behind one from the other, but not from the same runway', () => {
+    const c = crewOf('lax', '2', false); c.staff('tower', true); const all = () => c.field.atRunway, [n, o] = [all().find(f => f.plan.runway === '24L')!, all().find(f => f.plan.runway === '25R')!]; expect(n && o, 'one waits on each side').toBeTruthy();
+    const go = (f: typeof n) => { if (f.stage === 'holding' && !f.told.has('lineUp')) c.command('tower', f.a.callsign, [{ lineUp: true }]); if (!f.told.has('takeOff')) c.command('tower', f.a.callsign, [{ takeOff: true }]); }; let first = 0; const off = (f: typeof n) => ['rolling', 'airborne'].includes(f.stage) || !c.field.find(f.a.callsign);
+    until(c, () => { if (!first && (off(n) || off(o))) first = c.time; return off(n) && off(o); }, () => { go(n); go(o); }, 400); expect(off(n) && off(o)).toBe(true); expect(c.time - first, 'seconds between the two').toBeLessThan(45); expect(c.losses('tower')).toEqual([]); expect(c.losses('radar')).toEqual([]);
+  });
+});
+
+describe('a departure on an old runway after a change of wind', () => {
+  // With this traffic one lines up on 12R at Dubai just after the wind has turned. Everyone for 30L then came towards it, went around and came back, for ever.
+  it('gets away, because Radar clears nobody for the runway meanwhile', () => {
+    const c = crewOf('dxb', '7', false, 15), p = player(c); c.staff('tower', true); expect(until(c, () => c.air.keepClear('30L'), p.look, 1800)).toBeTruthy(); const id = c.air.keepClear('30L')!, f = c.field.find(id)!; expect(f.plan.runway).toBe('12R');
+    const cleared = () => c.air.flights.filter(o => o.a.cleared.approach === '30L').length, before = cleared(); until(c, () => !c.air.keepClear('30L'), () => { p.look(); expect(cleared(), 'nobody is cleared for it meanwhile').toBeLessThanOrEqual(before); }, 2400); expect(['rolling', 'airborne']).toContain(f.stage);
+    playCrew(c, ['tower']); expect(c.over).toBe('complete'); expect(c.losses('tower')).toEqual([]); expect(c.score('tower').goAround.count + c.log('radar').filter(l => /going around/i.test(l.text)).length).toBe(0);
+  }, 60000);
+  it('is announced to a player at Radar', () => {
+    const c = crewOf('dxb', '7', false, 15), p = player(c); c.staff('tower', true); until(c, () => c.air.keepClear('30L'), p.look, 1800); const id = c.air.keepClear('30L')!, g = c.air.flights.find(o => !o.exit && o.a.phase === 'vectors')!; g.a.cleared.approach = '30L'; g.a.pos = { x: c.airport.ends['30L'].threshold.x + 9, y: c.airport.ends['30L'].threshold.y };
+    until(c, () => c.field.find(id)?.stage === 'lined up', undefined, 1800); for (let i = 0; i < 20; i++) c.step(); expect(heard(c, 'radar', id)).toMatch(/still has to leave from 12R, against the landings\. Clear nobody for an approach within 15 NM until it has gone\./);
+  }, 60000);
+});

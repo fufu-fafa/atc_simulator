@@ -120,6 +120,61 @@ Places.list = {
 			beyond = { "west" },
 		},
 	}),
+	place({
+		id = "lax",
+		about = "Four runways in two pairs, one lands and one takes off on each side.",
+		examples = { flight = "AAL412", heading = 250, feet = 3000, fix = "BASET", runway = "25L", cross = "X24L", route = "D9 E E7" },
+		-- In the middle of the terminals, beside the Theme Building.
+		tower = { x = 399, y = 170 },
+		look = {
+			own = "LosAngeles",
+			haze = rgb(214, 214, 208),
+			land = rgb(166, 158, 136),
+			soil = Enum.Material.Sand,
+			airfield = rgb(172, 158, 118),
+			islands = { rgb(182, 168, 126), rgb(170, 158, 120) },
+			corners = 999,
+			mountains = {
+				-- The San Gabriel Mountains behind the city, Mount Wilson and Mount Baldy among them; in front of them the Santa Monica Mountains and the
+				-- hills of Hollywood; and in the south Palos Verdes and the Santa Ana Mountains.
+				{ 18, 200, 1500, 60 }, { 27, 236, 1500, 60 }, { 36, 214, 1500, 60 }, { 44, 232, 1600, 60 }, { 53, 206, 1500, 60 }, { 61, 252, 1500, 60 }, { 70, 200, 1500, 60 }, { 78, 160, 1400, 60 },
+				{ 296, 132, 1500 }, { 306, 158, 1500 }, { 316, 140, 1300 }, { 325, 164, 1500 }, { 335, 150, 1300 }, { 344, 160, 1300 }, { 353, 138, 1300 }, { 2, 142, 1200 }, { 10, 126, 1000 },
+				{ 166, 104, 1100 }, { 175, 136, 1500 }, { 185, 118, 1100 }, { 107, 124, 1300 }, { 116, 104, 1300 },
+			},
+			green = rgb(122, 146, 88),
+			lawn = rgb(116, 150, 82),
+			fairway = rgb(142, 170, 98),
+			beach = rgb(228, 210, 170),
+			dunes = rgb(152, 146, 108),
+			parking = rgb(116, 116, 114),
+			water = rgb(62, 100, 122),
+			road = rgb(88, 88, 88),
+			fence = rgb(182, 184, 180),
+			apron = rgb(204, 201, 192),
+			taxi = rgb(174, 171, 161),
+			shoulder = rgb(116, 112, 104),
+			joined = true, -- the taxiways, which junctions cut into hundreds of pieces
+			lights = { from = 55, off = 6.6, each = 15, color = "blue" },
+			parked = {
+				{ "A388", "QFA", -2170, -440, 353 }, { "A359", "DAL", -1870, -430, 353 }, { "B738", "AAL", -1096, -390, 353 }, { "B77W", "AAL", -690, -370, 353 }, { "B77W", "UAL", 1736, -122, 353 },
+				{ "B738", "UAL", 1870, -98, 353 }, { "B748", "KAL", 1430, -960, 173 }, { "B748", "CAL", 1590, -935, 173 }, { "B77W", "CPA", 2480, -890, 83 }, { "B748", "DLH", 2480, -1010, 83 },
+			},
+			steps = {},
+			houses = { rgb(178, 160, 138), rgb(158, 146, 132), rgb(196, 182, 158), rgb(170, 128, 104), rgb(206, 198, 184), rgb(146, 146, 144), rgb(188, 168, 144) },
+			blocks = { rgb(214, 206, 192), rgb(194, 186, 172), rgb(180, 168, 150), rgb(198, 200, 198) },
+			walls = { rgb(212, 208, 196), rgb(194, 190, 180), rgb(202, 190, 166) },
+			halls = { rgb(226, 226, 220), rgb(192, 196, 196), rgb(172, 178, 180), rgb(206, 196, 178) },
+			towers = { rgb(142, 158, 170), rgb(168, 174, 178), rgb(196, 192, 182), rgb(118, 134, 146), rgb(206, 204, 198) },
+			plaster = rgb(228, 220, 204),
+			tiles = rgb(166, 130, 106),
+			hangar = rgb(228, 228, 222),
+			hangarRoof = rgb(214, 216, 214),
+			doors = rgb(176, 182, 186),
+			canopy = rgb(214, 214, 208),
+			leaves = { rgb(70, 94, 52), rgb(104, 120, 66) },
+			beyond = { "west" },
+		},
+	}),
 }
 
 function Places.find(id: string)

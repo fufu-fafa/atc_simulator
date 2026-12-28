@@ -292,7 +292,7 @@ local SHAPES = {
 	four = { body = 0.115, span = 1.08, sweep = 34, chord = 0.2, root = 0.02, tail = 0.4, engines = { 0.2, 0.35 } },
 	prop = { body = 0.115, span = 1, sweep = 3, chord = 0.1, root = -0.06, tail = 0.27, engines = { 0.15 }, prop = true },
 }
-local KINDS = { A320 = "jet", B738 = "jet", AT76 = "prop", A333 = "wide", A359 = "wide", B77W = "wide", A388 = "four" }
+local KINDS = { A320 = "jet", A21N = "jet", B738 = "jet", B752 = "jet", E75L = "jet", AT76 = "prop", A333 = "wide", A359 = "wide", B789 = "wide", B77W = "wide", B748 = "four", A388 = "four" }
 
 --- more: how many pixels wider each part is, for the edge that lies under an aircraft.
 local function plane(root: GuiObject, kind: string, more: number)

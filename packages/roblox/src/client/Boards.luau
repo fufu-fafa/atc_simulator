@@ -77,17 +77,7 @@ function Boards:draw(dt: number)
 	local breeze = if wind[2] < 0.5 then "calm" else `{Ui.three(if from == 0 then 360 else from)}/{string.format("%02d", math.floor(wind[2] + 0.5))}`
 	local lands, off = {}, {}
 	if g.kind == "radar" then
-		lands = s:get_runways()
-		local d = g.data.departures
-		if d then
-			local c = g.data.change
-			off = { if c and s:get_time() >= c.at then c.departures else d.runway }
-			for _, r in d.byAirline or {} do
-				if not table.find(off, r) then
-					table.insert(off, r)
-				end
-			end
-		end
+		lands, off = s:get_runways(), sim.takeOffsAt(g.data, s:get_time())
 	else
 		for _, v in g.data.arrivals do
 			if not table.find(lands, v.runway) then

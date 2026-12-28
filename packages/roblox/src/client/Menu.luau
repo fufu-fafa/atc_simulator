@@ -44,16 +44,17 @@ function Menu.new(root: Frame, kind: string, on)
 
 	self.warning = Ui.label(g, W - 636, if Ui.compact then H - 27 else 70, 600, 20, { TextSize = 15, TextColor3 = C.amber, TextXAlignment = Enum.TextXAlignment.Right, Text = "" })
 
-	self.light = Cards.airports(g, 36, 98, on.browse)
+	local light, x = Cards.airports(g, 36, 98, W - 72 - 18 - Cards.RULES, on.browse)
+	self.light = light
 	-- The rules.
-	local x = 36 + 430 * 2 + 10
+	x += 18
 	self.relaxed = Ui.button(g, "Relaxed", { Position = UDim2.fromOffset(x, 98), Size = UDim2.fromOffset(112, 38), TextSize = 16 }, function()
 		on.rules(false)
 	end)
 	self.real = Ui.button(g, "Realistic", { Position = UDim2.fromOffset(x + 118, 98), Size = UDim2.fromOffset(112, 38), TextSize = 16 }, function()
 		on.rules(true)
 	end)
-	self.rules = Ui.label(g, x, 142, W - x - 36, 44, { TextSize = 13, TextColor3 = C.soft, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	self.rules = Cards.said(g, x, 98, W)
 	self.cards = Ui.make("ScrollingFrame", { Position = UDim2.fromOffset(36, 200), Size = UDim2.fromOffset(W - 60, H - 232), BackgroundTransparency = 1, CanvasSize = UDim2.new(), ScrollBarThickness = 8, ScrollBarImageColor3 = C.soft, ScrollingDirection = Enum.ScrollingDirection.Y }, g)
 	return self
 end

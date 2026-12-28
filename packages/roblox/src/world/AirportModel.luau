@@ -1,6 +1,7 @@
 --!nocheck
 -- Builds an airport in three dimensions from the same map the simulation taxies on: runways with their markings and lights, taxiways, aprons,
--- and the stands with everything on them. What stands around is in Scenery.luau, and what each airport is known for in Jakarta.luau and Dubai.luau.
+-- and the stands with everything on them. What stands around is in Scenery.luau, and what each airport is known for in Jakarta.luau, Dubai.luau and
+-- LosAngeles.luau.
 -- The tower stands in the middle of the world, so everything is measured from there.
 
 local Kit = require(script.Parent.Kit)
@@ -173,14 +174,110 @@ local function runway(place, r, model, lamps: BasePart, ways)
 	rt.breathe()
 end
 
+--- The taxiways as lines of points, each with its name. On the map they are cut at every junction. joined: pieces that go straight on from each other
+--- under the same name become one again, which takes fewer parts and lights. Closed ones stay by themselves.
+local function taxiways(place, joined: boolean?)
+	local g, all, at = place.ground, {}, {}
+	for _, e in g.edges do
+		if not e.runway then
+			local p = { AirportModel.flat(place, g.nodes[e.a + 1][1], g.nodes[e.a + 1][2]) }
+			for i = 1, #e.pts, 2 do
+				table.insert(p, AirportModel.flat(place, e.pts[i], e.pts[i + 1]))
+			end
+			table.insert(p, AirportModel.flat(place, g.nodes[e.b + 1][1], g.nodes[e.b + 1][2]))
+			local w = { name = e.name, closed = e.closed, p = p, a = e.a, b = e.b }
+			table.insert(all, w)
+			for _, n in { e.a, e.b } do
+				at[n] = at[n] or {}
+				table.insert(at[n], w)
+			end
+		end
+	end
+	if not joined then
+		return all
+	end
+	--- Which way a line leaves its end `n`.
+	local function out(w, n: number): Vector2
+		local p = w.p
+		return if n == w.b then (p[#p] - p[#p - 1]).Unit else (p[1] - p[2]).Unit
+	end
+	local list = {}
+	for _, w in all do
+		if w.gone then
+			continue
+		end
+		local long = 0
+		for i = 2, #w.p do
+			long += (w.p[i] - w.p[i - 1]).Magnitude
+		end
+		for _, last in { true, false } do
+			while true do
+				local n = if last then w.b else w.a
+				local next = nil
+				for _, o in at[n] do
+					if o ~= w and not o.gone and o.a ~= o.b and w.a ~= w.b and o.name == w.name and o.closed == w.closed and out(w, n):Dot(out(o, n)) < -0.9985 then
+						next = o
+						break
+					end
+				end
+				if not next or long > 1500 then -- a part can be 2,048 studs long at most
+					break
+				end
+				next.gone = true
+				local far = if next.a == n then next.b else next.a
+				local q = next.p
+				for i = 2, #q do
+					local v = if next.a == n then q[i] else q[#q + 1 - i]
+					long += (q[i] - q[i - 1]).Magnitude
+					table.insert(w.p, if last then #w.p + 1 else 1, v)
+				end
+				if last then
+					w.b = far
+				else
+					w.a = far
+				end
+				table.insert(at[far], w)
+			end
+		end
+		table.insert(list, w)
+	end
+	return list
+end
+
+--- Where every stand is: the nose and the tail of the line that leads in, and from there the way it looks and what is to its right.
+local function lines(place)
+	local list = {}
+	for n, s in place.ground.stands do
+		local lane = place.ground.nodes[s.node + 1]
+		local nose, tail = AirportModel.flat(place, s["end"][1], s["end"][2]), AirportModel.flat(place, lane[1], lane[2])
+		local dir = (nose - tail).Unit
+		list[n] = { nose = nose, tail = tail, dir = dir, side = Vector2.new(-dir.Y, dir.X) }
+	end
+	return list
+end
+--- Is this place less than `room` studs away from the line of a stand, other than number `own`? Some stands lie across each other, since only one of them
+--- is used at a time. What belongs to one of those must not be in the way of an aircraft on the other.
+local function taken(list, p: Vector2, room: number, own: number?): boolean
+	for n, l in list do
+		if n ~= own then
+			local t = math.clamp((p - l.nose):Dot(-l.dir), 0, (l.nose - l.tail).Magnitude)
+			if (l.nose - l.dir * t - p).Magnitude < room then
+				return true
+			end
+		end
+	end
+	return false
+end
+--- The bridge reaches the door behind the nose, on the left. It hangs on a round tower, and a passage leads from there to the building. Gives both places.
+local function bridge(l, gatehouses: boolean?): (Vector2, Vector2)
+	return l.nose - l.dir * 2.6 - l.side * 3.4, if gatehouses then l.nose + l.dir * 8.4 - l.side * 5 else l.nose + l.dir * 6.5 - l.side * 7
+end
+
 --- A stand: the line that leads in, its number, the bridge to the door, and what is needed to turn an aircraft round. wall: the nearest place on a
---- building, if there is one near enough.
-local function stand(site, s, model, wall: Vector2?, n: number)
-	local place, dice, look = site.place, Scenery.dice, site.look
-	local lane = place.ground.nodes[s.node + 1]
-	local nose, tail = AirportModel.flat(place, s["end"][1], s["end"][2]), AirportModel.flat(place, lane[1], lane[2])
-	local dir = (nose - tail).Unit
-	local side = Vector2.new(-dir.Y, dir.X)
+--- building, if there is one near enough. all: the lines of all stands.
+local function stand(site, s, model, wall: Vector2?, n: number, all)
+	local dice, look = Scenery.dice, site.look
+	local nose, tail, dir, side = all[n].nose, all[n].tail, all[n].dir, all[n].side
 	Kit.strip(model, tail, nose, 0.5, ON.line, 0.08, { color = YELLOW, name = "Lead-in" })
 	Kit.strip(model, nose - side * 5, nose + side * 5, 0.4, ON.line, 0.08, { color = WHITE, name = "Stop" })
 	--- A box on the stand: so far ahead of the nose, so far to the right of it, and with its middle so high.
@@ -200,7 +297,7 @@ local function stand(site, s, model, wall: Vector2?, n: number)
 			box(Vector3.new(0.85, 0.8, 1.3), ahead - k * 1.7, right, 0.65, if dice(n + k, 3) < 0.5 then dark else Color3.fromRGB(150, 160, 170), "Cart")
 		end
 	end
-	if dice(n, 4) < 0.55 then
+	if dice(n, 4) < 0.55 and not taken(all, nose - dir * (4 + dice(n, 5) * 6) + side * 10.5, 4.5, n) then
 		local ahead, right = -4 - dice(n, 5) * 6, 10.5
 		box(Vector3.new(1.3, 1.9, 3.2), ahead, right, 1.3, white, "Lorry")
 		box(Vector3.new(1.25, 1.2, 1), ahead + 2.2, right, 0.9, if dice(n, 6) < 0.5 then amber else Color3.fromRGB(70, 110, 160), "Lorry")
@@ -212,11 +309,9 @@ local function stand(site, s, model, wall: Vector2?, n: number)
 		end
 		return
 	end
-	-- The bridge reaches the door behind the nose, on the left. It hangs on a round tower, and a passage leads from there to the building.
-	local door, root = nose - dir * 2.6 - side * 3.4, nose + dir * 6.5 - side * 7
+	local door, root = bridge(all[n], look.gatehouses)
 	if look.gatehouses then
 		-- At Dubai a house of green glass stands at each gate, with the number on its roof. It is on legs, since the road along the building goes under it.
-		root = nose + dir * 8.4 - side * 5
 		box(Vector3.new(9.6, 4.2, 6), 9.6, -3.4, 4.5, look.gate, "Windows")
 		for _, x in { -4.4, 4.4 } do
 			for _, z in { -2.6, 2.6 } do
@@ -302,8 +397,9 @@ local function siteOf(place, model: Model?, keep: ((Vector3, number) -> boolean)
 		return site.own.taken(site, p, across) or keep ~= nil and keep(p, across)
 	end
 	--- A building with a flat roof and walls of glass, from its outline on the map.
-	function site.extrude(v: { number }, tall: number, roof: Color3)
-		local to, triangles = site.group("Terminals"), Kit.triangles(outline(place, v, 1))
+	--- off: how far a corner may lie beside the line between its neighbours, in studs, before it counts.
+	function site.extrude(v: { number }, tall: number, roof: Color3, off: number?)
+		local to, triangles = site.group("Terminals"), Kit.triangles(outline(place, v, off or 1))
 		Kit.solid(to, triangles, 0, 2.2, { color = WALL, name = "Terminal", shadow = true })
 		Kit.solid(to, triangles, 2.2, tall - 3, { color = GLASS, material = Enum.Material.Glass, shine = 0.05, name = "Windows", shadow = true })
 		Kit.solid(to, triangles, tall - 0.8, 0.8, { color = roof, name = "Terminal", shadow = true })
@@ -340,27 +436,20 @@ function AirportModel.build(place, keep: ((Vector3, number) -> boolean)?): Model
 	rt.breathe()
 
 	-- Taxiways in one plain colour, since the pieces overlap: with a pattern on them they would flicker.
-	local taxiways, ways = site.group("Taxiways"), {}
-	for n, e in g.edges do
+	local folder, ways = site.group("Taxiways"), {}
+	for n, e in taxiways(place, look.joined) do
 		if n % 40 == 0 then
 			rt.breathe()
 		end
-		local p = { AirportModel.flat(place, g.nodes[e.a + 1][1], g.nodes[e.a + 1][2]) }
-		for i = 1, #e.pts, 2 do
-			table.insert(p, AirportModel.flat(place, e.pts[i], e.pts[i + 1]))
-		end
-		table.insert(p, AirportModel.flat(place, g.nodes[e.b + 1][1], g.nodes[e.b + 1][2]))
-		if e.runway then
-			continue
-		end
+		local p = e.p
 		table.insert(ways, p)
 		if e.name ~= "" and look.shoulder then
-			Kit.line(taxiways, Kit.thin(p, 1.5), 18.5, ON.shoulder, 0.3, { color = look.shoulder, name = "Shoulder" })
+			Kit.line(folder, Kit.thin(p, 1.5), 18.5, ON.shoulder, 0.3, { color = look.shoulder, name = "Shoulder" })
 		end
-		Kit.line(taxiways, Kit.thin(p, 0.9), 11.5, ON.taxi, 0.24, { color = look.taxi, name = e.name })
+		Kit.line(folder, Kit.thin(p, 0.9), 11.5, ON.taxi, 0.24, { color = look.taxi, name = e.name })
 		p = Kit.thin(p, 0.4)
 		if not e.closed then
-			Kit.line(taxiways, p, 0.42, ON.line, 0.08, { color = YELLOW, name = "Centreline" })
+			Kit.line(folder, p, 0.42, ON.line, 0.08, { color = YELLOW, name = "Centreline" })
 		end
 		-- At night: blue lights along both edges, or green ones down the middle.
 		for i = 2, #p do
@@ -407,6 +496,19 @@ function AirportModel.build(place, keep: ((Vector3, number) -> boolean)?): Model
 		return best, off
 	end
 	local last
+	local all = lines(place)
+	--- Would the bridge from this wall cross the place of another aircraft?
+	local function crosses(n: number, wall: Vector2): boolean
+		local door, root = bridge(all[n], look.gatehouses)
+		for _, v in { { wall, root }, { root, door } } do
+			for k = 0, 8 do
+				if taken(all, v[1]:Lerp(v[2], k / 8), 3, n) then
+					return true
+				end
+			end
+		end
+		return false
+	end
 	for n, s in g.stands do
 		if n % 8 == 0 then
 			rt.breathe()
@@ -417,11 +519,13 @@ function AirportModel.build(place, keep: ((Vector3, number) -> boolean)?): Model
 			local q, off = near(nose)
 			wall = if off < 45 then q else nil
 		end
-		stand(site, s, site.group("Stands"), wall, n)
+		stand(site, s, site.group("Stands"), if wall and crosses(n, wall) then nil else wall, n, all)
 		-- Light masts between every other pair of stands.
 		if n % 2 == 0 and last and (last - nose).Magnitude < 60 then
-			local lane = AirportModel.flat(place, g.nodes[s.node + 1][1], g.nodes[s.node + 1][2])
-			Scenery.mast(site.group("Stands"), (last + nose) / 2 + (nose - lane).Unit * 5, 17)
+			local p = (last + nose) / 2 + all[n].dir * 5
+			if not taken(all, p, 4) then
+				Scenery.mast(site.group("Stands"), p, 17)
+			end
 		end
 		last = nose
 	end
@@ -474,7 +578,7 @@ function AirportModel.light(model: Instance, lamps: number, windows: Color3?)
 				p.Color = windows or p:GetAttribute("Day") or GLASS
 			elseif p.Name == "Glow" then
 				p.Material = if lamps > 1 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-				p.Color = if lamps > 1 then Color3.fromRGB(255, 240, 206) else Color3.fromRGB(196, 200, 200)
+				p.Color = if lamps > 1 then p:GetAttribute("Night") or Color3.fromRGB(255, 240, 206) else p:GetAttribute("Day") or Color3.fromRGB(196, 200, 200)
 			end
 		end
 	end

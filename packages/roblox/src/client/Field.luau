@@ -63,9 +63,8 @@ function Field:reset(game)
 		for _, r in game.sim:get_allRunways() do
 			table.insert(boxes, game.place.rules.views[r])
 		end
-		local d = game.data.departures
-		if d then
-			table.insert(boxes, game.place.rules.views[d.runway])
+		for _, r in sim.takeOffRunways(game.data) do
+			table.insert(boxes, game.place.rules.views[r])
 		end
 	elseif game.data.view then
 		boxes = { game.data.view }

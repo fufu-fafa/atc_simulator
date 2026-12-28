@@ -9,12 +9,12 @@ import { bearing, distance, move, norm360, turn } from './geo';
 import { check, established, onGround } from './rules';
 import type { Flight, Shift } from './shift';
 import { centre, stormAt, strength } from './storm';
-import { allRunways, closesAt, runwaysAt, tooBigFor, windOf } from './traffic';
+import { allRunways, closesAt, runwaysAt, takeOffRunways, tooBigFor, windOf } from './traffic';
 
 /** MARGIN: extra miles kept between planned paths. TOWER_NM: when to hand over to Tower. REPLY: seconds a crew usually takes to act. EVERY: seconds between two places of a path. MOVING_FT: height wanted between two aircraft while one of them climbs or descends, since a crew may act a few seconds earlier or later. */
 const MARGIN = 0.7, TOWER_NM = 8, REPLY = 4, EVERY = 2, MOVING_FT = 1150;
-/** HANDOFF_S: a departure's path goes on this long after it could be handed to Control, which refuses it while a conflict warning involves it. CLASH_S: between two landings at the two ends of one runway. LONGEST_S: no plan is flown further ahead. AGAIN_S, REVIEW_S: how often a plan that did not work out is tried again, and how often one that did is looked at. */
-const HANDOFF_S = 75, CLASH_S = 80, LONGEST_S = 2700, AGAIN_S = 10, REVIEW_S = 4;
+/** HANDOFF_S: a departure's path goes on this long after it could be handed to Control, which refuses it while a conflict warning involves it. CLASH_S: between two landings at the two ends of one runway. LONGEST_S: no plan is flown further ahead. AGAIN_S, REVIEW_S: how often a plan that did not work out is tried again, and how often one that did is looked at. ROOM_S: for how long nobody is cleared for a runway that someone on the ground needs clear. */
+const HANDOFF_S = 75, CLASH_S = 80, LONGEST_S = 2700, AGAIN_S = 10, REVIEW_S = 4, ROOM_S = 60;
 type Fix = [number, number];
 /** What an aircraft will be told, and when. Copies can be flown ahead. */
 interface Script { next(a: Aircraft, t: number): Instruction[]; copy(): Script }
@@ -59,9 +59,11 @@ export class AutoRadar {
     const { airport, data } = s, arrivals = airport.arrivals!, home = { x: 0, y: 0 };
     this.entries = arrivals.entries.filter(e => data.entries[e.id]).map(e => ({ ...move(home, bearing(home, airport.beacons[e.beacon]), e.rangeNm), altitudeFt: e.altitudeFt }));
     // Gaps to leave between landings, widest first: on a runway with take-offs between its landings, room for one; on one linked to a take-off runway, room for those.
-    const d = data.departures, outs = d ? new Set([d.runway, ...Object.values(d.byAirline ?? {}), ...data.change ? [data.change.departures] : []]) : new Set<string>(), links = new Map<string, number>(), fog = data.fog ? data.fog.finalNm + 0.3 : 0;
+    const outs = new Set(takeOffRunways(data)), links = new Map<string, number>(), fog = data.fog ? data.fog.finalNm + 0.3 : 0;
     for (const r of outs) { const l = arrivals.departures.linked[r]; if (l) links.set(l.runway, l.nm); }
-    const wide = (k: number) => (r: string) => Math.max(fog, outs.has(r) ? [8, 7, 0][k] : links.has(r) && k < 2 ? links.get(r)! + [1.5, 0.3][k] : 0); this.gaps = d ? [0, 1, 2].map(wide) : [() => fog];
+    // Where the landings face the take-offs, one can only get away in a long gap.
+    const headOn = arrivals.departures.headOnNm ?? 0, facing = new Set(headOn && !data.change ? data.runways.filter(r => [...outs].some(o => Math.abs(turn(airport.ends[o].course, airport.ends[r].course)) > 90)) : []);
+    const wide = (k: number) => (r: string) => Math.max(fog, facing.has(r) ? [headOn + 5, headOn + 3, 0][k] : 0, outs.has(r) ? [8, 7, 0][k] : links.has(r) && k < 2 ? links.get(r)! + [1.5, 0.3][k] : 0); this.gaps = outs.size ? [0, 1, 2].map(wide) : [() => fog];
   }
   private get now() { return Math.round(this.s.time); }
   /** May it still be sent somewhere else? */
@@ -73,7 +75,8 @@ export class AutoRadar {
     const { s } = this, t = this.now;
     for (const f of [...s.flights]) {
       const a = f.a, id = a.callsign, p = this.plans.get(id); if (!p || onGround(a) || f.gone || f.queue.length || f.tower || a.phase === 'flare') continue;
-      const list = p.script.next(a, t); if (list.length) this.say(id, list);
+      const list = p.script.next(a, t); if (list.some(i => 'approach' in i && s.keepClear(i.approach))) { p.solved = false; p.tried = -Infinity; continue; } // someone has to get away first: another way, which takes longer
+      if (list.length) this.say(id, list);
       else if (f.exit) { if (f.asked && !s.notReady(f)) this.say(id, [{ control: true }]); }
       else if (established(a) && s.frame(f).along < TOWER_NM) this.say(id, [{ tower: true }]);
     }
@@ -132,7 +135,7 @@ export class AutoRadar {
         if ('altitude' in i) { if (i.altitude < a.altitude && airport.terrain.some(v => i.altitude < v.minimumFt && [0, 30, 60, 90].some(q => distance(move(a.pos, a.track, a.groundSpeed / 3600 * q), v) < v.radiusNm + 0.5))) return null; a.cleared.altitude = i.altitude; }
         if ('speed' in i) a.cleared.speed = i.speed;
         if ('direct' in i) { const b = airport.beacons[i.direct]; a.cleared.direct = { name: b.name, x: b.x, y: b.y }; }
-        if ('approach' in i) { if (!runwaysAt(data, t - 3).includes(i.approach) || !runwaysAt(data, t + 3).includes(i.approach)) return null; if (airport.arrivals!.approaches[i.approach].kind !== 'visual') a.cleared.approach = i.approach; else if (clearVisual({ ...copyAircraft(a), altitude: a.altitude + 300 }, airport, i.approach, data.visibilityNm) || clearVisual(a, airport, i.approach, data.visibilityNm)) return null; } // 300 ft spare, so that the crew will not refuse
+        if ('approach' in i) { if (t < at + ROOM_S && this.s.keepClear(i.approach)) return null; if (!runwaysAt(data, t - 3).includes(i.approach) || !runwaysAt(data, t + 3).includes(i.approach)) return null; if (airport.arrivals!.approaches[i.approach].kind !== 'visual') a.cleared.approach = i.approach; else if (clearVisual({ ...copyAircraft(a), altitude: a.altitude + 300 }, airport, i.approach, data.visibilityNm) || clearVisual(a, airport, i.approach, data.visibilityNm)) return null; } // 300 ft spare, so that the crew will not refuse
       }
       const events = stepAircraft(a, airport, windOf(data, t), 1, realistic);
       if (t % EVERY === 0) {
@@ -207,12 +210,13 @@ export class AutoRadar {
   /** The same where traffic comes from every side: straight in from far out, or first along the runway on the side it comes from, or on the other one, high enough to pass over whoever flies low there. */
   private anySide(a: Aircraft, runway: string, { fast, level, every }: Shape): Step[][] {
     const { airport, realistic } = this.s, out: Step[][] = [], end: RunwayEnd = airport.ends[runway], f = approachFrame(end, a.pos), near = f.lateral >= 0 ? 1 : -1, far = realistic ? 23 : 32, first: Action[] = [{ altitude: level }, { speed: fast }];
-    // Of the two finals, the one with the nearer threshold is flown at 2,000 ft until the glide path, and the other one at 3,000.
-    const upper = airport.arrivals!.close!.some(c => c[1] === runway), low: Action[] = [{ altitude: upper ? 3000 : 2000 }, { speed: Math.min(210, fast) }];
+    // Of two finals side by side, the one with the nearer threshold, or the southern one, is flown at 2,000 ft until the glide path, and the other one at 3,000.
+    const upper = airport.arrivals!.close!.some(c => c[1] === runway) || airport.arrivals!.independent.some(p => p[0] === runway), low: Action[] = [{ altitude: upper ? 3000 : 2000 }, { speed: Math.min(210, fast) }];
     for (const s of every > 1 ? [near, -near] : [near]) for (const wide of [0, 4, 8, 12]) for (const d of range((upper ? 17 : 14) - (wide ? 2 : 0), far, (wide ? 3 : 1.5) * every)) { // the other side only when the near one is full
       const over = s !== near || f.along < 0 && Math.abs(f.lateral) < 8 + wide, beside = s * Math.min(4.5, Math.max(1.5, Math.abs(f.lateral))); // it has to get to that side first, beyond the far end of the runway
       if (f.along > d - 1 && s === near && Math.abs(f.lateral) < 12) { if (!wide && f.along > d + 2) out.push([{ do: [{ vectorTo: [d, beside] }, ...first] }, { when: { near: [d, s * 3], within: 13 }, do: low }, { when: { near: [d, beside], within: 1.5 }, do: [{ intercept: 30 }] }]); continue; }
-      if (f.along > d) continue; const side = s * (over ? 8 : 4.5) + s * wide, turnIn: Step[] = over || wide ? [{ when: { alongAbove: d - 2 }, do: [{ base: true }, ...low] }, { when: s > 0 ? { lateralBelow: 5 } : { lateralAbove: -5 }, do: [{ intercept: 30 }] }] : [{ when: { near: [d, side], within: 11 }, do: low }, { when: { near: [d, side], within: 1.5 }, do: [{ intercept: 30 }] }];
+      if (f.along > d && (s !== near || wide || Math.abs(f.lateral) < 12)) continue; // from far to one side it can fly straight to where it turns on
+      const side = s * (over ? 8 : 4.5) + s * wide, turnIn: Step[] = over || wide ? [{ when: { alongAbove: d - 2 }, do: [{ base: true }, ...low] }, { when: s > 0 ? { lateralBelow: 5 } : { lateralAbove: -5 }, do: [{ intercept: 30 }] }] : [{ when: { near: [d, side], within: 11 }, do: low }, { when: { near: [d, side], within: 1.5 }, do: [{ intercept: 30 }] }];
       const outbound: Action[] = [{ vectorTo: [d, side] }, { altitude: over ? 5000 : level }, { speed: Math.min(over ? 220 : fast, fast) }];
       if (over && f.along < -5) out.push([{ do: [{ vectorTo: [-4, s * 8] }, { altitude: Math.max(level, 7000) }, { speed: fast }] }, { when: { near: [-4, s * 8], within: 2.5 }, do: outbound }, ...turnIn]); else if (!over || s === near) out.push([{ do: outbound }, ...turnIn]);
     } return out;

@@ -1,6 +1,6 @@
 --!nocheck
 -- What stands around the runways: the town, its roads and rails, water, fields and trees, as they are on the map of the real place. The list of it
--- all is made by tools/build-scenery.mjs; the terminals and other landmarks are in Jakarta.luau and Dubai.luau.
+-- all is made by tools/build-scenery.mjs; the terminals and other landmarks are in Jakarta.luau, Dubai.luau and LosAngeles.luau.
 -- `site` is what AirportModel.luau works with: the place, its scenery, the folders of the model, and `flat`, which turns metres on the map into studs.
 
 local Kit = require(script.Parent.Kit)
@@ -11,7 +11,7 @@ local Scenery = {}
 
 local rgb = Color3.fromRGB
 --- Heights of what lies flat outside the taxiways, one above the other. The airfield itself is at 0.
-Scenery.ON = { land = -0.6, fields = -0.35, airfield = 0, paving = 0.17, green = 0.05, islands = 0.06, fairways = 0.1, parking = 0.13, water = 0.15, isle = 0.22, road = 0.22 }
+Scenery.ON = { land = -0.6, fields = -0.35, airfield = 0, paving = 0.17, green = 0.05, beach = 0.1, islands = 0.06, fairways = 0.1, parking = 0.13, water = 0.15, isle = 0.22, road = 0.22 }
 local ON = Scenery.ON
 local GLASS = Kit.GLASS
 local PAINTS = { rgb(232, 234, 236), rgb(236, 236, 232), rgb(44, 48, 54), rgb(150, 30, 34), rgb(46, 84, 140), rgb(160, 164, 168), rgb(196, 198, 200), rgb(92, 96, 102) }
@@ -34,7 +34,7 @@ local function stand(site, v, i: number): (CFrame, number, number)
 end
 
 --- What the ground is made of where it is not the soil of the place.
-local MATERIALS = { Apron = Enum.Material.Concrete, ["Car park"] = Enum.Material.Asphalt, Water = Enum.Material.SmoothPlastic, Park = Enum.Material.Grass, Fairway = Enum.Material.Grass }
+local MATERIALS = { Apron = Enum.Material.Concrete, ["Car park"] = Enum.Material.Asphalt, Water = Enum.Material.SmoothPlastic, Park = Enum.Material.Grass, Fairway = Enum.Material.Grass, Beach = Enum.Material.Sand }
 --- The ground: land as far as one sees, the sea, and everything flat that has another colour.
 function Scenery.land(site)
 	local look, data, to = site.look, site.data, site.group("Land")
@@ -64,6 +64,9 @@ function Scenery.land(site)
 	flat(pads.islands, ON.islands, look.islands, 0.3, 0, "Island")
 	flat(pads.green, ON.green, { look.green }, 1, 0, "Park")
 	flat(pads.fairways, ON.fairways, { look.fairway }, 0.4, 0, "Fairway")
+	flat(pads.dunes or {}, ON.fields, { look.dunes }, 0.4, 0, "Dunes")
+	flat(pads.streets or {}, ON.fields + 0.1, { look.road:Lerp(look.land, 0.35) }, 0.4, 0, "Street")
+	flat(pads.beach or {}, ON.beach, { look.beach }, 0.4, 0, "Beach")
 	flat(pads.parking, ON.parking, { look.parking }, 1, 0, "Car park")
 	rt.breathe()
 	local wet = { color = look.water, shine = 0.12, name = "Water" }
@@ -75,11 +78,11 @@ function Scenery.land(site)
 	for _, q in data.isles do
 		Kit.solid(to, Kit.triangles(Scenery.points(site, q)), ON.isle - 0.9, 0.9, { color = look.land, name = "Island" })
 	end
-	-- Mountains on the horizon: the direction in degrees, how high and how wide.
+	-- Mountains on the horizon: the direction in degrees, how high and how wide, and how much further away than the others. Those are paler.
 	for _, v in look.mountains or {} do
 		local turn = math.rad(v[1])
-		local at = CFrame.lookAt(Vector3.new(math.sin(turn), 0, -math.cos(turn)) * 4950 + Vector3.new(0, ON.land, 0), Vector3.new(0, ON.land, 0))
-		Kit.gable(to, v[3], v[2], 40, at, { color = Color3.fromRGB(104, 126, 136), name = "Mountain" })
+		local at = CFrame.lookAt(Vector3.new(math.sin(turn), 0, -math.cos(turn)) * (4950 + (v[4] or 0)) + Vector3.new(0, ON.land, 0), Vector3.new(0, ON.land, 0))
+		Kit.gable(to, v[3], v[2], 40, at, { color = if v[4] then Color3.fromRGB(134, 152, 162) else Color3.fromRGB(104, 126, 136), name = "Mountain" })
 	end
 	-- Beyond the edge of the land, where the real coast is further away than the land reaches.
 	for _, d in look.beyond or {} do
@@ -131,11 +134,44 @@ local function open(site, p: { Vector2 }, f: ({ Vector2 }) -> ())
 	end
 end
 
+--- A road on pillars, with a low wall on each side. down: at its first end (1), its last end (2) or at both (3) it comes down to the ground.
+local function raised(site, p: { Vector2 }, r)
+	local to, look, up, wide = site.group("Roads"), site.look, r.up * S, r.w * S
+	local wall = { color = Color3.fromRGB(196, 193, 184), name = "Bridge" }
+	Kit.line(to, p, wide + 0.9, up + 0.25, 1, { color = wall.color, name = "Bridge", shadow = true })
+	Kit.line(to, p, wide, up + 0.3, 0.4, { color = look.road, name = "Road" })
+	for i = 2, #p do
+		local long = (p[i] - p[i - 1]).Magnitude
+		for d = 6, long, 14 do
+			local q = p[i - 1]:Lerp(p[i], d / long)
+			if q.Magnitude < 900 then
+				Kit.post(to, 1.4, up, Vector3.new(q.X, -0.4, q.Y), wall)
+			end
+		end
+	end
+	for _, last in { false, true } do
+		if r.down == 3 or r.down == (if last then 2 else 1) then
+			local a, b = p[if last then #p else 1], p[if last then #p - 1 else 2]
+			local out = (a - b).Unit
+			local side = Vector2.new(-out.Y, out.X) * wide / 2
+			local function at(q: Vector2, high: number): Vector3
+				return Vector3.new(q.X, high, q.Y)
+			end
+			local foot = a + out * up * 9
+			Kit.panel(to, at(a - side, up + 0.3), at(foot - side, ON.road), at(foot + side, ON.road), at(a + side, up + 0.3), 0.9, { color = look.road, name = "Road" }, 0.3)
+		end
+	end
+end
+
 --- Roads, what drives on them, the fence, and at night the lamps along the big ones.
 function Scenery.roads(site)
 	local look, data, to = site.look, site.data, site.group("Roads")
 	for n, r in data.roads do
 		local p = Scenery.points(site, r.p)
+		if r.up then
+			raised(site, p, r)
+			continue
+		end
 		open(site, p, function(run)
 			Kit.line(to, Kit.thin(run, 0.05), r.w * S, ON.road, 0.5, { color = look.road, name = "Road" })
 		end)
@@ -151,18 +187,26 @@ function Scenery.roads(site)
 			rt.breathe()
 		end
 	end
-	local function cars(list, seed: number)
-		for i = 1, #list, 3 do
+	--- each: how many numbers there are for each car. up: how high it stands, or else the last of its numbers says so, in metres.
+	local function cars(list, seed: number, each: number, up: number?)
+		for i = 1, #list, each do
 			local p, long = site.flat(list[i], list[i + 1]), 2.3 + dice(i, seed) * 0.5
 			if site.taken(Vector3.new(p.X, 0, p.Y), 2) then
 				continue
 			end
-			local tall = if dice(i, seed + 4) > 0.9 then 1.5 else 0.75
-			Kit.box(to, Vector3.new(0.98, tall, if tall > 1 then long + 2.4 else long), CFrame.new(p.X, ON.road + tall / 2 + 0.1, p.Y) * CFrame.Angles(0, -math.rad(list[i + 2]), 0), { color = pick(PAINTS, i, seed), name = "Car" })
+			local tall = if dice(i, seed + 4) > 0.9 and up then 1.5 else 0.75
+			Kit.box(to, Vector3.new(0.98, tall, if tall > 1 then long + 2.4 else long), CFrame.new(p.X, (up or list[i + 3] * S + 0.3) + tall / 2 + 0.1, p.Y) * CFrame.Angles(0, -math.rad(list[i + 2]), 0), { color = pick(PAINTS, i, seed), name = "Car" })
 		end
 	end
-	cars(data.cars, 1)
-	cars(data.driving, 2)
+	cars(data.cars, 1, 3, ON.road)
+	cars(data.driving, 2, 3, ON.road)
+	for _, r in data.roads do
+		if r.up then
+			cars(data.above or {}, 3, 3, r.up * S)
+			break
+		end
+	end
+	cars(data.roofs or {}, 4, 4)
 	for _, line in data.fence do
 		local p = Scenery.points(site, line)
 		for i = 2, #p do
@@ -237,6 +281,7 @@ function MAKE.tank(to, look, at, wide, tall, long, id)
 end
 function MAKE.deck(to, look, at, wide, tall, long, id)
 	Kit.box(to, Vector3.new(wide, tall + 0.6, long), at + Vector3.new(0, tall / 2 - 0.3, 0), { color = rgb(196, 194, 188), shadow = true, name = "Building" })
+	Kit.box(to, Vector3.new(wide - 0.8, 0.3, long - 0.8), at + Vector3.new(0, tall + 0.15, 0), { color = rgb(138, 138, 136), name = "Building" }) -- cars stand on the roof too
 	local rows = math.max(2, math.floor(tall / 1.7))
 	for k = 0, rows - 1 do
 		Kit.box(to, Vector3.new(wide + 0.1, tall / rows * 0.45, long + 0.1), at + Vector3.new(0, tall / rows * (k + 0.62), 0), { color = rgb(62, 64, 66), name = "Building" })

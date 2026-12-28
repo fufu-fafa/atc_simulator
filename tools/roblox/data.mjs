@@ -48,6 +48,6 @@ export function airportData(root, id, folder, sub) {
   ];
 }
 export function fleetData(root) {
-  const types = ['a320', 'a333', 'a359', 'a388', 'at76', 'b738', 'b77w'], fleet = Object.fromEntries(types.map(t => { const { source: _, ...perf } = read(root, `aircraft/${t}.json`); return [t.toUpperCase(), perf]; }));
+  const types = ['a21n', 'a320', 'a333', 'a359', 'a388', 'at76', 'b738', 'b748', 'b752', 'b77w', 'b789', 'e75l'], fleet = Object.fromEntries(types.map(t => { const { source: _, ...perf } = read(root, `aircraft/${t}.json`); return [t.toUpperCase(), perf]; }));
   return [['fleet', module('data/aircraft', { fleet, airlines: read(root, 'aircraft/airlines.json') })]];
 }

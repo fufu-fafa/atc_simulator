@@ -154,12 +154,16 @@ export class Shift extends Session<Instruction> {
   landingsFor(runway: string) { const { linked, sameNm } = this.airport.arrivals!.departures, link = linked[runway], fog = this.data.fog?.takeOffNm ?? 0; return [{ runway, nm: Math.max(sameNm, fog) }, ...link ? [{ runway: link.runway, nm: Math.max(link.nm, fog) }] : []]; }
   /** A landing still on this runway. */
   private onRunway(runway: string) { return this.flights.find(f => f.touchdown !== null && f.touchdown > -Infinity && sameStrip(this.airport, f.a.cleared.approach, runway) && this.time - f.touchdown < this.runwaySeconds); }
-  /** A landing the other way, close enough to meet a take-off from this runway head on: cleared for its approach, or after a change on its way to a new runway. */
-  protected against(runway: string): { f: Flight; runway: string } | null {
+  /** A landing the other way, close enough to meet a take-off from this runway head on: cleared for its approach, or after a change on its way to a new runway. cleared: only the first of these. */
+  protected against(runway: string, cleared = false): { f: Flight; runway: string } | null {
     const { course } = this.airport.ends[runway], own = this.airport.arrivals!.departures.headOnNm;
-    for (const f of this.flights) { const rw = f.a.cleared.approach ?? f.a.missed?.runway ?? (this.data.change?.runways.includes(f.runway) && this.runways.includes(f.runway) ? f.runway : null); if (f.exit || f.touchdown !== null || onGround(f.a) || !rw || Math.abs(turn(this.airport.ends[rw].course, course)) < 90) continue; if (own === undefined && established(f.a) || f.a.missed || distance(f.a.pos, this.airport.ends[rw].threshold) < (own ?? AGAINST_NM)) return { f, runway: rw }; }
+    for (const f of this.flights) { const rw = f.a.cleared.approach ?? f.a.missed?.runway ?? (!cleared && this.data.change?.runways.includes(f.runway) && this.runways.includes(f.runway) ? f.runway : null); if (f.exit || f.touchdown !== null || onGround(f.a) || !rw || Math.abs(turn(this.airport.ends[rw].course, course)) < 90) continue; if (own === undefined && established(f.a) || f.a.missed || distance(f.a.pos, this.airport.ends[rw].threshold) < (own ?? AGAINST_NM)) return { f, runway: rw }; }
     return null;
   }
+  /** Someone who can only leave the ground once nobody is on their way in to this runway: see the crew's own shift. */
+  keepClear(_runway: string): string | null { return null; }
+  /** How close a landing the other way may be when a take-off begins. */
+  get headOnNm() { return this.airport.arrivals!.departures.headOnNm ?? AGAINST_NM; }
   /** An arrival for this runway that is, or within this many seconds could be, closer to it than a take-off allows. Those not yet on final count by straight-line distance, which is never more than they still have to fly. */
   landingWithin(runway: string, seconds: number): Flight | null {
     const nm = this.landingsFor(runway)[0].nm, end = this.airport.ends[runway];

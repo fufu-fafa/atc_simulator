@@ -1,0 +1,125 @@
+{
+  "1": {
+    "waiting": 2,
+    "landing": 2,
+    "departures": {
+      "runway": "25R",
+      "byAirline": {
+        "SWA": "24L",
+        "JBU": "24L",
+        "DAL": "24L"
+      },
+      "perHour": 12,
+      "flights": 8,
+      "exits": {
+        "west": 3,
+        "north": 2,
+        "northeast": 2,
+        "east": 4,
+        "southwest": 1
+      }
+    },
+    "brief": [
+      "Eight landings on 25L, two of them on final already, and eight departures. Turn each arrival onto final, then send it to Tower.",
+      "A take-off from 25R waits while a landing on 25L is inside 2 NM, and every landing crosses 25R afterwards. Nobody lands beside 24L.",
+      "Southwest, JetBlue and Delta leave from 24L, everyone else from 25R. Arrivals ask you where to cross 25R: J, L or Q."
+    ]
+  },
+  "2": {
+    "waiting": 2,
+    "landing": 3,
+    "departures": {
+      "runway": "25R",
+      "byAirline": {
+        "SWA": "24L",
+        "JBU": "24L",
+        "DAL": "24L"
+      },
+      "perHour": 15,
+      "flights": 10,
+      "exits": {
+        "west": 3,
+        "north": 2,
+        "northeast": 2,
+        "east": 4,
+        "southwest": 1
+      }
+    },
+    "brief": [
+      "Two finals, a mile apart. Bring traffic from the north and the ocean to 24R at 4,000 ft, traffic from the east and south to 25L at 3,000.",
+      "Landings on 24R and 25L, take-offs from 24L and 25R right beside them. The two sides never wait for each other, so look at both in turn.",
+      "Arrivals come in on both sides of the terminals. Departures run east along E and B, so lead the arrivals along D and C where you can."
+    ]
+  },
+  "3": {
+    "waiting": 3,
+    "landing": 3,
+    "departures": {
+      "runway": "25R",
+      "byAirline": {
+        "SWA": "24L",
+        "JBU": "24L",
+        "DAL": "24L"
+      },
+      "perHour": 18,
+      "flights": 12,
+      "exits": {
+        "west": 3,
+        "north": 2,
+        "northeast": 2,
+        "east": 4,
+        "southwest": 1
+      }
+    },
+    "brief": [
+      "Nineteen arrivals, two A380s among them. A smaller jet needs 5 NM behind a heavy and 7 behind an A380: send it to the other final.",
+      "Twelve take-offs, some of them heavy. Whoever comes next on that runway waits two minutes, so let arrivals cross meanwhile.",
+      "The long-haul flights park at Tom Bradley, between the two sides. K and L lead north past its gates, P leads back south."
+    ]
+  },
+  "4": {
+    "waiting": 3,
+    "landing": 2,
+    "brief": [
+      "Twelve landings on 25L, and ten departures right beside them. Leave about 4 NM between landings, and 5 behind a heavy, so that they can go.",
+      "Ten departures go from 25R while twelve aircraft land on 25L, 240 m beside it, and cross 25R afterwards. Line the next one up in good time.",
+      "Have the next departure ready at 25R whenever a gap comes. In the alleys between the southern terminals only one aircraft fits at a time."
+    ]
+  },
+  "5": {
+    "waiting": 3,
+    "landing": 2,
+    "brief": [
+      "Morning fog. Leave 6 NM between landings on each final, and 7 behind the A380, or the next one has to go around.",
+      "In fog a landing reports its runway clear only after more than two minutes, and a take-off waits while one beside it is inside 4 NM.",
+      "The A380, Southwest, JetBlue and Delta leave from 24L, everyone else from 25R. The A380 needs E6 or E7: from E8 the runway is too short."
+    ]
+  },
+  "6": {
+    "waiting": 2,
+    "landing": 2,
+    "brief": [
+      "At night the noise stays over the sea: landings come in from the ocean, on 06R. Leave 15 NM now and then, so that departures get away.",
+      "Take-offs from 25R fly out towards the landings on 06R. One may go only while the next landing is at least 10 NM out.",
+      "Nobody crosses a runway tonight. Landings on 06R end beside Terminals 1 to 3, and departures start at the east end of 25R."
+    ]
+  },
+  "7": {
+    "waiting": 2,
+    "landing": 3,
+    "brief": [
+      "The desert wind turns the airport round after 25 minutes. From then on arrivals land from the ocean side, on 06L and 07R.",
+      "After the change take-offs are from 06R and 07L. Old landings and new take-offs must never meet, so wait until the runway is really free.",
+      "Departures that push back shortly before the change already go to 06R and 07L, at the other end. After it, B and E run west."
+    ]
+  },
+  "8": {
+    "waiting": 4,
+    "landing": 4,
+    "brief": [
+      "Thirty-five arrivals on two finals while twenty-eight departures climb out below them. Tell each other what you need.",
+      "All four runways at once: 24R and 25L land, 24L and 25R take off, and every landing crosses the take-off runway of its side.",
+      "Up to twelve aircraft taxi at the same time. Give each arrival its route as soon as it asks, and keep the alleys moving."
+    ]
+  }
+}

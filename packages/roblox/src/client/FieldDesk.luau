@@ -12,7 +12,8 @@ local Field = require(script.Parent.Field)
 local Radio = require(script.Parent.RadioLog)
 
 local C = Ui.C
-local SIDE, ROW = 456, 50
+--- ROW, LOW: how high the line of a runway under the map is, and that of one where nobody lands: it needs no scale for its final.
+local SIDE, ROW, LOW = 456, 50, 30
 -- Seconds of a frame that finding the next taxiways may take. On a phone, a junction with many ways on needs several frames.
 local THINK_S = 0.004
 local STAGE = { final = "On final", landing = "Landed", ["taxi in"] = "Taxiing to the gate", crossing = "Crossing", around = "Going around", ["taxi out"] = "Taxiing to the runway", holding = "Waiting for you", stand = "At the gate", push = "Pushing back", ["lining up"] = "Lining up", ["lined up"] = "On the runway", rolling = "Taking off", airborne = "In the air" }
@@ -82,7 +83,7 @@ function FieldDesk:load()
 		return
 	end
 	local t = g.sim
-	self.rows = nil
+	self.high = nil
 	self:rooms()
 	local lands, leaves = {}, {}
 	for _, s in g.data.arrivals do
@@ -95,10 +96,10 @@ function FieldDesk:load()
 			table.insert(leaves, s.runway)
 		end
 	end
-	local linked, over = g.place.airport.arrivals.departures.linked, nil
+	local linked, over = g.place.airport.arrivals.departures.linked, {}
 	for _, r in leaves do
 		if linked[r] and table.find(lands, linked[r].runway) and g.place.rules.crossings[linked[r].runway] then
-			over = over or r
+			table.insert(over, r)
 		end
 	end
 	local function has(...)
@@ -126,8 +127,8 @@ function FieldDesk:load()
 		}
 	else
 		bays = { { `Landing on {table.concat(lands, " and ")}`, function(f) return f.stage == "final" or f.stage == "around" end } }
-		if over then
-			table.insert(bays, { `Waiting to cross {over}`, function(f) return f.plan.arriving and f.stage == "holding" end })
+		if #over > 0 then
+			table.insert(bays, { `Waiting to cross {table.concat(over, " and ")}`, function(f) return f.plan.arriving and f.stage == "holding" end })
 		end
 		table.insert(bays, { `Take-off from {table.concat(leaves, " and ")}`, function(f) return not f.plan.arriving and off[f.stage] end })
 		table.insert(bays, { "Taxiing by themselves", function() return true end, true })
@@ -142,16 +143,30 @@ function FieldDesk:load()
 	end
 end
 
---- The map, and under it a line for each runway in use. A runway change adds and removes some.
+--- The lines under the map, one for each runway in use: its name, where its line begins, how high that is, and whether anyone lands there. The second
+--- result is how high they are together.
+function FieldDesk:lines()
+	local g, list, y = self.game, {}, 0
+	for _, r in g.sim:get_runways() do
+		local lands = false
+		for _, a in g.data.arrivals do
+			lands = lands or a.runway == r
+		end
+		table.insert(list, { name = r, top = y, high = if lands then ROW else LOW, lands = lands })
+		y += list[#list].high
+	end
+	return list, y
+end
+--- The map, and the lines under it. A runway change adds and removes some.
 function FieldDesk:rooms()
-	local n = #self.game.sim:get_runways()
-	if n == self.rows then
+	local _, high = self:lines()
+	if high == self.high then
 		return
 	end
-	self.rows = n
-	self.boardBox.Size = UDim2.fromOffset(self.W - SIDE, n * ROW)
-	self.boardBox.Position = UDim2.fromOffset(0, self.H - n * ROW)
-	self.map.Size = UDim2.fromOffset(self.W - SIDE, self.H - n * ROW)
+	self.high = high
+	self.boardBox.Size = UDim2.fromOffset(self.W - SIDE, high)
+	self.boardBox.Position = UDim2.fromOffset(0, self.H - high)
+	self.map.Size = UDim2.fromOffset(self.W - SIDE, self.H - high)
 end
 
 -- Putting a route together.
@@ -634,14 +649,12 @@ function FieldDesk:runways()
 	for _, s in g.data.departures do
 		table.insert(outs, s.runway)
 	end
-	for i, r in t:get_runways() do
-		local y, s, lands = (i - 1) * ROW + 29, t:board(r), false
-		for _, a in g.data.arrivals do
-			lands = lands or a.runway == r
-		end
+	for i, l in (self:lines()) do
+		local r, lands = l.name, l.lands
+		local y, s = l.top + (if lands then 29 else l.high / 2 + 4), t:board(r)
 		c:text(r, 12, y + (if lands then 5 else -2), C.ink, 16, "left", true)
 		if i > 1 then
-			c:line(0, y - 28.5, w, y - 28.5, C.line, 1)
+			c:line(0, l.top + 0.5, w, l.top + 0.5, C.line, 1)
 		end
 		c:text(`{if s.state == "closed" then "! " elseif s.state == "busy" then "■ " else ""}{s.text}`, L, if lands then y - 11 else y - 2, if s.state == "closed" then C.amber else C.ink, 14, "left", s.state ~= "open")
 		if lands then

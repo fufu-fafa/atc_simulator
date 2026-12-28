@@ -37,6 +37,10 @@ export const closesAt = (shift: ShiftData, runway: string) => shift.change && !s
 export const newTakeOffs = (c: RunwayChange) => [...new Set([c.departures, ...Object.values(c.byAirline ?? {})])];
 /** Every runway the shift has take-offs from, at one time or another. */
 export const takeOffRunways = (shift: ShiftData) => { const d = shift.departures; return d ? [...new Set([d.runway, ...Object.values(d.byAirline ?? {}), ...shift.change ? newTakeOffs(shift.change) : []])] : []; };
+/** The runways that take-offs use at this time. */
+export const takeOffsAt = (shift: ShiftData, t: number) => { const d = shift.departures, c = shift.change; return !d ? [] : c && t >= c.at ? newTakeOffs(c) : [...new Set([d.runway, ...Object.values(d.byAirline ?? {})])]; };
+/** The runway that this airline takes off from, before a change or after it. */
+export const takesOffFrom = (shift: ShiftData, airline: string, changed: boolean) => { const c = shift.change, d = shift.departures!; return changed && c ? c.byAirline?.[airline] ?? c.departures : d.byAirline?.[airline] ?? d.runway; };
 export interface Plan { at: number; callsign: string; spoken: string; type: string; runway: string }
 /** rangeNm: how far out it checks in, where that is not the entry's own distance. */
 export interface Arrival extends Plan { entry: string; altitudeFt: number; ias: number; rangeNm?: number }
@@ -79,7 +83,7 @@ export function makeDepartures(shift: ShiftData, arrivals: Arrival[], airlines: 
   const numbers = new Set(arrivals.map(a => Number(a.callsign.slice(3)))), out: Departure[] = [], must = placed(d.include, shift.mix, d.flights, rnd); let at = 20;
   for (let i = 0; i < d.flights; i++) {
     const kind = must.get(i) ?? pick(shift.mix.map(m => [m, m.weight])), airline = kind.airlines[Math.floor(rnd() * kind.airlines.length)]; let n; do n = 100 + Math.floor(rnd() * 899); while (numbers.has(n)); numbers.add(n);
-    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: shift.change && Math.round(at) >= shift.change.at - NEW_FROM_S ? shift.change.byAirline?.[airline] ?? shift.change.departures : d.byAirline?.[airline] ?? d.runway, exit: pick(Object.entries(d.exits)) });
+    out.push({ at: Math.round(at), callsign: `${airline}${n}`, spoken: `${airlines[airline]} ${n}`, type: kind.type, runway: takesOffFrom(shift, airline, !!shift.change && Math.round(at) >= shift.change.at - NEW_FROM_S), exit: pick(Object.entries(d.exits)) });
     at += 3600 / d.perHour * (0.65 + 0.7 * rnd());
   }
   return out;

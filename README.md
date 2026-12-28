@@ -23,7 +23,7 @@ For entertainment only, not for navigation.
 
 Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
 
-In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. Crews meet in a lobby first, a hall of the terminal. It uses the same simulation and data, for Jakarta and Dubai so far; see [its README](packages/roblox/README.md).
+In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. Crews meet in a lobby first, a hall of the terminal. It uses the same simulation and data; see [its README](packages/roblox/README.md).
 
 ## Tutorial
 
@@ -217,6 +217,7 @@ Los Angeles:
 | Take-offs from both sides at once, and the turn after them | FAA order JO 7110.65, 5-8-3, and the published departure routes | The FAA allows it where the runways are at least 2,500 ft apart and the courses part by 15° or more. The real ones part by about 33° towards the west and 15° towards the east, here always by 35° |
 | 10 NM before a take-off towards a landing, fog times and gaps, wind change, time allowances, heights of the entries | Game values | At 10 NM the two pass about 3 NM and 1,000 ft apart even if the player says nothing |
 | Taxiways, aprons, terminals, gates, holding points, coastline | © OpenStreetMap contributors | Open Database Licence, as for Jakarta. Where the map draws a junction as a plain cross, `build-ground.mjs` adds the curves that aircraft follow. Cargo ramps, hangars and remote stands are left out |
+| Surroundings, terminals, tower and skylines (Roblox version) | As for Jakarta | Most buildings have their real height on this map. The towers of Downtown and the mountains stand in their real direction, as large as they look from the tower. The LAX letters face the tower instead of the road |
 | Flights an hour, aircraft types and airlines | Game values | |
 | Which airline uses which terminal | Game values | Approximate |
 | Minimum altitudes over terrain | Simplified for the game | Four circles |

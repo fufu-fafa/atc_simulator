@@ -38,8 +38,10 @@ export function watcher(s: Ground, say: (callsign: string, list: GroundInstructi
     if (s.time % 3) return;
     for (const f of [...s.flights].sort((a, b) => Number(b.plan.arriving) - Number(a.plan.arriving) || a.since - b.since)) {
       if (!f.asks || f.want) continue; const id = f.a.callsign, push = f.asks === 'push'; if (!push && sent.has(id)) { say(id, [{ taxi: [] }]); continue; }
-      const drawn = s.shortest(f, []), way = drawn && s.route(f, drawn); if (!drawn || !way || push && s.rule(f, { push: drawn })) continue;
-      { const me = planned(f, way), far = s.time - f.since < (push ? PUSH_WAIT_S : EXIT_WAIT_S) ? AHEAD_S : push ? SOON_S : 0; if (s.flights.some(o => o !== f && o.mover && !o.reached && s.hasRoute(o) && me.some(m => (s.traffic.meet(m, going(o.mover!))?.seconds ?? Infinity) < far))) continue; }
+      let drawn = s.shortest(f, []), way = drawn && s.route(f, drawn); if (!drawn || !way || push && s.rule(f, { push: drawn })) continue; const far = s.time - f.since < (push ? PUSH_WAIT_S : EXIT_WAIT_S) ? AHEAD_S : push ? SOON_S : 0, long = way.path.length - way.s;
+      const meets = (w: typeof way, seconds: number) => { const me = planned(f, w!); return s.flights.some(o => o !== f && o.mover && !o.reached && s.hasRoute(o) && me.some(m => (s.traffic.meet(m, going(o.mover!))?.seconds ?? Infinity) < seconds)); };
+      // Someone comes the other way: go by one of the taxiways that have a usual direction, as the arrows on the map say, if that is not much longer.
+      if (meets(way, AHEAD_S)) { const round = Object.keys(s.airport.data.taxi.flow?.[f.plan.runway] ?? {}).map(by => s.shortest(f, [by])).find(d => { const w = d && s.route(f, d); return !!w && w.path.length - w.s < long * 1.5 && !(push && s.rule(f, { push: d! })) && !meets(w, AHEAD_S); }); if (round) drawn = round; else if (meets(way, far)) continue; }
       if (!say(id, [push ? { push: drawn } : { taxi: drawn }])) sent.add(id);
     }
   };

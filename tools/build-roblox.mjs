@@ -34,7 +34,7 @@ export function build() {
   add(`${sim}/lessons`, convert(project, `${root}/packages/app/src/lessons.ts`, from, MADE('packages/app/src/lessons.ts')));
   add(`${sim}/chips`, convert(project, `${root}/packages/app/src/chips.ts`, from, MADE('packages/app/src/chips.ts')));
   project.close();
-  for (const [name, text] of [...airportData(root, 'cgk', 'wiii', ''), ...airportData(root, 'dxb', 'omdb', 'dxb/'), ...fleetData(root)]) add(`ReplicatedStorage/ATC/Data/${name}`, text);
+  for (const [name, text] of [...airportData(root, 'cgk', 'wiii', ''), ...airportData(root, 'dxb', 'omdb', 'dxb/'), ...airportData(root, 'lax', 'klax', 'lax/'), ...fleetData(root)]) add(`ReplicatedStorage/ATC/Data/${name}`, text);
   // What is written for Roblox itself. Folders in packages/roblox/src say where it goes.
   const where = { sim, shared: 'ReplicatedStorage/ATC', world: 'ReplicatedStorage/ATC/World', client: 'StarterPlayer/StarterPlayerScripts/ATC', server: 'ServerScriptService/ATC' };
   const walk = dir => readdirSync(dir).sort().flatMap(f => statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : f.endsWith('.luau') ? [join(dir, f)] : []);

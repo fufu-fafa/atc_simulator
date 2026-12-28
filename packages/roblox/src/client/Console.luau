@@ -308,8 +308,8 @@ function Console:arrange()
 			d.finalsNow = nil
 			d.since = 1
 		else
-			local rows = #self.game.sim:get_runways() * 50
-			d.map.Size = UDim2.fromOffset(d.W - d.side.Size.X.Offset, d.H - rows)
+			local _, high = d:lines()
+			d.map.Size = UDim2.fromOffset(d.W - d.side.Size.X.Offset, d.H - high)
 			d.since = 1
 		end
 	end

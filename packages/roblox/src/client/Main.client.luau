@@ -74,7 +74,8 @@ task.spawn(function()
 end)
 
 Sky.prepare()
--- The airport outside. The first one may be part of the place; another one is built when it is first needed.
+-- The airport outside. The first one may be part of the place; another one is built when it is needed. Only this one and the one before are kept: all of
+-- them together would be too much for a phone.
 local built = {}
 local first = AirportModel.saved()
 if first then
@@ -108,6 +109,12 @@ local function scenery(place, done: () -> ())
 			built[shown].Parent = nil
 		end
 		traffic:clear()
+		for id, model in built do
+			if id ~= place.id and id ~= shown then
+				model:Destroy()
+				built[id] = nil
+			end
+		end
 		shown = place.id
 		built[place.id].Parent = workspace
 		task.wait()

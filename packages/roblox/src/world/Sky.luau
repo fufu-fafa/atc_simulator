@@ -23,7 +23,7 @@ function Sky.moodOf(_kind: string, data): string
 		return "fog"
 	elseif data.storms then
 		return "storm"
-	elseif data.name == "Midnight wave" then
+	elseif data.name == "Midnight wave" or data.name == "Over the ocean" or string.find(data.brief[1] or "", "tonight", 1, true) then
 		return "night"
 	elseif data.name == "Mudik peak" or data.name == "Heavy evening" or data.name == "Rush hour" then
 		return "evening"

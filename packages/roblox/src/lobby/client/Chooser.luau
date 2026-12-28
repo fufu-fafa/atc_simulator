@@ -45,18 +45,19 @@ function Chooser.new(parent: Instance, tell: (string, any) -> ())
 	Ui.button(g, "Close", { Position = UDim2.fromOffset(W - 156, 24), Size = UDim2.fromOffset(120, 42), TextSize = 17 }, function()
 		self:show(false)
 	end)
-	self.light = Cards.airports(g, 36, 98, function(place)
+	local light, x = Cards.airports(g, 36, 98, W - 72 - 18 - Cards.RULES, function(place)
 		self.place = place
 		self:update()
 	end)
-	local x = 36 + 430 * 2 + 10
+	self.light = light
+	x += 18
 	self.rules = {}
 	for i, v in { { false, "Relaxed" }, { true, "Realistic" } } do
 		self.rules[v[1]] = Ui.button(g, v[2], { Position = UDim2.fromOffset(x + (i - 1) * 118, 98), Size = UDim2.fromOffset(112, 38), TextSize = 16 }, function()
 			tell("rules", v[1])
 		end)
 	end
-	self.mistakes = Ui.label(g, x, 142, W - x - 36, 44, { TextSize = 13, TextColor3 = C.soft, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	self.mistakes = Cards.said(g, x, 98, W)
 	self.cards = Ui.make("ScrollingFrame", { Position = UDim2.fromOffset(36, 200), Size = UDim2.fromOffset(W - 60, H - 214), BackgroundTransparency = 1, CanvasSize = UDim2.new(), ScrollBarThickness = 8, ScrollBarImageColor3 = C.soft, ScrollingDirection = Enum.ScrollingDirection.Y }, g)
 	return self
 end

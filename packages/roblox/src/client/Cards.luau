@@ -9,14 +9,19 @@ local Ui = require(script.Parent.Ui)
 local C = Ui.C
 local Cards = {}
 
---- The airports side by side, each with its runways as they lie, north up and to the same scale. Returns what lights the one that is chosen.
-function Cards.airports(parent: Instance, x: number, y: number, press: (any) -> ()): (any) -> ()
-	local cards = {}
+--- The airports side by side, each with its runways as they lie, north up and to the same scale. wide: the room there is for all of them. Returns what
+--- lights the one that is chosen, and where the last card ends.
+function Cards.airports(parent: Instance, x: number, y: number, wide: number, press: (any) -> ()): ((any) -> (), number)
+	local cards, n, gap = {}, #Places.list, 12
+	local cw = math.min(418, math.floor((wide - gap * (n - 1)) / n))
+	-- Where there is little room, as on a phone, the picture is smaller, and the airport's full name is left out.
+	local small = cw < 340
+	local across, scale = if small then 78 else 96, if small then 23 else 28
 	for i, p in Places.list do
-		local b = Ui.button(parent, "", { Position = UDim2.fromOffset(x + (i - 1) * 430, y), Size = UDim2.fromOffset(418, 84) }, function()
+		local b = Ui.button(parent, "", { Position = UDim2.fromOffset(x + (i - 1) * (cw + gap), y), Size = UDim2.fromOffset(cw, 84) }, function()
 			press(p)
 		end)
-		local box = Ui.frame(b.gui, 10, 8, 96, 68, { BackgroundTransparency = 1 })
+		local box = Ui.frame(b.gui, 10, 8, across, 68, { BackgroundTransparency = 1 })
 		local lines, x0, x1, y0, y1 = {}, math.huge, -math.huge, math.huge, -math.huge
 		for _, r in p.airport.data.runways do
 			local a, c = p.airport.ends[r.ends[1].id].start, p.airport.ends[r.ends[2].id].start
@@ -27,15 +32,16 @@ function Cards.airports(parent: Instance, x: number, y: number, press: (any) -> 
 		end
 		local bars = {}
 		for _, l in lines do
-			local ax, ay = 48 + (l[1].x - (x0 + x1) / 2) * 28, 34 - (l[1].y - (y0 + y1) / 2) * 28
-			local bx, by = 48 + (l[2].x - (x0 + x1) / 2) * 28, 34 - (l[2].y - (y0 + y1) / 2) * 28
+			local ax, ay = across / 2 + (l[1].x - (x0 + x1) / 2) * scale, 34 - (l[1].y - (y0 + y1) / 2) * scale
+			local bx, by = across / 2 + (l[2].x - (x0 + x1) / 2) * scale, 34 - (l[2].y - (y0 + y1) / 2) * scale
 			table.insert(bars, Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2), Size = UDim2.fromOffset(math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2), 3), Rotation = math.deg(math.atan2(by - ay, bx - ax)), BackgroundColor3 = C.ink }, box))
 		end
-		local d = p.airport.data
+		local d, left = p.airport.data, across + 22
+		local room = cw - left - 8
 		local words = {
-			Ui.label(b.gui, 118, 8, 290, 26, { Text = `{d.city}, {d.iata}`, TextSize = 21, FontFace = Ui.bold }),
-			Ui.label(b.gui, 118, 34, 290, 18, { Text = d.name, TextSize = 15 }),
-			Ui.label(b.gui, 118, 54, 296, 18, { Text = p.about, TextSize = 13, TextColor3 = C.soft }),
+			Ui.label(b.gui, left, if room <= 170 then 14 elseif small then 7 else 5, room, if room <= 170 then 56 else 24, { Text = `{d.city}, {d.iata}`, TextSize = if small then 18 else 20, FontFace = Ui.bold, TextWrapped = room <= 170, TextTruncate = Enum.TextTruncate.AtEnd }),
+			Ui.label(b.gui, left, 28, room, 18, { Text = d.name, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, Visible = not small }),
+			Ui.label(b.gui, left, if small then 32 else 47, room, if small then 48 else 32, { Text = p.about, TextSize = 13, TextColor3 = C.soft, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Visible = room > 170 }),
 		}
 		cards[p.id] = { b = b, bars = bars, words = words }
 	end
@@ -50,7 +56,15 @@ function Cards.airports(parent: Instance, x: number, y: number, press: (any) -> 
 				w.TextColor3 = if on then C.paper elseif i == 3 then C.soft else C.ink
 			end
 		end
-	end
+	end, x + n * (cw + gap) - gap
+end
+--- Beside the airports is the choice of the rules: this wide.
+Cards.RULES = if Ui.compact then 230 else 362
+--- What the rules say: below that choice, or on a phone in one line above everything.
+function Cards.said(parent: Instance, x: number, y: number, W: number)
+	return if Ui.compact
+		then Ui.label(parent, 36, y - 27, W - 72, 20, { TextSize = 13, TextColor3 = C.soft, TextTruncate = Enum.TextTruncate.AtEnd })
+		else Ui.label(parent, x, y + 43, W - x - 36, 50, { TextSize = 13, TextColor3 = C.soft, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 end
 
 --- Lays the shifts out in rows. top: what is above them already. fill: puts the words and the button on one of them; it gets the card, a

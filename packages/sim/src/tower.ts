@@ -199,7 +199,7 @@ export class Tower extends Session<FieldInstruction> {
     return null;
   }
   /** The first moment from this one on, in seconds from now, when no landing on the runway beside holds up a take-off. */
-  private freeBeside(rw: string, from: number) { const also = this.linked(rw); for (const l of also ? this.final(also) : []) { const v = Math.max(90, l.a.groundSpeed) / 3600; if (from > (this.out(l) - this.needNm(rw, also)) / v) from = Math.max(from, this.out(l) / v + SLOWED_S); } return from; }
+  protected freeBeside(rw: string, from: number) { const also = this.linked(rw); for (const l of also ? this.final(also) : []) { const v = Math.max(90, l.a.groundSpeed) / 3600; if (from > (this.out(l) - this.needNm(rw, also)) / v) from = Math.max(from, this.out(l) / v + SLOWED_S); } return from; }
   /** Seconds until a landing has left the runway and the take-off before is far enough ahead. */
   protected freeIn(f: TowerFlight) {
     const rw = f.plan.runway, before = this.lastOff.get(rw), down = this.flights.find(o => o.stage === 'landing' && o.plan.runway === rw)?.mover;
