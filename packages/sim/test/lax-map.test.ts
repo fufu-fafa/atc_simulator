@@ -39,6 +39,11 @@ describe('taxi routes at Los Angeles', () => {
     const heads = (name: string, p: Path) => p.ways.filter(w => net.ways[w].name === name && net.ways[w].length > 60).map(w => net.ways[w].out), north = net.waysOut('24L', '74', 20, false)[0]; expect(north.names).toContain('K'); for (const h of heads('K', north)) expect(Math.abs(turn(h, 353))).toBeLessThan(5); for (const h of heads('E', north)) expect(Math.abs(turn(h, 83))).toBeLessThan(10);
     const south = net.waysOut('25R', '14', 20, false)[0]; expect(south.names).not.toContain('K'); expect(south.names).toContain('N'); for (const h of heads('B', south)) expect(Math.abs(turn(h, 83))).toBeLessThan(10); const west = net.waysOut('06R', '14', 20, false)[0]; for (const h of heads('E', west)) expect(Math.abs(turn(h, 263))).toBeLessThan(10);
   });
+  it('shows that flow as arrows on the map, where all runways in use agree on it', () => {
+    const ways = (runways: string[], name: string) => new Set(net.arrows(runways, []).filter(a => net.ways.some(w => w.name === name && !w.runway && w.pts.some((p, i) => i && Math.hypot(p.x - a.at.x, p.y - a.at.y) + Math.hypot(w.pts[i - 1].x - a.at.x, w.pts[i - 1].y - a.at.y) < Math.hypot(p.x - w.pts[i - 1].x, p.y - w.pts[i - 1].y) + 0.01))).map(a => ['north', 'east', 'south', 'west'][Math.round(a.heading / 90) % 4]));
+    for (const use of [['24R', '24L'], ['24R', '25L', '24L', '25R'], ['06L', '07R', '06R', '07L']]) { expect(ways(use, 'K'), `${use}`).toEqual(new Set(['north'])); expect(ways(use, 'P')).toEqual(new Set(['south'])); expect(ways(use, 'E')).toEqual(new Set([use[0] === '06L' ? 'west' : 'east'])); }
+    expect(ways(['24R', '24L'], 'D')).toEqual(new Set(['east'])); expect(ways(['24R', '25L', '24L', '25R'], 'D'), 'only the northern runways have one there').toEqual(new Set()); expect(ways(['24R', '24L'], 'C')).toEqual(new Set());
+  });
   it('start radar take-offs near where aircraft line up', () => { for (const [r, m] of Object.entries(airport.arrivals!.departures.rollM!)) for (const e of net.entries(r)) expect(Math.abs(e.past + 90 - m), `${r} from ${net.entryName(e.way)}`).toBeLessThan(200); });
 });
 

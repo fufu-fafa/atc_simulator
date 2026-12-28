@@ -36,6 +36,9 @@ function Ui.mix(top: Color3, under: Color3, much: number): Color3
 	return under:Lerp(top, much)
 end
 
+--- A button that leads against the usual flow of traffic: what goes behind its name, and what it is filled with.
+Ui.AGAINST, Ui.WARM = " ⚠", C.paper:Lerp(C.amber, 0.2)
+
 function Ui.make(class: string, props: { [string]: any }, parent: Instance?): any
 	local g = Instance.new(class)
 	if g:IsA("GuiObject") then
@@ -100,7 +103,7 @@ function Ui.set(g: Instance, props: { [string]: any })
 	end
 end
 
--- Buttons. Looks: plain, main (pink: the usual next step), on (pressed in), due (asks for attention), danger, quiet.
+-- Buttons. Looks: plain, main (pink: the usual next step), on (pressed in), due (asks for attention), warn (possible, but think twice), danger, quiet.
 local Button = {}
 Button.__index = Button
 
@@ -109,6 +112,7 @@ local LOOKS = {
 	main = { back = C.mag, edge = C.mag, text = C.onmag, bold = true },
 	on = { back = C.ink, edge = C.ink, text = C.paper, bold = true },
 	due = { back = C.paper, edge = C.amber, text = C.amber, bold = true },
+	warn = { back = Ui.WARM, edge = C.amber, text = C.amber, bold = true },
 	danger = { back = C.paper, edge = C.red, text = C.red },
 	quiet = { back = C.deep, edge = C.line, text = C.soft },
 }

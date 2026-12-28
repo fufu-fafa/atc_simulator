@@ -81,6 +81,8 @@ Every flight has a strip with buttons for what you can say to it now. The same b
 
 Every flight has a strip with buttons, as in the tower. You build every route yourself: press the next taxiway on the map or in the list, one after another, up to the ringed gate or holding point, then press Taxi. Back undoes one step. New route does the same for an aircraft under way.
 
+At Dubai and Los Angeles most of the main taxiways have a usual direction. Small arrows on the map show it wherever all the runways in use agree, and turn round with them. A button that leads against it, for the runway of the aircraft you selected, is amber and has a warning sign. That is only a warning: you may still send it there.
+
 | Action | Typed |
 | --- | --- |
 | Approve the pushback | `GIA412 PUSH` |
@@ -123,7 +125,7 @@ Dubai has two runways, 12L/30R and 12R/30L, only 385 m apart, and the second thr
 - **Midnight wave (shift 8):** twenty-four arrivals and twenty departures in about fifty minutes. 30R takes all take-offs, and landings too if you send them there, each of which costs Tower two or three take-offs.
 - **Burj Khalifa:** nobody goes below 4,000 ft within 3 NM of it.
 - **Tower:** a take-off from 30R needs the next landing on 30L at least 2 NM out, and the next one on 30R at least 3 NM. Only flydubai, at Terminal 2, crosses 30R; when landings are on 12L (T4), nearly everyone crosses 12R. In T2 the northern runway is being resurfaced, as in 2022, and in G1 the southern one, as in 2019.
-- **Ground:** Emirates uses Terminal 3, flydubai Terminal 2, everyone else Terminal 1. Departures from Terminals 1 and 3 go round the end of 12R/30L to reach 30R: west along Z or K, up L3 or L4, and back east along M. The suggested routes follow the one-way flow of Dubai's own taxi charts. Flydubai arrivals cross 30R at M10A, M5A or M2, where you say.
+- **Ground:** Emirates uses Terminal 3, flydubai Terminal 2, everyone else Terminal 1. Departures from Terminals 1 and 3 go round the end of 12R/30L to reach 30R: west along Z or K, up L3 or L4, and back east along M. The suggested routes follow the one-way flow of Dubai's own taxi charts, which the arrows on the map show: K, Z, J and U run west whichever way the wind blows, and M runs towards the end where take-offs begin. Flydubai arrivals cross 30R at M10A, M5A or M2, where you say.
 
 ## Los Angeles
 

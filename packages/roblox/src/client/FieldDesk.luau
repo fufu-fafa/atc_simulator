@@ -58,7 +58,7 @@ function FieldDesk.new(root: Frame, game, pointer, moved: () -> ())
 	self.name = Ui.label(side, 16, 8, SIDE - 30, 26, { TextSize = 22, FontFace = Ui.bold })
 	self.status = Ui.label(side, 16, 33, SIDE - 30, 18, { TextSize = 14, TextColor3 = C.soft, TextTruncate = Enum.TextTruncate.AtEnd })
 	self.nextBox = Ui.frame(side, 14, 58, SIDE - 28, 0, { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y, Visible = false })
-	self.nextTitle = Ui.label(self.nextBox, 2, 0, 300, 16, { TextSize = 14, TextColor3 = C.soft })
+	self.nextTitle = Ui.label(self.nextBox, 2, 0, SIDE - 30, 16, { TextSize = 14, TextColor3 = C.soft })
 	self.nextRow = Ui.frame(self.nextBox, 0, 20, SIDE - 28, 0, { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y })
 	Ui.make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Wraps = true, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, self.nextRow)
 	local log = if Ui.compact then 0 else 128
@@ -258,12 +258,18 @@ function FieldDesk:row(f, open: boolean)
 	end
 	local begun = #p.before > 0
 	local title = if p.route then "Route complete" elseif #p.next > 0 then (if begun then "Then" elseif f.stage == "stand" then "First taxiway" else "Next taxiway") else "No way on from here: go back"
-	local sign = `{title}|{begun}|{p.on}|{f.a.callsign}|{table.concat(p.labels, "|")}`
+	local says, warned = {}, false
+	for i, l in p.labels do
+		local against = p.next[i].against
+		says[i] = if against then l .. Ui.AGAINST else l
+		warned = warned or against
+	end
+	local sign = `{title}|{begun}|{p.on}|{f.a.callsign}|{table.concat(says, "|")}`
 	if self.rowSign == sign then
 		return
 	end
 	self.rowSign = sign
-	self.nextTitle.Text = title
+	self.nextTitle.Text = if warned then `{title}.{Ui.AGAINST} goes against the usual direction` else title
 	for _, v in self.nextRow:GetChildren() do
 		if v:IsA("GuiButton") then
 			v:Destroy()
@@ -272,10 +278,10 @@ function FieldDesk:row(f, open: boolean)
 	local n = 0
 	local function add(label: string, look: string, press: () -> ())
 		n += 1
-		Ui.button(self.nextRow, label, { Size = UDim2.fromOffset(#label * 8.4 + 26, 34), LayoutOrder = n, TextSize = 15 }, press):style(look)
+		Ui.button(self.nextRow, label, { Size = UDim2.fromOffset(utf8.len(label) * 8.4 + 26, 34), LayoutOrder = n, TextSize = 15 }, press):style(look)
 	end
-	for i, l in p.labels do
-		add(l, "due", function()
+	for i, l in says do
+		add(l, if p.next[i].against then "warn" else "due", function()
 			self:pick(i)
 		end)
 	end
@@ -716,7 +722,7 @@ function FieldDesk:overlay(f, open: boolean)
 	local picks = {}
 	if open then
 		for i, v in p.next do
-			picks[i] = { label = p.labels[i], at = v.at, heading = v.heading }
+			picks[i] = { label = p.labels[i], at = v.at, heading = v.heading, against = v.against }
 		end
 	end
 	return {

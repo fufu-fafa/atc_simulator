@@ -10,12 +10,12 @@ MapLayer.__index = MapLayer
 --- span: how much of the world the frame stands for, in the units of the map. The middle of the frame is the middle of the world.
 function MapLayer.new(parent: GuiObject, span: number, z: number)
 	local root = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = z, Active = false }, parent)
-	return setmetatable({ root = root, span = span, sized = {}, names = {}, scale = 0 }, MapLayer)
+	return setmetatable({ root = root, span = span, sized = {}, names = {}, marks = {}, scale = 0 }, MapLayer)
 end
 
 function MapLayer:clear()
 	self.root:ClearAllChildren()
-	self.sized, self.names, self.scale = {}, {}, 0
+	self.sized, self.names, self.marks, self.scale = {}, {}, {}, 0
 end
 
 function MapLayer:place(x: number, y: number): UDim2
@@ -120,6 +120,22 @@ function MapLayer:name(text: string, x: number, y: number, color: Color3, size: 
 	return g
 end
 
+--- Small arrows for a direction, in place of those that were there. list: where, which way (`heading`), and `from`, the scale from which there is room.
+function MapLayer:arrows(list, color: Color3, z: number)
+	for _, m in self.marks do
+		m.g:Destroy()
+	end
+	self.marks = {}
+	for i, a in list do
+		local g = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = self:place(a.at.x, a.at.y), Size = UDim2.fromOffset(10, 10), Rotation = a.heading, BackgroundTransparency = 1, ZIndex = z, Visible = self.scale >= a.from }, nil)
+		for _, side in { -1, 1 } do
+			Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + side * 0.19, 0.5), Size = UDim2.fromScale(0.62, 0.15), Rotation = side * 48, BackgroundColor3 = color }, g)
+		end
+		g.Parent = self.root
+		self.marks[i] = { g = g, from = a.from, to = math.huge }
+	end
+end
+
 --- Moves the world: `x`, `y` is where its middle comes on the parent, in pixels, and `scale` the pixels for each unit of the map.
 function MapLayer:show(x: number, y: number, scale: number)
 	if not (self.x and math.abs(self.x - x) < 0.1 and math.abs(self.y - y) < 0.1) then
@@ -139,10 +155,12 @@ function MapLayer:show(x: number, y: number, scale: number)
 				l.g.Visible = l.wide * scale >= l.from
 			end
 		end
-		for _, n in self.names do
-			local on = scale >= n.from and scale < n.to
-			if n.g.Visible ~= on then
-				n.g.Visible = on
+		for _, l in { self.names, self.marks } do
+			for _, n in l do
+				local on = scale >= n.from and scale < n.to
+				if n.g.Visible ~= on then
+					n.g.Visible = on
+				end
 			end
 		end
 	end

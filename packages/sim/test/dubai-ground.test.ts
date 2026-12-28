@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import airlines from '../../../data/aircraft/airlines.json';
-import { airport, fleet, grounds, nearest, net, rules } from './dubai';
+import { airport, crews, fleet, grounds, nearest, net, rules, shifts } from './dubai';
 import { playGround } from './ground-bot';
 import { watchGround } from './ground-watcher';
-import { Ground, NM_M, type TowerFlight, type TowerPlan } from '../src';
+import { Ground, NM_M, norm360, RAD, turningNames, type Arrow, type CrewExtra, type Point, type TowerFlight, type TowerPlan } from '../src';
 
 /** at: touchdown, or the time it asks for its pushback. */
 const plan = (callsign: string, type: string, runway: string, at: number, gate = ''): TowerPlan => ({ callsign, type, runway, at, arriving: !gate, gate, spoken: callsign, terminal: callsign.startsWith('FDB') ? 'T2' : 'T3' });
@@ -19,6 +19,34 @@ describe('ground routes at Dubai', () => {
   });
   it('are never offered across the landing runway to a departure', () => { const s = open([plan('UAE1', 'A359', '30R', 5, 'F20')]); until(s, () => s.find('UAE1')); const f = s.find('UAE1')!; for (let ways: number[] = [], n = 0; n < 12 && !s.finished(f, ways); n++) { const next = s.turnings(f, ways); expect(next.length).toBeGreaterThan(0); for (const t of next) expect(t.name, 'only M leads on between the runways').not.toMatch(/^K(6|7|8|9)$/); ways = next[0].ways; } expect(s.route(f, ['M10B'])).toBeNull(); });
   it('take Terminal 2 arrivals over 30R where the player says, and name that crossing', () => { for (const by of ['M10A', 'M5A', 'M2']) { const s = open([plan('FDB1', 'B738', '30L', 100)]); until(s, () => s.find('FDB1')?.asks === 'taxi'); const f = s.find('FDB1')!, drawn = s.shortest(f, [by]); expect(drawn, by).not.toBeNull(); expect(s.command('FDB1', [{ taxi: drawn! }])).toBeNull(); until(s, () => !f.want && !f.told.size); expect(f.point).toBe(by); until(s, () => s.over === 'complete', 2400); expect(s.score.landed.count).toBe(1); } });
+});
+
+describe('the usual direction of traffic at Dubai', () => {
+  const compass = (deg: number) => ['north', 'east', 'south', 'west'][Math.round(norm360(deg) / 90) % 4];
+  /** The taxiway an arrow lies on. */
+  const taxiway = (p: Point) => { let best = '', least = Infinity; for (const w of net.ways) if (!w.runway && !w.stand) for (let i = 1; i < w.pts.length; i++) { const a = w.pts[i - 1], b = w.pts[i], x = b.x - a.x, y = b.y - a.y, k = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1))), d = Math.hypot(p.x - a.x - x * k, p.y - a.y - y * k); if (d < least) { least = d; best = w.name; } } expect(least).toBeLessThan(1); return best; };
+  /** Which way the arrows on each taxiway point, for these runways. */
+  const shown = (runways: string[]) => { const out: Record<string, string[]> = {}; for (const a of net.arrows(runways, [])) { const list = out[taxiway(a.at)] ??= [], way = compass(a.heading); if (!list.includes(way)) list.push(way); } return out; };
+  const main = (o: Record<string, string[]>) => Object.fromEntries(Object.entries(o).map(([n, l]) => [n, l.filter(d => d === 'west' || d === 'east').join()]).sort());
+  it('has arrows where everyone who uses the runways goes the same way, and those on M turn round with the wind', () => {
+    const west = { J: 'west', K: 'west', U: 'west', Z: 'west' }; expect(main(shown(['30L', '30R']))).toEqual({ ...west, M: 'east' }); expect(main(shown(['30R']))).toEqual({ ...west, M: 'east', N: 'east', P: 'east' });
+    expect(main(shown(['12L', '12R']))).toEqual({ ...west, M: 'west' }); expect(main(shown(['12L', '30R', '30L'])), 'around a change').toEqual(west); expect(net.arrows([], [])).toEqual([]);
+  });
+  it('has fewer arrows the further a map is zoomed out, with room between them and round the names', () => {
+    const names = [{ x: 0, y: 1000 }, { x: 900, y: 420 }], all = net.arrows(['30L', '30R'], names), len = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y), at = (scale: number) => all.filter(a => a.from <= scale); expect(at(0.12).length).toBeGreaterThan(20); expect(at(0.5).length).toBeGreaterThan(at(0.12).length * 2);
+    for (const scale of [0.05, 0.12, 0.3, 0.8]) { const seen = at(scale), by = new Map<string, Arrow[]>(); for (const a of seen) { const n = taxiway(a.at); by.set(n, [...by.get(n) ?? [], a]); for (const p of names) expect(len(a.at, p) * scale).toBeGreaterThan(17); } for (const list of by.values()) list.forEach((a, i) => list.slice(i + 1).forEach(b => expect(len(a.at, b.at) * scale).toBeGreaterThan(45))); }
+  });
+  it('marks the buttons that lead against it, for the runway of each aircraft, and still lets it go there', () => {
+    const s = open([plan('KAC1', 'A320', '30R', 5, 'C61')]); until(s, () => s.find('KAC1')); const f = s.find('KAC1')!, next = s.turnings(f, []); expect(turningNames(next).map((n, i) => n + (next[i].against ? ' !' : '')).sort()).toEqual(['Z east !', 'Z west']);
+    const ways = press(s, f, ['Z E']); expect(s.turnings(f, ways).length).toBeGreaterThan(0); expect(net.contraflow('30R', ways)).toBeGreaterThan(0); const heading = net.ways[ways.at(-1)!].in * RAD; expect(Math.sin(heading)).toBeGreaterThan(0.5);
+    const t = open([plan('FDB1', 'B738', '30R', 5, 'E10L')]); until(t, () => t.find('FDB1')); const g = t.find('FDB1')!; for (const v of t.turnings(g, [])) if (v.name === 'P') expect(!!v.against, compass(v.heading)).toBe(compass(v.heading) === 'west');
+  });
+  it('is what the briefings say, in each direction of the runways', () => {
+    const says = (text: string) => [...text.matchAll(/\b((?:[JKMNPUZ](?:, | and ))*[JKMNPUZ])\b(?: all| still| run side by side, both)?(?: runs?| turns)?(?: towards the)? (west|east)\b/g)].flatMap(([, names, way]) => names.split(/, | and /).map(n => [n, way] as const));
+    const check = (id: string, text: string, runways: string[]) => { const told = says(text), map = shown(runways); expect(told.length, `${id}: ${text}`).toBeGreaterThan(1); for (const [n, way] of told) expect(map[n], `${id}: ${n} on ${runways}`).toContain(way); for (const [n, way] of told) expect(map[n], `${id}: ${n}`).not.toContain(way === 'west' ? 'east' : 'west'); };
+    for (const g of grounds) check(g.id, g.brief.join(' '), [...new Set([...g.arrivals, ...g.departures].map(s => s.runway))]);
+    for (const [id, extra] of Object.entries(crews as Record<string, CrewExtra>)) { const s = shifts.find(s => s.id === id)!, c = s.change; if (id !== '1') check(`crew ${id}`, extra.brief[2], c ? [...c.runways, c.departures] : [...s.runways, (s.departures ?? extra.departures)!.runway]); }
+  });
 });
 
 describe('back over the runway it landed on, at Dubai', () => {

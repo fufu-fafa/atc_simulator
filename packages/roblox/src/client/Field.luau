@@ -38,6 +38,21 @@ function Field:load(place, ground: boolean)
 		self.place, self.isGround = place, ground
 		self.layer = AirportLayer.new(self.parent, place, C.field, 1)
 		AirportLayer.names(self.layer, place, ground)
+		self.flow, self.looked = nil, nil
+	end
+end
+--- The usual direction of traffic as small arrows along the taxiways, for whoever is Ground. They turn round with the runways in use.
+function Field:directions(tower)
+	local now = os.clock()
+	if self.looked and now - self.looked < 1 then
+		return
+	end
+	self.looked = now
+	local runways = tower:get_runways()
+	local flow = table.concat(runways, " ")
+	if flow ~= self.flow then
+		self.flow = flow
+		self.layer:arrows(self.place.net:arrows(runways, self.layer.main), Ui.mix(C.ink, C.field, 0.58), 3)
 	end
 end
 --- Shows the part of the airport this shift uses.
@@ -258,6 +273,9 @@ function Field:draw(game, waits, dt: number, overlay, quiet: boolean?)
 	local m = self.scale
 	local ox, oy = self:at(0, 0)
 	self.layer:show(ox, oy, m)
+	if self.isGround then
+		self:directions(tower)
+	end
 
 	local c = self.over
 	c:begin()
@@ -518,8 +536,8 @@ function Field:choices(c, overlay, targets, plane)
 		route[i] = `{p.label} {p.at.x} {p.at.y}`
 		local x, y = self:at(p.at.x, p.at.y)
 		if x > -20 and y > -20 and x < w + 20 and y < h + 20 then
-			table.insert(seen, { i = i, x = x, y = y, label = p.label })
-			table.insert(anchors, { id = route[i], x = math.floor(x), y = math.floor(y), heading = p.heading, w = wide(p.label) })
+			table.insert(seen, { i = i, x = x, y = y, label = if p.against then p.label .. Ui.AGAINST else p.label, against = p.against })
+			table.insert(anchors, { id = route[i], x = math.floor(x), y = math.floor(y), heading = p.heading, w = wide(p.label) + (if p.against then 20 else 0) })
 		end
 	end
 	local soft = {}
@@ -531,14 +549,15 @@ function Field:choices(c, overlay, targets, plane)
 		-- While the map moves, a button keeps its place beside its waypoint, until a better one has been found.
 		local a = anchors[k]
 		local spot = self.spots[a.id]
-		c:dot(s.x, s.y, 3, C.mag, 0, 7)
+		local color = if s.against then C.amber else C.mag
+		c:dot(s.x, s.y, 3, color, 0, 7)
 		if spot then
 			local b = { x = math.clamp(a.x + spot.x, 4, math.max(4, w - a.w - 4)), y = math.clamp(a.y + spot.y, 4, math.max(4, h - CHIP_H - 4)), w = a.w, h = CHIP_H }
 			self.chips[s.i] = b
-			c:line(s.x, s.y, b.x + b.w / 2, b.y + b.h / 2, C.mag, 1.6, 0, 7)
-			c:box(b.x - 2, b.y - 2, b.w + 4, b.h + 4, C.mag, 0, 8)
-			c:box(b.x, b.y, b.w, b.h, C.paper, 0, 9)
-			c:text(s.label, b.x + b.w / 2, b.y + 18, C.ink, 14, "center", true, 10)
+			c:line(s.x, s.y, b.x + b.w / 2, b.y + b.h / 2, color, 1.6, 0, 7)
+			c:box(b.x - 2, b.y - 2, b.w + 4, b.h + 4, color, 0, 8)
+			c:box(b.x, b.y, b.w, b.h, if s.against then Ui.WARM else C.paper, 0, 9)
+			c:text(s.label, b.x + b.w / 2, b.y + 18, if s.against then C.amber else C.ink, 14, "center", true, 10)
 		end
 	end
 	local b = self.backChip

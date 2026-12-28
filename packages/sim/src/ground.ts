@@ -18,7 +18,9 @@ export type Via = string | number;
 export interface Drawn { ways: number[] }
 export type Route = Via[] | Drawn;
 /** A taxiway an aircraft could turn onto next: where it begins, which way it leads, and the ways to get onto it. */
-export interface Turning { name: string; ways: number[]; at: Point; heading: number }
+export interface Turning { name: string; ways: number[]; at: Point; heading: number; /** It leads against the usual flow of traffic, for the aircraft it is meant for. */ against?: boolean }
+/** The usual direction of traffic at one place on the map. from: the scale, in pixels for each metre, from which there is room for it. */
+export interface Arrow { at: Point; heading: number; from: number }
 /** Is this the name of a taxiway, rather than a piece without one? */
 export const isTaxiway = (name: string) => /^[A-Z]+\d*[A-Z]?$/.test(name);
 /** What the buttons for these say: a taxiway that leads off to both sides needs its direction. */
@@ -32,6 +34,8 @@ export interface Path { x: Float64Array; y: Float64Array; /** Highest speed at e
 interface Tree { left: number[]; next: number[] }
 /** So many searches back from a stand are kept, for the exits that are asked about next. */
 const MOST_TREES = 6;
+/** Arrows on the map: pixels from one to the next on the same taxiway, to one on another, and to the name of a taxiway, at least. FAR, NEAR: metres between those that are seen from far away, and between all of them. */
+const ARROW_PX = 46, BESIDE_PX = 17, NAME_PX = 18, ARROW_FAR = 1600, ARROW_NEAR = 100;
 const STEP = 4, CELL = 15, /** Metres between wingtips, and the widest distance between two centrelines that can matter: two A380s. */ WINGTIPS = 4, REACH = 85, /** Metres per second: on the exit from a runway, on the main taxiways, on the others, and while being pushed. */ OFF = 26, TAXI = 10.3, APRON = 7.5, PUSH = 1.6, BRAKE = 0.7, PUSH_M = 48, HALF_STRIP = 60, /** Runway that a heavy aircraft wants in front of it, in metres, unless the airport says otherwise. */ HEAVY_M = 3440, /** What a metre costs an arrival on a taxiway that leads onto the other runway, where it was told to cross by another one. */ ELSEWHERE = 50, /** The same against the usual flow of traffic, and along a runway, where nobody taxies if there is any other way. */ AGAINST = 2.5, ON_RUNWAY = 100, /** What each crossing costs in all, in metres, except the one an arrival was told to use, where traffic has a usual flow: without it, going over a runway and back would seem better than a stretch against the flow. */ CROSSING_M = 2000, /** A holding point this much further away than the nearest one is on the wrong side of the runway. */ FAR_SIDE_M = 1000;
 const len = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 /** The runways in metres: centreline frame of a point. past: metres from where the runway begins. side: metres to the right. */
@@ -88,8 +92,31 @@ export class GroundNet {
   }
   /** Would a departure use a runway to get somewhere else? Once on one, only its entry may come next. */
   private strays(w: Way, entries: number[]) { return this.runwayAt(w.from) !== null && !entries.includes(w.id); }
+  /** How well a heading on this taxiway fits the usual flow of traffic, for someone who uses this runway: 1 along it, -1 against it, and 0 where there is none. */
+  private flow(runway: string, name: string, heading: number) { const flow = this.airport.data.taxi.flow?.[runway]?.[name]; return !flow ? 0 : Math.abs(flow) > 1 ? Math.cos((heading - flow) * RAD) : flow * Math.cos((heading - this.airport.ends[runway].course) * RAD); }
   /** Does this way go against the usual flow of traffic, for someone who uses this runway? */
-  private against(runway: string, w: Way) { const flow = this.airport.data.taxi.flow?.[runway]?.[w.name]; return !!flow && (Math.abs(flow) > 1 ? Math.cos((w.out - flow) * RAD) : flow * Math.cos((w.out - this.airport.ends[runway].course) * RAD)) < 0; }
+  private against(runway: string, w: Way) { return this.flow(runway, w.name, w.out) < 0; }
+  /** The same for a player who chooses it: only where it is plain to see, and not on a bend that leads across. */
+  wrongWay(runway: string, way: number) { const w = this.ways[way]; return this.flow(runway, w.name, w.in) < -0.5; }
+  /** Where arrows show the usual flow of traffic: on the taxiways that everyone who uses these runways goes along the same way. names: what is written on the map, and has to stay readable. */
+  arrows(runways: string[], names: Point[]): Arrow[] {
+    const places = new Map<string, { at: Point; heading: number }[]>(), out: Arrow[] = [];
+    for (const w of this.ways) {
+      if (w.runway || w.stand || !runways.length || !runways.every(r => this.flow(r, w.name, w.out) || this.flow(r, w.name, w.in))) continue; let next = 15;
+      for (let i = 1; i < w.pts.length; i++) {
+        const p = w.pts[i - 1], q = w.pts[i], long = len(p, q), heading = bearing(p, q), way = heading * RAD, fits = runways.every(r => this.flow(r, w.name, heading) > 0.7);
+        for (; next < long; next += 30) if (fits) { const at = { x: p.x + Math.sin(way) * next, y: p.y + Math.cos(way) * next }, list = places.get(w.name), one = { at, heading }; if (list) list.push(one); else places.set(w.name, [one]); } next -= long;
+      }
+    }
+    for (const list of places.values()) { const way = list[0].heading * RAD, along = (p: Point) => p.x * Math.sin(way) + p.y * Math.cos(way); list.sort((a, b) => along(a.at) - along(b.at)); }
+    // First a few far apart, and then more and more between them: a map leaves out those it has no room for, and the others stay where they are.
+    const taken = new Map<string, Point[]>(); for (const name of places.keys()) taken.set(name, []);
+    for (let every = ARROW_FAR; every >= ARROW_NEAR; every /= 2) for (const [name, list] of places) {
+      const mine = taken.get(name)!, clear = (p: Point, q: Point, px: number) => len(p, q) >= every * px / ARROW_PX;
+      for (const { at, heading } of list) if (mine.every(p => clear(p, at, ARROW_PX)) && out.every(o => clear(o.at, at, BESIDE_PX)) && names.every(p => clear(p, at, NAME_PX))) { mine.push(at); out.push({ at, heading, from: ARROW_PX / every }); }
+    }
+    return out;
+  }
   /** How far these ways go against the usual flow for this runway, in metres. */
   contraflow(runway: string, ways: number[]) { return ways.reduce((s, id) => s + (this.against(runway, this.ways[id]) ? this.ways[id].length : 0), 0); }
   /** The least seconds an arrival needs from an exit to its stand: in a straight line, or along these ways without slowing down for anything. The real path always takes at least 15 seconds longer. */

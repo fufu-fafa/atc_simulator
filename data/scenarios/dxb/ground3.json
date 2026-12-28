@@ -6,6 +6,8 @@
   "teaches": "All three terminals and the taxiways between them",
   "brief": [
     "Ground for the whole airport: eighteen aircraft in from 30L and eighteen out to 30R, about 50 movements an hour.",
+    "Go with the arrows on the map: K, Z, J and U run west, M runs east. A button with a warning sign goes against the usual direction.",
+    "Departures from Terminals 1 and 3 go round the west end of 30L to reach 30R. A departure never crosses a runway, so it gets no button across.",
     "Flydubai arrivals have to get from 30L to Terminal 2. You choose where they cross 30R: M10A, M5A or M2. Tower decides when.",
     "An A380 each way needs a taxiway to itself in the tight corners. Hold an aircraft for a moment when that keeps two others moving."
   ],

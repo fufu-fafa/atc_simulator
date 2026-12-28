@@ -6,8 +6,9 @@
   "teaches": "Everything together, at the busiest hour of the night",
   "brief": [
     "Ground for the whole airport as one wave of long-haul flights comes in and the next one leaves: twenty-two arrivals and eighteen departures in under an hour.",
+    "Go with the arrows on the map: K, Z, J and U run west, M runs east. A button with a warning sign goes against the usual direction.",
     "Many are A380s and 777s. A pushback into a busy taxilane can hold up everyone behind it.",
-    "All departures from Terminals 1 and 3 meet at L4 and on M. A queue at the holding points reaches back a long way, so do not push everyone at once."
+    "All departures from Terminals 1 and 3 go round the west end of 30L, never across it, and meet at L4 and on M. A queue at the holding points reaches back a long way, so do not push everyone at once."
   ],
   "wind": {"surface": [310, 10], "at10000": [300, 18]},
   "seed": 4,

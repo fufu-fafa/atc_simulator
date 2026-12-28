@@ -80,6 +80,7 @@ function AirportLayer.names(layer, place, ground: boolean)
 	local main = place.airport.data.taxi.main
 	local first, apart = rt.re(main.names, ""), main.everyM or math.huge
 	local put = {}
+	layer.main = {} -- where the names of the large taxiways are
 	local sorted = {}
 	for _, l in layer.lines do
 		if string.match(l.name, "^%u+%d*%u?$") then
@@ -109,6 +110,9 @@ function AirportLayer.names(layer, place, ground: boolean)
 		if clear then
 			table.insert(mine, at)
 			local big = first:test(v.l.name)
+			if big then
+				table.insert(layer.main, { x = at.X, y = at.Y })
+			end
 			layer:name(v.l.name, at.X, at.Y, C.soft, 12, { from = if ground then main.from * (if big then 1 else 1.5) elseif big then 0.3 else math.huge, z = 6 })
 		end
 	end

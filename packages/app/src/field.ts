@@ -1,5 +1,5 @@
 // The airport map for Tower: taxiways, stands and everyone on the ground. x is east, y is north, in metres.
-import { approachFrame, clamp, isTaxiway, NM_M, norm360, onGround, RAD, type Airport, type Meeting, type Moment, type Path, type Performance, type GroundData, type Point, type Tower, type TowerFlight } from '../../sim/src';
+import { approachFrame, clamp, isTaxiway, NM_M, norm360, onGround, RAD, type Airport, type Arrow, type GroundNet, type Meeting, type Moment, type Path, type Performance, type GroundData, type Point, type Tower, type TowerFlight } from '../../sim/src';
 import { Chips, CHIP_H, middle, touch, type Box } from './chips';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { drawPlane, reachOf, sizeOf } from './planes';
@@ -10,17 +10,19 @@ const LABEL: [number, number] = [74, 30], SPOTS = [[12, -36], [12, 8], [-86, -36
 /** Names worth showing at this many pixels per metre, so the map is not full of text. Ground works with them, so it sees them earlier: from the scale in the airport's data. */
 const NAME_FROM = 0.3, GATE_FROM = 0.45, /** Pixels from nose to tail for a jet the size of a 737, at least. */ ICON = 20;
 /** A taxiway that can come next on the route, and the place and direction in which it begins. */
-export interface Pick { label: string; at: Point; heading: number }
+export interface Pick { label: string; at: Point; heading: number; /** Against the usual flow of traffic: the button says so. */ against?: boolean }
+/** Goes behind the name on a button that leads against the usual flow. The second character asks for a plain sign in the colour of the text, and not a picture. */
+export const AGAINST = ' \u26a0\ufe0e';
 /** What Ground adds to the map: the route being put together and whether it gets there, what can come next, where it has to go, who has a route already, and who is about to meet. */
 export interface Overlay { plan: { line: Point[]; done: boolean } | null; picks: Pick[]; /** The waypoint placed before, where a button takes the last step back, and the part of the screen it has to leave free. */ back: { at: Point; clear: Box | null } | null; /** Parts of the map that something else lies on, where a button could not be pressed. */ covers: Box[]; targets: { name: string; at: Point }[]; hasRoute(f: TowerFlight): boolean; meetings: Meeting[] }
 
 export class Field {
   private center: Point = { x: -400, y: 1000 }; private scale = 0.25; private whole = true; follow = false; /** In a replay: keep the aircraft of the moment in view. */ watch = false; private ready = false; private w = 0; private h = 0; private view = [-2000, 2000, -2000, 2000];
-  private airport!: Airport; private data!: GroundData; private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: Taxiway[] = []; private names: { name: string; at: Point; main: boolean }[] = []; private overlay: Overlay | null = null; private chips: Box[] = []; private placer = new Chips(); private backChip: Box | null = null;
+  private airport!: Airport; private data!: GroundData; private labels = new Map<string, Label>(); private planes = new Map<string, [number, number]>(); private lines: Taxiway[] = []; private names: { name: string; at: Point; main: boolean }[] = []; /** The usual directions, for the runways in use. */ private arrows: Arrow[] = []; private flow = ''; private overlay: Overlay | null = null; private chips: Box[] = []; private placer = new Chips(); private backChip: Box | null = null;
   constructor(private canvas: HTMLCanvasElement, private colors: { now: Colors }, private on: { select(id: string): void; moved(): void; /** One of the next taxiways was pressed. */ pick(index: number): void; /** The way back was pressed. */ back(): void }) { this.listen(); }
   /** The airport to show. */
   private load(airport: Airport, data: GroundData) {
-    if (this.airport === airport) return; this.airport = airport; this.data = data; this.lines = taxiways(data); this.names = []; const { names, everyM = Infinity } = airport.data.taxi.main, first = new RegExp(names);
+    if (this.airport === airport) return; this.airport = airport; this.data = data; this.lines = taxiways(data); this.names = []; this.arrows = []; this.flow = ''; const { names, everyM = Infinity } = airport.data.taxi.main, first = new RegExp(names);
     const size = (l: { pts: Point[] }) => l.pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - l.pts[i].x, p.y - l.pts[i].y), 0), middle = (q: Point[]) => { const i = Math.floor((q.length - 1) / 2); return { x: (q[i].x + q[i + 1].x) / 2, y: (q[i].y + q[i + 1].y) / 2 }; };
     for (const name of new Set(this.lines.map(l => l.name).filter(isTaxiway))) { const put: Point[] = []; for (const l of this.lines.filter(l => l.name === name).sort((a, b) => size(b) - size(a))) { const at = middle(l.pts); if (put.every(p => Math.hypot(p.x - at.x, p.y - at.y) > everyM)) { put.push(at); this.names.push({ name, at, main: first.test(name) }); } } }
   }
@@ -62,6 +64,13 @@ export class Field {
     g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.setLineDash([2, 5]); g.stroke(); g.setLineDash([]);
     const d = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y); this.text(g, d < 1 ? `${Math.round(d * NM_M / 10) * 10} m apart` : `${d.toFixed(1)} NM apart`, (p[0] + q[0]) / 2, Math.max(p[1], q[1]) + 44, c.mag, 13, 'center', true);
   }
+  /** The usual direction of traffic as small arrows along the taxiways. They turn round with the runways in use. */
+  private directions(g: G, c: Colors, net: GroundNet, runways: string[]) {
+    const m = this.scale, now = runways.join(' '); if (now !== this.flow) { this.flow = now; this.arrows = net.arrows(runways, this.names.filter(n => n.main).map(n => n.at)); }
+    const wide = clamp(11 * m, 3.4, 8), long = wide * 0.6; g.beginPath();
+    for (const { at, heading, from } of this.arrows) { if (m < from) continue; const [x, y] = this.at(at); if (x < -9 || y < -9 || x > this.w + 9 || y > this.h + 9) continue; const s = Math.sin(heading * RAD), k = Math.cos(heading * RAD), point = (ahead: number, right: number): [number, number] => [x + s * ahead + k * right, y - k * ahead + s * right]; g.moveTo(...point(-long, -wide)); g.lineTo(...point(long, 0)); g.lineTo(...point(-long, wide)); }
+    g.strokeStyle = alpha(c.ink, 0.6); g.lineWidth = clamp(3 * m, 1.4, 2.4); g.stroke();
+  }
   private ease(center: Point, want: number, dt: number) { const k = this.ready ? 1 - Math.exp(-dt * 2.5) : 1; this.ready = true; this.scale *= (want / this.scale) ** k; this.center = { x: this.center.x + (center.x - this.center.x) * k, y: this.center.y + (center.y - this.center.y) * k }; }
 
   draw(tower: Tower, selected: string | null, waits: (f: TowerFlight) => boolean, dt: number, overlay: Overlay | null = null, moment: Moment | null = null) {
@@ -71,7 +80,7 @@ export class Field {
     if (this.watch && pair.length) { const xs = pair.map(p => p.x), ys = pair.map(p => p.y), x0 = Math.min(...xs) - 350, x1 = Math.max(...xs) + 350, y0 = Math.min(...ys) - 350, y1 = Math.max(...ys) + 350; this.ease({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, clamp(Math.min(w / (x1 - x0), (h - 60) / (y1 - y0)), 0.08, 1.2), dt); }
     else if (this.follow && picked) this.ease({ x: picked.a.pos.x * NM_M, y: picked.a.pos.y * NM_M }, 0.9, dt); else if (this.whole) { const [x0, x1, y0, y1] = this.view; this.ease({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, Math.min(w / (x1 - x0), (h - 60) / (y1 - y0)), dt); }
     const m = this.scale; g.fillStyle = c.land; g.fillRect(0, 0, w, h); g.lineJoin = g.lineCap = 'round';
-    drawGround(g, c, this.data, this.lines, this.at, m);
+    drawGround(g, c, this.data, this.lines, this.at, m); if (overlay) this.directions(g, c, tower.net, tower.runways);
     for (const r of this.airport.data.runways) { const [p, q] = r.ends.map(e => { const v = this.airport.proj.toXY(e.lat, e.lon); return this.at({ x: v.x * NM_M, y: v.y * NM_M }); }), len = Math.hypot(q[0] - p[0], q[1] - p[1]), ang = Math.atan2(q[1] - p[1], q[0] - p[0]), real = r.widthM * m; drawRunway(g, c, p[0], p[1], len, ang, real, Math.max(3, real), m, r.ends.map(e => e.displacedM ?? 0));
       for (const [i, at, dir] of [[0, p, -1], [1, q, 1]] as const) this.text(g, r.ends[i].id, at[0] + Math.cos(ang) * 22 * dir, at[1] + Math.sin(ang) * 22 * dir + 5, c.ink, 14, 'center', true); }
     const { from } = this.airport.data.taxi.main; for (const n of this.names) { if (m < (overlay ? from * (n.main ? 1 : 1.5) : n.main ? NAME_FROM : Infinity)) continue; const [x, y] = this.at(n.at); this.text(g, n.name, x, y + 4, c.soft, 11, 'center'); }
@@ -102,11 +111,11 @@ export class Field {
     const taken: Box[] = [...covers, ...plane ? [{ x: plane[0] - 15, y: plane[1] - 15, w: 30, h: 30 }] : []]; g.font = `700 13px ${FONT}`;
     // The way back keeps its place on the waypoint, or as near to it as there is room, and the others make way for it.
     this.backChip = null; if (back) { const [x, y] = this.at(back.at), w = g.measureText('← Back').width + 16, h = CHIP_H, busy = back.clear ? [...taken, back.clear] : taken; if (x > -w && y > -h && x < this.w + w && y < this.h + h) { const spots = [[0, 0], [0, 34], [0, -34], [-70, 0], [70, 0], [-60, 34], [60, 34], [-60, -34], [60, -34], [0, 64], [0, -64], [-110, 0], [110, 0], [0, 96], [0, -96], [0, 130], [0, -130]].map(([dx, dy]) => ({ x: clamp(x + dx - w / 2, 4, this.w - w - 4), y: clamp(y + dy - h / 2, 4, this.h - h - 4), w, h })); this.backChip = spots.find(v => !busy.some(o => touch(v, o))) ?? spots[0]; taken.push(this.backChip); } }
-    if (back?.clear) taken.push(back.clear); const seen = picks.map((p, i) => ({ id: p.label, i, at: this.at(p.at), heading: p.heading, w: g.measureText(p.label).width + 16 })).filter(({ at: [x, y] }) => x > -20 && y > -20 && x < this.w + 20 && y < this.h + 20);
+    if (back?.clear) taken.push(back.clear); const says = (p: Pick) => p.label + (p.against ? AGAINST : ''), color = (p: Pick) => p.against ? c.amber : c.mag, seen = picks.map((p, i) => ({ id: p.label, i, at: this.at(p.at), heading: p.heading, w: g.measureText(says(p)).width + 16, color: color(p) })).filter(({ at: [x, y] }) => x > -20 && y > -20 && x < this.w + 20 && y < this.h + 20);
     const boxes = this.placer.place(seen.map(({ id, at: [x, y], heading, w }) => ({ id, x, y, heading, w })), taken, targets.map(([x, y]) => ({ x: x - 13, y: y - 30, w: 26, h: 43 })), this.w, this.h); this.chips = picks.map(() => ({ x: -99, y: -99, w: 0, h: 0 }));
-    seen.forEach((p, k) => { this.chips[p.i] = boxes[k]; g.beginPath(); g.moveTo(...p.at); g.lineTo(...middle(boxes[k])); g.strokeStyle = c.mag; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(...p.at, 3, 0, 7); g.fillStyle = c.mag; g.fill(); });
+    seen.forEach((p, k) => { this.chips[p.i] = boxes[k]; g.beginPath(); g.moveTo(...p.at); g.lineTo(...middle(boxes[k])); g.strokeStyle = p.color; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(...p.at, 3, 0, 7); g.fillStyle = p.color; g.fill(); });
     const b = this.backChip; if (b) { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 6); g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.soft; g.lineWidth = 1.5; g.stroke(); g.font = `13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = c.ink; g.fillText('← Back', b.x + b.w / 2, b.y + 18); }
-    picks.forEach((p, i) => { const v = this.chips[i]; if (!v.w) return; g.beginPath(); g.roundRect(v.x, v.y, v.w, v.h, 6); g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.mag; g.lineWidth = 2; g.stroke(); g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = c.ink; g.fillText(p.label, v.x + v.w / 2, v.y + 18); });
+    picks.forEach((p, i) => { const v = this.chips[i]; if (!v.w) return; g.beginPath(); g.roundRect(v.x, v.y, v.w, v.h, 6); g.fillStyle = c.paper; g.fill(); if (p.against) { g.fillStyle = alpha(c.amber, 0.16); g.fill(); } g.strokeStyle = color(p); g.lineWidth = 2; g.stroke(); g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = p.against ? c.amber : c.ink; g.fillText(says(p), v.x + v.w / 2, v.y + 18); });
   }
   private note(tower: Tower, f: TowerFlight) { return tower.ground && f.told.has('hold') ? 'holding' : f.stage === 'stand' ? `gate ${f.plan.gate}` : f.stage === 'push' ? f.asks ? 'ready to taxi' : 'pushing back' : f.stage === 'final' ? `${Math.max(0, tower.out(f)).toFixed(1)} NM` : f.stage === 'holding' ? f.told.size ? 'cleared' : f.point : f.stage === 'taxi out' ? `to ${f.point}` : f.stage === 'taxi in' || f.stage === 'landing' || f.stage === 'crossing' ? `gate ${f.plan.gate}` : f.stage === 'around' ? 'going around' : f.stage === 'lined up' && f.told.has('takeOff') ? 'cleared' : f.stage; }
   /** The stop bar in front of a waiting aircraft: solid while it must hold, dashed once it is cleared. */
