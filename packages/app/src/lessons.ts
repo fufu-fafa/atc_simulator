@@ -1,6 +1,6 @@
 // The tutorial: three lessons at Jakarta, one for each position. A lesson is a real shift with fixed traffic and a list of steps.
 // Time stands still while a step is read or asks for something, so nobody can be too late. Nothing here touches the screen.
-import { approachFrame, bearing, distance, established, fromFrame, Ground, isTaxiway, onGround, turn, type Arrival, type FieldInstruction, type Flight, type Instruction, type Point, type Shift, type ShiftData, type Tower, type TowerFlight, type TowerPlan, type TowerShiftData } from '../../sim/src';
+import { approachFrame, bearing, distance, established, fromFrame, Ground, onGround, turn, turningNames, type Arrival, type FieldInstruction, type Flight, type Instruction, type Point, type Shift, type ShiftData, type Tower, type TowerFlight, type TowerPlan, type TowerShiftData } from '../../sim/src';
 import lesson1 from '../../../data/scenarios/lesson1.json';
 import lesson2 from '../../../data/scenarios/lesson2.json';
 import lesson3 from '../../../data/scenarios/lesson3.json';
@@ -101,10 +101,14 @@ const towerSteps: Step[] = [
 
 // Ground.
 const P1 = 'CTV149', G1 = 'LNI823', P2 = 'LNI614', G2 = 'CTV382';
-/** The taxiways of the shortest route in the order they are pressed, without the one it stands on. */
+/** The road that was asked for last. A card asks for its road again and again, and working one out takes time. */
+let known: { g: Ground | null; key: string; road: string } = { g: null, key: '', road: '' };
+/** The shortest route as the buttons to press, one after another, each with what it says. */
 export function road(c: Now, id: string): string {
-  const g = c.tower, f = on(c, id); if (!(g instanceof Ground) || !f) return ''; const drawn = g.shortest(f, []); if (!drawn) return '';
-  const names = drawn.ways.map(w => g.net.ways[w].name).filter(isTaxiway).filter((n, i, all) => n !== all[i - 1]); if (f.mover && f.plan.arriving && names[0] === g.names(f.mover.path, f.mover.s)[0]) names.shift(); return [...names, ...f.plan.arriving ? [f.plan.gate] : []].join(' → ');
+  const g = c.tower, f = on(c, id); if (!(g instanceof Ground) || !f) return ''; const drawn = g.shortest(f, []), all = drawn && g.chosen(f, drawn.ways); if (!all) return '';
+  const key = `${id} ${all}`; if (known.g === g && known.key === key) return known.road; const names: string[] = [];
+  for (let ways: number[] = []; !g.finished(f, ways);) { const next = g.turnings(f, ways), i = next.findIndex(t => t.ways.every((w, k) => w === all[k])); if (i < 0) break; names.push(turningNames(next)[i]); ways = next[i].ways; }
+  known = { g, key, road: names.join(' → ') }; return known.road;
 }
 const knows = (c: Now, id: string) => { const f = on(c, id); return !!f && c.tower instanceof Ground && c.tower.hasRoute(f); };
 /** Has it been given a route, and set off? */

@@ -44,6 +44,14 @@ describe('buttons for the next taxiways', () => {
       while (!g.flights[0] || arriving && g.flights[0].asks !== 'taxi') g.step(); g.flights[0].plan.gate = gate.id; views += tour(g, rnd, arriving ? `30L to ${gate.id}` : `${gate.id} to 30R`, wrong);
     } expect(views).toBeGreaterThan(1000); expect(wrong).toEqual([]);
   }, 60000);
+  it('stay clear of what lies over the map, like the radio on a phone and the zoom buttons', () => {
+    const w = 830, h = 386, over: Box[] = [{ x: 8, y: h - 102, w: 500, h: 60 }, { x: w - 312, y: h - 50, w: 300, h: 38 }], rnd = random(3); let behind = 0, buttons = 0; const wrong: string[] = [];
+    for (const gate of net.gates(['25L'])) { const g = new Ground(airport, net, towerRules as TowerRules, ground3 as unknown as TowerShiftData, { A320: a320 } as Fleet, [{ at: 1, callsign: 'GIA1', spoken: 'x', type: 'A320', runway: '25L', terminal: gate.terminal, arriving: false, gate: gate.id }], 1, true); while (!g.flights[0]) g.step();
+      for (let ways: number[] = [], n = 0; n < 30; n++) { const next: Turning[] = g.turnings(g.flights[0], ways); if (!next.length) break; const t = next[Math.floor(rnd() * next.length)], x = rnd() * w, y = rnd() * h; ways = t.ways;
+        for (const scale of [0.15, 0.6]) { const list = next.map((v, i) => ({ id: `${v.name} ${i}`, x: x + (v.at.x - t.at.x) * scale, y: y - (v.at.y - t.at.y) * scale, heading: v.heading, w: v.name.length * 9 + 16 })).filter(p => p.x > -20 && p.y > -20 && p.x < w + 20 && p.y < h + 20);
+          const on = (taken: Box[]) => faults(list, new Chips().place(list, taken, [], w, h), over).filter(v => v.endsWith('on something')); buttons += list.length; behind += on([]).length; wrong.push(...on(over).map(v => `${gate.id} at ${scale}: ${v}`)); } } }
+    expect(buttons).toBeGreaterThan(1000); expect(behind).toBeGreaterThan(50); expect(wrong).toEqual([]);
+  }, 60000);
   it('find their places anew after they were broken off halfway', () => {
     const list = (shift: number): Anchor[] => Array.from({ length: 9 }, (_, i) => ({ id: `K${i} ${shift}`, x: 200 + i * 14 + shift, y: 200 + i * 9, heading: i * 40, w: 44 })), c = new Chips(); c.place(list(5), [], [], W, H); let n = 0;
     expect(() => c.place(list(0), [], [], W, H, () => { if (++n > 6) throw new Error('enough'); })).toThrow('enough'); expect(c.place(list(0), [], [], W, H)).toEqual(new Chips().place(list(0), [], [], W, H));

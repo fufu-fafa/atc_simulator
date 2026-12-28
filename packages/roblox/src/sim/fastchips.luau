@@ -9,7 +9,7 @@ local chips = require(script.Parent.chips)
 local maths = require(script.Parent.maths)
 
 local Scene, SPOTS, HIGH = chips.Scene, chips.SPOTS, chips.CHIP_H
-local HARD, COVERS, SOFT, APART = chips.HARD, chips.COVERS, chips.SOFT, chips.APART
+local HARD, HIDES, COVERS, SOFT, APART = chips.HARD, chips.HIDES, chips.COVERS, chips.SOFT, chips.APART
 local COUNT, NEAR, RAD = #SPOTS, APART * 1.5, math.pi / 180
 local abs, min, max, sqrt = math.abs, math.min, math.max, math.sqrt
 
@@ -81,7 +81,7 @@ function Scene.constructor(self, list, taken, soft, width: number, height: numbe
 			local cost, x, y, ex, ey = spot.far + abs(spot.side) * 0.4, a.x[k], a.y[k], a.ex[k], a.ey[k]
 			for _, t in taken do
 				if x < t.x + t.w + 3 and t.x < x + w + 3 and y < t.y + t.h + 3 and t.y < y + HIGH + 3 then
-					cost += HARD
+					cost += HIDES
 				elseif not (px > t.x and px < t.x + t.w and py > t.y and py < t.y + t.h) and (ex > t.x and ex < t.x + t.w and ey > t.y and ey < t.y + t.h or meet(px, py, ex, ey, t.x, t.y, t.x + t.w, t.y + t.h) or meet(px, py, ex, ey, t.x + t.w, t.y, t.x, t.y + t.h)) then
 					cost += HARD / 2
 				end

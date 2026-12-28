@@ -1,5 +1,5 @@
 // The Tower and Ground positions on screen: runway board, flight strips with their clearances, and the airport map.
-import { clamp, Ground, type FieldInstruction, type GroundNet, isTaxiway, type Moment, type Point, type Route, type Turning, type Tower, type TowerFlight } from '../../sim/src';
+import { clamp, Ground, type FieldInstruction, type GroundNet, isTaxiway, type Moment, type Point, type Route, type Turning, turningNames, type Tower, type TowerFlight } from '../../sim/src';
 import { alpha, fit, FONT, type Colors } from './colors';
 import { Field } from './field';
 
@@ -61,14 +61,14 @@ export class Desk {
   private wayBack() {
     const p = this.plan, at = p.route ? p.before[p.before.length - 1]?.last ?? p.last : p.last; if (!p.before.length || !at) return null; const el = $('bubble'), r = el.getBoundingClientRect(), o = el.parentElement!.getBoundingClientRect(); return { at, clear: p.route && !el.hidden ? { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height } : null };
   }
+  /** What lies over the map: the zoom buttons and, on a large screen, the lesson. */
+  private covers() { const o = $('field').getBoundingClientRect(); return [document.querySelector('.zoom')!, $('lesson')].map(el => el.getBoundingClientRect()).filter(r => r.width).map(r => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height })); }
   /** Brings the plan up to date with where the aircraft is now. Returns whether there is something to plan. */
   private planning(tower: Tower, f: TowerFlight | undefined): boolean {
     const p = this.plan, g = tower instanceof Ground ? tower : null, open = !!g && !!f && !f.reached && !f.want && !f.told.has('push') && !f.told.has('taxi') && (f.stage === 'stand' || !!f.mover && (f.asks === 'taxi' || f.stage === 'push' && !g.hasRoute(f) || p.on && ['landing', 'taxi in', 'taxi out'].includes(f.stage))) && !(f.stage === 'push' && g.hasRoute(f));
     if (!g || !f || !open) { if (p.ways.length || p.next.length || p.on) this.plan = blank(); return false; }
     const tick = `${g.ticks >> 2}`; if (p.key === tick) return true; const have = g.chosen(f, p.ways); if (!have) { this.forget(); return false; } const was = p.key !== '' && p.state === `${f.stage} ${have}`; p.key = tick; if (was) return true;
-    p.state = `${f.stage} ${have}`; p.route = g.finished(f, have); p.next = p.route ? [] : g.turnings(f, p.ways); p.line = p.ways.length ? this.net.trace(p.route && 'ways' in p.route ? p.route.ways : have) : [];
-    // The same name on both sides of a junction needs its direction.
-    p.labels = p.next.map(t => p.next.filter(o => o.name === t.name).length > 1 ? `${t.name} ${['north', 'east', 'south', 'west'][Math.round(t.heading / 90) % 4]}` : t.name); return true;
+    p.state = `${f.stage} ${have}`; p.route = g.finished(f, have); p.next = p.route ? [] : g.turnings(f, p.ways); p.line = p.ways.length ? this.net.trace(p.route && 'ways' in p.route ? p.route.ways : have) : []; p.labels = turningNames(p.next); return true;
   }
   /** The next taxiways as buttons beside the map, for small screens and the keyboard. */
   private nextRow(g: Ground | null, f: TowerFlight | undefined, open: boolean) {
@@ -79,7 +79,7 @@ export class Desk {
 
   draw(tower: Tower, selected: string | null, dt: number, moment: Moment | null = null) {
     if (selected !== this.selected) { this.selected = selected; this.forget(); } const g = tower instanceof Ground ? tower : null, f = tower.find(selected), open = this.planning(tower, f), p = this.plan;
-    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], back: open ? this.wayBack() : null, targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }, moment); this.nextRow(g, f, open);
+    this.field.draw(tower, selected, f => waits(tower, f), dt, g && { plan: open && p.line.length ? { line: p.line, done: !!p.route } : null, picks: open ? p.next.map((t, i) => ({ label: p.labels[i], at: t.at, heading: t.heading })) : [], back: open ? this.wayBack() : null, covers: open ? this.covers() : [], targets: open && f ? g.targets(f) : [], hasRoute: v => g.hasRoute(v), meetings: g.meetings }, moment); this.nextRow(g, f, open);
     this.board(tower, selected); this.lists(tower, selected); this.bubble(tower, open && !p.route ? null : selected); // no buttons in the way of the next taxiways
     const road = !g || !f || f.reached ? [] : open && p.ways.length ? [...new Set((p.route && 'ways' in p.route ? p.route.ways : p.ways).map(w => this.net.ways[w].name).filter(isTaxiway))] : f.mover && g.hasRoute(f) ? g.names(f.mover.path, f.mover.s) : []; text($('callsign'), f ? `${f.a.callsign}, ${f.a.perf.type}` : 'No aircraft selected');
     text($('status'), f ? `${g ? f.plan.arriving ? `Gate ${f.plan.gate}` : `Runway ${f.plan.runway}` : `${f.stage === 'holding' && f.told.size ? 'Cleared' : STAGE[f.stage]}, ${f.plan.arriving ? `gate ${f.plan.gate}` : `runway ${f.plan.runway}`}`}${road.length ? ` via ${road.join(', ')}` : ''}` : 'Tap one on the map or a strip');

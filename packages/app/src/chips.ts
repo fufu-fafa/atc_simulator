@@ -9,7 +9,7 @@ export const CHIP_H = 26;
 /** Distance from the place, and degrees to the side of its taxiway. */
 export const SPOTS = [26, 42, 64, 96, 145].flatMap(far => [0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180].map(side => ({ far, side })));
 /** What a fault costs, next to pixels of distance. STAY: how much better another spot must be before a button moves there. */
-export const HARD = 1000, COVERS = 150, SOFT = 60, STAY = 12, /** Lines closer than this look like one. */ APART = 7;
+export const HARD = 1000, /** On something that hides it, nobody can press a button: that is worse than several lines that cross. */ HIDES = 3000, COVERS = 150, SOFT = 60, STAY = 12, /** Lines closer than this look like one. */ APART = 7;
 /** How often buttons that are in each other's way may change places, and after how many times without any gain it is as good as it gets. */
 const TRIES = 120, IDLE = 50;
 
@@ -44,7 +44,7 @@ export class Scene {
     const at = this.at = list.map((p): P => [p.x, p.y]); this.ends = this.spots.map(l => l.map(middle)); this.room = this.spots.map((l, i) => l.map((b): Room => [Math.min(b.x, at[i][0]), Math.max(b.x + b.w, at[i][0]), Math.min(b.y, at[i][1]), Math.max(b.y + b.h, at[i][1])]));
     this.all = this.room.map((l): Room => [Math.min(...l.map(r => r[0])), Math.max(...l.map(r => r[1])), Math.min(...l.map(r => r[2])), Math.max(...l.map(r => r[3]))]); this.others = this.all.map((r, i) => list.map((_, j) => j).filter(j => j !== i && close(r, this.all[j]))); this.known = list.map(() => new Map());
     this.alone = this.spots.map((l, i) => { pause(); return l.map((b, k) => {
-      let cost = SPOTS[k].far + Math.abs(SPOTS[k].side) * 0.4; const end = this.ends[i][k], [x0, x1, y0, y1] = this.room[i][k]; for (const t of taken) cost += touch(b, t) ? HARD : !inside(at[i], t) && under(at[i], end, t) ? HARD / 2 : 0; for (const t of soft) if (touch(b, t, 0)) cost += SOFT;
+      let cost = SPOTS[k].far + Math.abs(SPOTS[k].side) * 0.4; const end = this.ends[i][k], [x0, x1, y0, y1] = this.room[i][k]; for (const t of taken) cost += touch(b, t) ? HIDES : !inside(at[i], t) && under(at[i], end, t) ? HARD / 2 : 0; for (const t of soft) if (touch(b, t, 0)) cost += SOFT;
       for (let j = 0; j < at.length; j++) { const q = at[j]; if (q[0] < x0 - 5 || q[0] > x1 + 5 || q[1] < y0 - 5 || q[1] > y1 + 5) continue; if (inside(q, b)) cost += COVERS; else if (j !== i && Math.hypot(q[0] - at[i][0], q[1] - at[i][1]) > APART && toLine(q, at[i], end) < 5) cost += SOFT; } return cost; }); });
   }
   box(i: number, k: number) { return this.spots[i][k]; }

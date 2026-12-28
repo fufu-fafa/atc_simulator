@@ -65,6 +65,9 @@ function FieldDesk.new(root: Frame, game, pointer, moved: () -> ())
 	self.logTop = H - log - 64
 	self.list = Ui.scroll(side, 10, 58, SIDE - 16, self.logTop - 64, 2)
 	self.radio = if Ui.compact then Radio.over(self.map, mapW - 330) else Radio.new(side, 0, self.logTop, SIDE, log)
+	if self.radio.back then
+		table.insert(self.field.covers, self.radio.back)
+	end
 	return self
 end
 
@@ -225,18 +228,8 @@ function FieldDesk:planning(f): boolean
 	end
 	p.job = coroutine.create(function()
 		local route = t:finished(f, have) or nil
-		local next, labels = if route then {} else t:turnings(f, ways), {}
-		-- The same name on both sides of a junction needs its direction.
-		for i, v in next do
-			local same = 0
-			for _, o in next do
-				if o.name == v.name then
-					same += 1
-				end
-			end
-			labels[i] = if same > 1 then `{v.name} {({ "north", "east", "south", "west" })[math.floor(v.heading / 90 + 0.5) % 4 + 1]}` else v.name
-		end
-		p.route, p.next, p.labels = route, next, labels
+		local next = if route then {} else t:turnings(f, ways)
+		p.route, p.next, p.labels = route, next, sim.turningNames(next)
 		p.line = if #ways > 0 then net:trace(if route then route.ways else have) else {}
 	end)
 	self:think()

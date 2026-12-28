@@ -22,9 +22,9 @@ local PLACE_S, LATE_S = 0.004, 0.35
 local Field = {}
 Field.__index = Field
 
---- events: select(id), moved(), pick(n), back().
+--- events: select(id), moved(), pick(n), back(). What is put into `covers` lies over the map: no button goes behind it, where nobody could press it.
 function Field.new(parent: GuiObject, events)
-	local self = setmetatable({ parent = parent, on = events or {}, center = { x = -400, y = 1000 }, scale = 0.25, whole = true, follow = false, watch = false, ready = false, view = { -2000, 2000, -2000, 2000 }, planes = {}, chips = {}, spots = {}, labels = Labels.new(SPOTS, 78, 30, 0.3), placer = chips.Chips.new() }, Field)
+	local self = setmetatable({ parent = parent, on = events or {}, center = { x = -400, y = 1000 }, scale = 0.25, whole = true, follow = false, watch = false, ready = false, view = { -2000, 2000, -2000, 2000 }, planes = {}, chips = {}, spots = {}, covers = {}, labels = Labels.new(SPOTS, 78, 30, 0.3), placer = chips.Chips.new() }, Field)
 	self.under = Canvas.new(parent, 3)
 	self.over = Canvas.new(parent, 4, C.deep)
 	return self
@@ -428,7 +428,7 @@ end
 
 --- Finds a place for each button, a little in every frame: where many taxiways lead off, a phone needs several frames for it. `route` stands for
 --- the choices there are: with others, what was still being worked out is dropped.
-function Field:arrange(route: string, anchors, taken, soft)
+function Field:arrange(route: string, anchors, taken, soft, covers)
 	if route ~= self.route then
 		self.route, self.spots, self.job, self.placed = route, {}, nil, nil
 	end
@@ -439,6 +439,9 @@ function Field:arrange(route: string, anchors, taken, soft)
 	local parts = { string.format("%.0f %.0f", w, h) }
 	for _, a in anchors do
 		table.insert(parts, `{a.id} {a.x} {a.y}`)
+	end
+	for _, b in covers do
+		table.insert(parts, string.format("%.0f %.0f %.0f %.0f", b.x, b.y, b.w, b.h))
 	end
 	local sign = table.concat(parts, "|")
 	if sign ~= self.placed and not self.job then
@@ -470,7 +473,14 @@ function Field:choices(c, overlay, targets, plane)
 	local function wide(s: string): number
 		return #s * 8.6 + 18
 	end
-	local taken = {}
+	local covers, corner = {}, self.parent.AbsolutePosition
+	for _, g in self.covers do
+		if g.Visible then
+			local at, size = g.AbsolutePosition - corner, g.AbsoluteSize
+			table.insert(covers, { x = at.X, y = at.Y, w = size.X, h = size.Y })
+		end
+	end
+	local taken = table.clone(covers)
 	if plane then
 		table.insert(taken, { x = plane.px - 15, y = plane.py - 15, w = 30, h = 30 })
 	end
@@ -484,7 +494,7 @@ function Field:choices(c, overlay, targets, plane)
 		end
 		if x > -bw and y > -CHIP_H and x < w + bw and y < h + CHIP_H then
 			local first, found = nil, nil
-			for _, d in { { 0, 0 }, { 0, 34 }, { 0, -34 }, { -70, 0 }, { 70, 0 }, { -60, 34 }, { 60, 34 }, { -60, -34 }, { 60, -34 }, { 0, 64 }, { 0, -64 }, { -110, 0 }, { 110, 0 } } do
+			for _, d in { { 0, 0 }, { 0, 34 }, { 0, -34 }, { -70, 0 }, { 70, 0 }, { -60, 34 }, { 60, 34 }, { -60, -34 }, { 60, -34 }, { 0, 64 }, { 0, -64 }, { -110, 0 }, { 110, 0 }, { 0, 96 }, { 0, -96 }, { 0, 130 }, { 0, -130 } } do
 				local b = { x = math.clamp(x + d[1] - bw / 2, 4, w - bw - 4), y = math.clamp(y + d[2] - CHIP_H / 2, 4, h - CHIP_H - 4), w = bw, h = CHIP_H }
 				first = first or b
 				local clear = true
@@ -516,7 +526,7 @@ function Field:choices(c, overlay, targets, plane)
 	for _, t in targets do
 		table.insert(soft, { x = t[1] - 13, y = t[2] - 30, w = 26, h = 43 })
 	end
-	self:arrange(table.concat(route, "|"), anchors, taken, soft)
+	self:arrange(table.concat(route, "|"), anchors, taken, soft, covers)
 	for k, s in seen do
 		-- While the map moves, a button keeps its place beside its waypoint, until a better one has been found.
 		local a = anchors[k]

@@ -18,7 +18,9 @@ end
 function RadioLog.over(map: Instance, w: number)
 	local back = Ui.make("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -42), Size = UDim2.fromOffset(w, 60), BackgroundColor3 = C.paper, BackgroundTransparency = 0.3, ZIndex = 6 }, map)
 	Ui.corner(back, 6)
-	return RadioLog.new(back, 0, 0, w, 60)
+	local self = RadioLog.new(back, 0, 0, w, 60)
+	self.back = back
+	return self
 end
 
 function RadioLog:clear()

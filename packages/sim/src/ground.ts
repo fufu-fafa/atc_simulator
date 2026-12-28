@@ -21,6 +21,8 @@ export type Route = Via[] | Drawn;
 export interface Turning { name: string; ways: number[]; at: Point; heading: number }
 /** Is this the name of a taxiway, rather than a piece without one? */
 export const isTaxiway = (name: string) => /^[A-Z]+\d*[A-Z]?$/.test(name);
+/** What the buttons for these say: a taxiway that leads off to both sides needs its direction. */
+export const turningNames = (next: Turning[]): string[] => next.map(t => next.filter(o => o.name === t.name).length > 1 ? `${t.name} ${['north', 'east', 'south', 'west'][Math.round(t.heading / 90) % 4]}` : t.name);
 export const noRoute = (r: Route) => Array.isArray(r) && !r.length;
 /** A route as evenly spaced points. At `cusp` an aircraft being pushed back stops and starts to taxi forwards. */
 export interface Path { x: Float64Array; y: Float64Array; /** Highest speed at each point, with braking for what comes next. */ v: Float64Array; /** Seconds from the start to each point. */ t: Float64Array; length: number; cells: { id: number; s0: number; s1: number }[]; strips: Strip[]; cusp: number | null; names: string[];

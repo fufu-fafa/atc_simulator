@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import airlines from '../../../data/aircraft/airlines.json';
-import { Ground, norm360, Shift, TICK, Tower, type FieldInstruction, type Instruction } from '../../sim/src';
+import { Ground, norm360, Shift, TICK, Tower, turningNames, type FieldInstruction, type Instruction, type TowerFlight } from '../../sim/src';
 import { Coach, LESSONS, road, type Hands, type Lesson } from '../src/lessons';
 import { fleet, PLACES } from '../src/places';
 
@@ -40,6 +40,13 @@ function play(l: Lesson, taste: Taste = 'as told', slow = 0) {
   return { ...run, seen, watching };
 }
 
+/** The road the card names for a flight, pressed button by button: does it get there? */
+function press(g: Ground, f: TowerFlight) {
+  const names = road({ tower: g, radar: g as never, drafted: [], route: false }, f.a.callsign).split(' → '); let ways: number[] = [];
+  for (const n of names) { const next = g.turnings(f, ways), on = turningNames(next); expect(on.filter(o => o === n), `${f.a.callsign}: ${n} of ${names.join(' ')} is on one button of ${on.join(' ')}`).toHaveLength(1); ways = next[on.indexOf(n)].ways; }
+  expect(g.finished(f, ways), `${f.a.callsign}: ${names.join(' ')}`).toBeTruthy(); return names;
+}
+
 describe('the tutorial', () => {
   it('is at Jakarta: radar, tower, ground', () => { expect(cgk.lessons.map(l => l.id)).toEqual(['L1', 'L2', 'L3']); expect(dxb.lessons).toEqual([]); });
   it('has traffic that fits the airport, and leads on to shifts there are', () => {
@@ -63,15 +70,13 @@ describe('the tutorial', () => {
   });
   it('takes two messages one after the other where a step wants both', () => { const { coach, say } = open(LESSONS[0]); coach.to(6); expect(say('GIA412', [{ approach: '25L' }])).toBeNull(); expect(coach.i).toBe(6); expect(say('GIA412', [{ heading: norm360(270 + variation) }])).toBeNull(); expect(coach.i).toBe(7); });
   it('lets a flight be pushed back without a route, and asks for one then', () => {
-    const { s, coach, say } = open(LESSONS[2]), g = s as Ground; coach.next(); expect(say('CTV149', [{ push: [] }])).toBeNull(); while (coach.i === 2) { s.step(); coach.watch(); } expect(coach.text).toMatch(/without a route/);
+    const { s, coach, say } = open(LESSONS[2]), g = s as Ground; coach.next(); expect(say('CTV149', [{ push: [] }])).toBeNull(); while (coach.i === 2) { s.step(); coach.watch(); } expect(coach.text).toMatch(/without a route/); expect(coach.text).toContain(press(g, g.find('CTV149')!).join(' → '));
     expect(say('CTV149', [{ taxi: g.shortest(g.find('CTV149')!, [])! }])).toBeNull(); expect(coach.i).toBe(4);
   });
-  it('names routes whose taxiways can be pressed one after the other', () => {
-    const { s } = open(LESSONS[2]), g = s as Ground, done = new Set<string>();
-    while (s.time < 900 && done.size < 4) { s.step(); for (const f of g.flights) { const id = f.a.callsign; if (!f.asks || done.has(id)) continue; const names = road({ tower: g, radar: s as never, drafted: [], route: false }, id).split(' → '); let ways: number[] = [];
-      for (const n of names) { const t = g.turnings(f, ways).filter(t => t.name === n).map(t => t.ways); expect(t.length, `${id}: ${n} of ${names.join(' ')}`).toBeGreaterThan(0); ways = t.find(w => g.finished(f, w)) ?? t.find(w => g.turnings(f, w).some(o => o.name === names[names.indexOf(n) + 1])) ?? t[0]; }
-      expect(g.finished(f, ways), `${id}: ${names.join(' ')}`).toBeTruthy(); const drawn = g.shortest(f, [])!; if (!g.command(id, f.asks === 'push' ? [{ push: drawn }, { taxi: [] }] : [{ taxi: drawn }])) done.add(id); } }
-    expect([...done].sort()).toEqual(['CTV149', 'CTV382', 'LNI614', 'LNI823']);
+  it('names routes by what is on the buttons, which can be pressed one after the other', () => {
+    const { s } = open(LESSONS[2]), g = s as Ground, done = new Set<string>(), named: string[] = [];
+    while (s.time < 900 && done.size < 4) { s.step(); for (const f of g.flights) { const id = f.a.callsign; if (!f.asks || done.has(id)) continue; named.push(...press(g, f)); const drawn = g.shortest(f, [])!; if (!g.command(id, f.asks === 'push' ? [{ push: drawn }, { taxi: [] }] : [{ taxi: drawn }])) done.add(id); } }
+    expect([...done].sort()).toEqual(['CTV149', 'CTV382', 'LNI614', 'LNI823']); expect(named).toContain('SP2 east');
   });
   it('says so when the shift ends before the lesson', () => { const { s, coach } = open(LESSONS[0]); expect(coach.broken).toBe(false); s.over = 'losses'; expect(coach.broken).toBe(true); });
 });

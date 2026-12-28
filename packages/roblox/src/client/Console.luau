@@ -176,6 +176,10 @@ function Console:overlays()
 	self.cardStep, self.cardTitle, self.cardText, self.cardNo = words(14, C.soft), words(21, C.ink, true), words(16.5, C.ink), words(15, C.red, true)
 	self.cardRow = Ui.make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 99 }, card)
 	Ui.make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Wraps = true, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, self.cardRow)
+	-- On the airport map the buttons for the next taxiways stay clear of these.
+	for _, g in { self.zoomBox, self.callButton.gui, card } do
+		table.insert(self.map.covers or {}, g)
+	end
 
 	-- In a replay, a box at the bottom of the map.
 	local box = Ui.make("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -60), Size = UDim2.new(1, -28, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.paper, ZIndex = 11, Visible = false, Active = true }, self.desk.map)
