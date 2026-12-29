@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+
+# Release signing
+keystore.properties
+*.jks
+*.keystore
+
+# Written by tools/build-android.mjs
+app/src/main/assets/index.html

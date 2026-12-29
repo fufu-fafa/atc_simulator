@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ATC Simulator</string>
+    <!-- The paper colour of packages/app/index.html. -->
+    <color name="paper">#FFFDF6</color>
+    <style name="Theme.Game" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">#10253A</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
