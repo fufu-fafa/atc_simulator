@@ -8,12 +8,14 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.Game">
 
-        <!-- configChanges: turning the phone must not restart the shift. -->
+        <!-- Always on its side, either way up, like the screens in the Roblox tower.
+             configChanges: turning or folding the phone must not restart the shift. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

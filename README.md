@@ -24,7 +24,7 @@ For entertainment only, not for navigation.
 
 Every push to `main` also builds the game and publishes it on GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings → Pages → Source** set to **GitHub Actions** once.
 
-The Android app (`packages/android`) shows the built page in a WebView. It needs no internet and asks for no permissions; Android 8 or later, with an up-to-date Android System WebView. Building it needs the Android SDK, and Android Studio or Java 17 to 25. Without a `packages/android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) the APK is signed with this computer's debug key: fine to install by hand, not to publish. Raise `versionCode` in `app/build.gradle.kts` for each release.
+The Android app (`packages/android`) shows the built page in a WebView, always on its side and over the whole screen: the map on the left and the desk on the right, like the screens in the Roblox tower. The page has the same layout in a browser on a phone held sideways. It needs no internet and asks for no permissions; Android 8 or later, with an up-to-date Android System WebView. Building it needs the Android SDK, and Android Studio or Java 17 to 25. Without a `packages/android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) the APK is signed with this computer's debug key: fine to install by hand, not to publish. Raise `versionCode` in `app/build.gradle.kts` for each release.
 
 In the Roblox version the player walks around in the tower and sits down at a screen for each position, alone or as a crew that works radar, tower and ground in one shift. Crews meet in a lobby first, a hall of the terminal. It uses the same simulation and data; see [its README](packages/roblox/README.md).
 
